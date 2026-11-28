@@ -50,9 +50,9 @@ def qwen_report():
         "duration_shortfall_count": 0, "candidate_scan_limit": 100,
         "candidate_rows_scanned": 52, "duration_rejected_count": 2,
         "duration_probe_failures": 0,
-        "selection_policy": "first_requested_validated_tsv_rows_with_audio_duration_at_least_1s",
+        "selection_policy": "first_requested_validated_tsv_rows_with_probe_and_decoded_audio_duration_at_least_1s",
         "min_audio_duration_seconds": 1.0, "rejected_sample_count": 0,
-        "transcription_failures": {"empty_output": 0},
+        "transcription_failures": {"empty_output": 0, "unexpected_language": 0, "inference_error": 0},
         "language_id_supported_languages": ["ar", "fa"],
         "language_id_threshold_calibration": {
             "dataset_id": "google/fleurs",
