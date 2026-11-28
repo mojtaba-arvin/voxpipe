@@ -279,7 +279,7 @@ def build_report(*, metrics: dict[str, Any] | None, sample_count: int, requested
         "candidate_rows_scanned": candidate_rows_scanned,
         "duration_rejected_count": duration_rejected_count,
         "duration_probe_failures": duration_probe_failures,
-        "selection_policy": "first_requested_validated_tsv_rows_with_audio_duration_at_least_1s",
+        "selection_policy": "first_requested_validated_tsv_rows_with_probe_and_decoded_audio_duration_at_least_1s",
         "min_audio_duration_seconds": MIN_AUDIO_DURATION_SECONDS,
         "rejected_sample_count": requested_sample_count - sample_count,
         "audio_duration_seconds": round(audio_seconds, 4),
@@ -306,7 +306,7 @@ def build_report(*, metrics: dict[str, Any] | None, sample_count: int, requested
             "WER/CER describe only this bounded 50-clip evaluation from the full publisher archive and are not human-gold or production-quality evidence.",
             "Audio, reference sentences and model hypotheses are temporary; only aggregate metrics and pinned provenance are reported.",
             "Inference time and real-time factor include independent language identification plus Qwen decoding, but exclude model initialization and archive download.",
-            "Selection deterministically scans up to candidate_scan_limit matching validated.tsv rows for the first requested clips with at least one second of audio before the independent language gate; no clip is replaced after language or transcription failure.",
+            "Selection deterministically scans up to candidate_scan_limit matching validated.tsv rows for the first requested clips with at least one second of both probed and 16 kHz decoded audio before the independent language gate; no clip is replaced after language or transcription failure.",
             "The temporary alignment manifest contains only the same accepted audio paths and Qwen hypotheses; it is deleted after WhisperX runs and is never uploaded.",
             "An independent pinned VoxLingua107 audio-language gate must classify Persian as the top label in the explicit fa/ar inventory before Qwen inference.",
             "The FLEURS-calibrated confidence threshold is a positive 0.5 minimum floor; zero and tied top scores abstain and cannot pass the independent Persian gate.",
@@ -381,7 +381,13 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                 try:
                     with extracted, audio_path.open("wb") as output:
                         shutil.copyfileobj(extracted, output, length=1024 * 1024)
-                    duration = _audio_duration_seconds(audio_path)
+                    # Container metadata can overstate usable decoded duration
+                    # (for example, codec delay/padding). Apply the same 16 kHz
+                    # decoder used by the language gate before fixing the sample.
+                    duration = min(
+                        _audio_duration_seconds(audio_path),
+                        _decoded_audio_duration_seconds(audio_path),
+                    )
                 except Exception:
                     duration_probe_failures += 1
                     audio_path.unlink(missing_ok=True)
@@ -562,6 +568,20 @@ def _audio_duration_seconds(path: Path) -> float:
     duration = float(completed.stdout.strip())
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("audio duration must be positive")
+    return duration
+
+
+
+def _decoded_audio_duration_seconds(path: Path) -> float:
+    """Return duration after the exact decoder/resampler used by the LID gate."""
+    import librosa
+
+    samples, sample_rate = librosa.load(str(path), sr=LID_SAMPLE_RATE, mono=True)
+    if int(sample_rate) != LID_SAMPLE_RATE or len(samples) == 0:
+        raise ValueError("decoded audio must contain samples at the 16 kHz language-ID rate")
+    duration = len(samples) / LID_SAMPLE_RATE
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("decoded audio duration must be positive and finite")
     return duration
 
 
