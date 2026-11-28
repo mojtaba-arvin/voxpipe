@@ -171,7 +171,7 @@ class PersianAlignmentTests(unittest.TestCase):
                 json.dumps(
                     {"audio_path": str(audio_path), "transcript": "سلام دنیا"},
                     ensure_ascii=False,
-                ) + "\\n",
+                ) + "\n",
                 encoding="utf-8",
             )
             output = root / "alignment_cv.json"
