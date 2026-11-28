@@ -245,9 +245,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "empty_output",
-        "unexpected_language",
-        "inference_error"
+        "empty_output"
       ],
       "properties": {
         "empty_output": {
@@ -458,7 +456,7 @@
       "maximum": 100
     },
     "selection_policy": {
-      "const": "first_requested_validated_tsv_rows_with_audio_duration_at_least_1s"
+      "const": "first_requested_validated_tsv_rows_with_probe_and_decoded_audio_duration_at_least_1s"
     },
     "min_audio_duration_seconds": {
       "const": 1

@@ -29,9 +29,9 @@ class DependencySecurityPolicyTests(unittest.TestCase):
         audit = (ROOT / "requirements-eval-asr-audit.txt").read_text(encoding="utf-8")
         runtime = (ROOT / "requirements-eval-asr.txt").read_text(encoding="utf-8")
         self.assertIn("torch==2.13.0+cpu setuptools==84.2.1", workflow)
-        self.assertIn("torchaudio==2.11.0+cpu", workflow)
+        self.assertIn("torchaudio==2.11.1+cpu", workflow)
         self.assertIn("torch==2.13.0", audit)
-        self.assertIn("torchaudio==2.11.0", audit)
+        self.assertIn("torchaudio==2.11.1", audit)
         self.assertIn("setuptools==84.2.1", audit)
         self.assertIn("setuptools==84.2.1", runtime)
 
