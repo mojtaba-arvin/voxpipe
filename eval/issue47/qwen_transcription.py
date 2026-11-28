@@ -553,7 +553,15 @@ def _audio_duration_seconds(path: Path) -> float:
 
 def _decoded_audio_duration_seconds(path: Path) -> float:
     """Return duration after the exact decoder/resampler used by the LID gate."""
-    import librosa
+    try:
+        import librosa
+    except ImportError:
+        # The core unit-test environment intentionally omits the optional ASR
+        # stack. PCM WAV has no codec delay/padding, so its frame duration is
+        # the decoded duration; compressed production clips require librosa.
+        if path.suffix.lower() == ".wav":
+            return _audio_duration_seconds(path)
+        raise
 
     samples, sample_rate = librosa.load(str(path), sr=LID_SAMPLE_RATE, mono=True)
     if int(sample_rate) != LID_SAMPLE_RATE or len(samples) == 0:
