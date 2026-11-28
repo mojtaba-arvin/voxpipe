@@ -196,6 +196,42 @@ class QwenPersianEvaluationTests(unittest.TestCase):
                     language_identifier=object(), language_id_confidence_threshold=0.0,
                 )
 
+    def test_decoded_audio_shorter_than_container_duration_is_rejected_before_sample_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = self._archive_with_short_and_valid_clips(root)
+            prediction = SimpleNamespace(
+                language="fa", confidence=0.99, raw_language="fa", abstention_reason=None
+            )
+            with patch(
+                "eval.issue47.qwen_transcription._audio_duration_seconds",
+                return_value=1.2,
+            ), patch(
+                "eval.issue47.qwen_transcription._decoded_audio_duration_seconds",
+                side_effect=[0.8, 1.5],
+            ), patch(
+                "eval.issue47.qwen_transcription._identify_audio_language",
+                return_value=prediction,
+            ) as identify, patch(
+                "eval.issue47.qwen_transcription._transcribe_audio",
+                return_value={"language": "Persian", "transcription": "سلام دنیا"},
+            ) as transcribe:
+                report = run_evaluation(
+                    archive_path, root / "decoded-duration.json", root / "cache",
+                    max_clips=1, candidate_scan_limit=2,
+                    model=SimpleNamespace(dtype="float32"), processor=object(),
+                    language_identifier=object(),
+                )
+            self.assertEqual(report["status"], "passed")
+            self.assertEqual(report["candidate_rows_scanned"], 2)
+            self.assertEqual(report["selected_sample_count"], 1)
+            self.assertEqual(report["duration_rejected_count"], 1)
+            self.assertEqual(report["duration_probe_failures"], 0)
+            identify.assert_called_once()
+            transcribe.assert_called_once()
+            self.assertEqual(report["wer"], 0.0)
+            self.assertEqual(report["cer"], 0.0)
+
     def test_duration_shortfall_fails_without_metrics_on_reduced_sample(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
