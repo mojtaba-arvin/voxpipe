@@ -170,8 +170,8 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             prediction = SimpleNamespace(
                 language="fa", confidence=0.99, raw_language="fa", abstention_reason=None
             )
-            with patch("eval.issue47.qwen_transcription._normalized_audio_duration_seconds", side_effect=[0.75, 1.25]), \\
-                 patch("eval.issue47.qwen_transcription._identify_audio_language", return_value=prediction) as identify, \\
+            with patch("eval.issue47.qwen_transcription._normalized_audio_duration_seconds", side_effect=[0.75, 1.25]), \
+                 patch("eval.issue47.qwen_transcription._identify_audio_language", return_value=prediction) as identify, \
                  patch("eval.issue47.qwen_transcription._transcribe_audio", return_value={"language": "Persian", "transcription": "سلام دنیا"}) as transcribe:
                 report = run_evaluation(
                     archive_path, root / "decoded-duration.json", root / "cache", max_clips=1,
@@ -387,7 +387,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             prediction = SimpleNamespace(
                 language="fa", confidence=0.99, raw_language="fa", abstention_reason=None
             )
-            with patch("eval.issue47.qwen_transcription._identify_audio_language", return_value=prediction), \\
+            with patch("eval.issue47.qwen_transcription._identify_audio_language", return_value=prediction), \
                  patch("eval.issue47.qwen_transcription._transcribe_audio", return_value={"language": "Arabic", "transcription": "مرحبا"}):
                 report = run_evaluation(
                     archive_path, root / "unexpected-language.json", root / "cache", max_clips=1,
