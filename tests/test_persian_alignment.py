@@ -130,5 +130,86 @@ class PersianAlignmentTests(unittest.TestCase):
             )
 
 
+    def test_synthetic_manifest_runs_through_alignment_and_publishes_only_aggregates(self) -> None:
+        """Exercise the handoff contract with synthetic audio and a deterministic fake aligner.
+
+        This is an integration-contract test only; it is not real Common Voice,
+        Qwen transcription, WhisperX model execution, or alignment-quality evidence.
+        """
+        from eval.issue47.persian_alignment import run_alignment
+
+        class SyntheticModel:
+            def parameters(self):
+                return iter(())
+
+        observed = {}
+
+        def synthetic_audio_loader(audio_path: str):
+            observed["audio_path"] = audio_path
+            return [0.0] * 16_000
+
+        def synthetic_aligner(segments, model, metadata, audio, device, **kwargs):
+            observed["transcript"] = segments[0]["text"]
+            observed["device"] = device
+            return {
+                "segments": [
+                    {
+                        "words": [
+                            {"word": "سلام", "start": 0.1, "end": 0.4},
+                            {"word": "دنیا", "start": 0.5, "end": 0.9},
+                        ]
+                    }
+                ]
+            }
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            audio_path = root / "synthetic-only.wav"
+            audio_path.write_bytes(b"synthetic fixture; not real speech")
+            manifest = root / "alignment_input.jsonl"
+            manifest.write_text(
+                json.dumps(
+                    {"audio_path": str(audio_path), "transcript": "سلام دنیا"},
+                    ensure_ascii=False,
+                ) + "\\n",
+                encoding="utf-8",
+            )
+            output = root / "alignment_cv.json"
+            speaker_output = root / "speaker_segments.json"
+
+            report = run_alignment(
+                manifest,
+                output,
+                speaker_output,
+                root / "model-cache",
+                model_loader=lambda _cache: (
+                    SyntheticModel(),
+                    {},
+                    synthetic_aligner,
+                    synthetic_audio_loader,
+                ),
+            )
+
+            self.assertEqual(report["status"], "completed")
+            self.assertEqual(report["clip_count"], 1)
+            self.assertEqual(report["aligned_clip_count"], 1)
+            self.assertEqual(report["failed_clip_count"], 0)
+            self.assertEqual(report["aligned_word_count"], 2)
+            self.assertEqual(report["alignment_coverage"], 1.0)
+            self.assertEqual(observed["audio_path"], str(audio_path))
+            self.assertEqual(observed["transcript"], "سلام دنیا")
+            self.assertEqual(observed["device"], "cpu")
+            self.assertTrue(output.is_file())
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["status"], "completed")
+
+            speaker_report = json.loads(speaker_output.read_text(encoding="utf-8"))
+            self.assertEqual(speaker_report["diarization_status"], "not_evaluated_read_speech")
+            self.assertEqual(speaker_report["speaker_segments"], [])
+            self.assertFalse(report["alignment_intermediate_uploaded"])
+            self.assertFalse(report["audio_uploaded"])
+            self.assertFalse(report["transcript_text_uploaded"])
+            self.assertFalse((root / "alignment_cv.jsonl").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
