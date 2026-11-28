@@ -68,6 +68,8 @@ def build_report(
                     raise ValueError(f"archive/Qwen dataset provenance mismatch for {key}")
             if qwen_report.get("status") != "passed":
                 raise ValueError("Qwen ASR report is not passed")
+            if qwen_report.get("sample_count") != 50 or alignment_report.get("clip_count") != 50:
+                raise ValueError("ASR and alignment must each account for exactly 50 clips")
             if alignment_report.get("status") != "completed":
                 raise ValueError("Persian alignment report is not completed")
             if speaker_report != {
@@ -111,6 +113,10 @@ def build_report(
                     "compute_type": qwen_report["compute_type"],
                 },
                 "sample_count": qwen_report["sample_count"],
+                "selected_sample_count": qwen_report.get("selected_sample_count", qwen_report["sample_count"]),
+                "rejected_sample_count": qwen_report.get("rejected_sample_count", 0),
+                "language_id_failures": qwen_report.get("language_id_failures", {}),
+                "transcription_failures": qwen_report.get("transcription_failures", {}),
                 "wer": qwen_report["wer"],
                 "cer": qwen_report["cer"],
                 "alignment_model": {
@@ -118,6 +124,9 @@ def build_report(
                     "revision": alignment_report["model_revision"],
                     "license": alignment_report["model_license"],
                     "whisperx_version": alignment_report["whisperx_version"],
+                    "python_version": alignment_report["python_version"],
+                    "torch_version": alignment_report["torch_version"],
+                    "torchaudio_version": alignment_report["torchaudio_version"],
                     "device": alignment_report["device"],
                     "model_dtype": alignment_report["model_dtype"],
                     "batch_size": alignment_report["batch_size"],
