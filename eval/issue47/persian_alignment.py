@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import platform
 import math
 import tempfile
 from importlib.metadata import PackageNotFoundError, version
@@ -54,6 +55,15 @@ def _read_manifest(path: Path, max_clips: int) -> list[dict[str, str]]:
     if not rows:
         raise ValueError("alignment input manifest contains no clips")
     return rows
+
+
+def _distribution_version(name: str) -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return "not-installed"
 
 
 def _validated_word_times(words: list[dict[str, Any]], duration: float) -> list[dict[str, Any]]:
@@ -116,6 +126,9 @@ def build_report(
         "model_revision": MODEL_REVISION,
         "model_license": MODEL_LICENSE,
         "whisperx_version": whisperx_version,
+        "python_version": platform.python_version(),
+        "torch_version": _distribution_version("torch"),
+        "torchaudio_version": _distribution_version("torchaudio"),
         "device": "cpu",
         "model_dtype": model_dtype,
         "sample_rate": SAMPLE_RATE,
