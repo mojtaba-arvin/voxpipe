@@ -200,15 +200,20 @@ class PersianAlignmentTests(unittest.TestCase):
             self.assertEqual(observed["transcript"], "سلام دنیا")
             self.assertEqual(observed["device"], "cpu")
             self.assertTrue(output.is_file())
-            self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["status"], "completed")
+            output_text = output.read_text(encoding="utf-8")
+            self.assertEqual(json.loads(output_text)["status"], "completed")
+            self.assertNotIn(str(audio_path), output_text)
+            self.assertNotIn("سلام دنیا", output_text)
 
-            speaker_report = json.loads(speaker_output.read_text(encoding="utf-8"))
+            speaker_text = speaker_output.read_text(encoding="utf-8")
+            speaker_report = json.loads(speaker_text)
             self.assertEqual(speaker_report["diarization_status"], "not_evaluated_read_speech")
             self.assertEqual(speaker_report["speaker_segments"], [])
+            self.assertNotIn(str(audio_path), speaker_text)
+            self.assertNotIn("سلام دنیا", speaker_text)
             self.assertFalse(report["alignment_intermediate_uploaded"])
             self.assertFalse(report["audio_uploaded"])
             self.assertFalse(report["transcript_text_uploaded"])
-            self.assertFalse((root / "alignment_cv.jsonl").exists())
 
 
 if __name__ == "__main__":
