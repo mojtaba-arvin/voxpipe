@@ -27,7 +27,10 @@
     "speaker_ids_used",
     "diarization_status",
     "speaker_segment_count",
-    "warnings"
+    "warnings",
+    "python_version",
+    "torch_version",
+    "torchaudio_version"
   ],
   "properties": {
     "schema_version": {
@@ -119,6 +122,18 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "python_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "torch_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "torchaudio_version": {
+      "type": "string",
+      "minLength": 1
     }
   }
 }
