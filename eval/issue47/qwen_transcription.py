@@ -396,17 +396,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                     duration_rejected_count += 1
                     audio_path.unlink(missing_ok=True)
                     continue
-                try:
-                    normalized_duration = _normalized_audio_duration_seconds(audio_path)
-                except Exception:
-                    duration_probe_failures += 1
-                    audio_path.unlink(missing_ok=True)
-                    continue
-                if normalized_duration < MIN_AUDIO_DURATION_SECONDS:
-                    duration_rejected_count += 1
-                    audio_path.unlink(missing_ok=True)
-                    continue
-                selected.append((reference, audio_path, normalized_duration))
+                selected.append((reference, audio_path, duration))
                 if len(selected) == max_clips:
                     break
 
@@ -526,17 +516,6 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
     output_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
 
-
-
-def _normalized_audio_duration_seconds(path: Path) -> float:
-    """Return duration after the exact 16 kHz mono decode used by the LID gate."""
-    import librosa
-    import numpy as np
-    samples, sample_rate = librosa.load(str(path), sr=LID_SAMPLE_RATE, mono=True)
-    if (int(sample_rate) != LID_SAMPLE_RATE or samples.ndim != 1 or len(samples) < LID_SAMPLE_RATE
-            or not bool(np.isfinite(samples).all())):
-        return 0.0
-    return len(samples) / LID_SAMPLE_RATE
 
 
 def _audio_duration_seconds(path: Path) -> float:
