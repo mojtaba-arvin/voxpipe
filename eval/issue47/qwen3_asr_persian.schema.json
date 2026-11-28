@@ -245,10 +245,20 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "empty_output"
+        "empty_output",
+        "unexpected_language",
+        "inference_error"
       ],
       "properties": {
         "empty_output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unexpected_language": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inference_error": {
           "type": "integer",
           "minimum": 0
         }

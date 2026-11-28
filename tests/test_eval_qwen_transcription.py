@@ -163,6 +163,39 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertEqual(seen_audio_paths, ["candidate-0002.wav", "candidate-0003.wav"])
             self.assertEqual(identify.call_count, 2)
 
+    def test_normalized_audio_duration_is_checked_before_lid(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = self._archive_with_durations(root, [1.25, 2.0])
+            prediction = SimpleNamespace(
+                language="fa", confidence=0.99, raw_language="fa", abstention_reason=None
+            )
+            with patch("eval.issue47.qwen_transcription._normalized_audio_duration_seconds", side_effect=[0.75, 1.25]), \\
+                 patch("eval.issue47.qwen_transcription._identify_audio_language", return_value=prediction) as identify, \\
+                 patch("eval.issue47.qwen_transcription._transcribe_audio", return_value={"language": "Persian", "transcription": "سلام دنیا"}) as transcribe:
+                report = run_evaluation(
+                    archive_path, root / "decoded-duration.json", root / "cache", max_clips=1,
+                    candidate_scan_limit=2, model=SimpleNamespace(dtype="float32"),
+                    processor=object(), language_identifier=object(),
+                )
+            self.assertEqual(report["status"], "passed")
+            self.assertEqual(report["candidate_rows_scanned"], 2)
+            self.assertEqual(report["duration_rejected_count"], 1)
+            self.assertEqual(report["selected_sample_count"], 1)
+            self.assertEqual(identify.call_count, 1)
+            self.assertEqual(transcribe.call_count, 1)
+
+    def test_zero_confidence_threshold_is_rejected_as_a_noop(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = self._archive(root)
+            with self.assertRaisesRegex(ValueError, "greater than 0"):
+                run_evaluation(
+                    archive_path, root / "zero-threshold.json", root / "cache", max_clips=1,
+                    model=SimpleNamespace(dtype="float32"), processor=object(),
+                    language_identifier=object(), language_id_confidence_threshold=0.0,
+                )
+
     def test_duration_shortfall_fails_without_metrics_on_reduced_sample(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -344,6 +377,25 @@ class QwenPersianEvaluationTests(unittest.TestCase):
                 )
             self.assertEqual(report["status"], "failed")
             self.assertEqual(report["transcription_failures"]["empty_output"], 1)
+            self.assertIsNone(report["wer"])
+            self.assertIsNone(report["cer"])
+
+    def test_unexpected_qwen_language_fails_without_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = self._archive(root)
+            prediction = SimpleNamespace(
+                language="fa", confidence=0.99, raw_language="fa", abstention_reason=None
+            )
+            with patch("eval.issue47.qwen_transcription._identify_audio_language", return_value=prediction), \\
+                 patch("eval.issue47.qwen_transcription._transcribe_audio", return_value={"language": "Arabic", "transcription": "مرحبا"}):
+                report = run_evaluation(
+                    archive_path, root / "unexpected-language.json", root / "cache", max_clips=1,
+                    model=SimpleNamespace(dtype="float32"), processor=object(),
+                    language_identifier=object(),
+                )
+            self.assertEqual(report["status"], "failed")
+            self.assertEqual(report["transcription_failures"]["unexpected_language"], 1)
             self.assertIsNone(report["wer"])
             self.assertIsNone(report["cer"])
 

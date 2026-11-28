@@ -206,8 +206,9 @@ def build_report(*, metrics: dict[str, Any] | None, sample_count: int, requested
         raise ValueError("candidate selection counts are invalid")
     if audio_seconds < 0 or inference_seconds < 0 or peak_rss_bytes <= 0:
         raise ValueError("audio duration, inference duration and peak RSS must be valid")
-    if not 0.0 <= language_id_confidence_threshold <= 1.0:
-        raise ValueError("language-ID confidence threshold must be between 0 and 1")
+    if (not math.isfinite(language_id_confidence_threshold)
+            or not 0.0 < language_id_confidence_threshold <= 1.0):
+        raise ValueError("language-ID confidence threshold must be finite and greater than 0 and at most 1")
     status = "passed" if sample_count == requested_sample_count and selected_sample_count == requested_sample_count and duration_shortfall_count == 0 else "failed"
     if status == "passed" and metrics is None:
         raise ValueError("a complete Persian sample requires aggregate metrics")
@@ -308,7 +309,7 @@ def build_report(*, metrics: dict[str, Any] | None, sample_count: int, requested
             "Selection deterministically scans up to candidate_scan_limit matching validated.tsv rows for the first requested clips with at least one second of audio before the independent language gate; no clip is replaced after language or transcription failure.",
             "The temporary alignment manifest contains only the same accepted audio paths and Qwen hypotheses; it is deleted after WhisperX runs and is never uploaded.",
             "An independent pinned VoxLingua107 audio-language gate must classify Persian as the top label in the explicit fa/ar inventory before Qwen inference.",
-            "The FLEURS-calibrated confidence threshold is 0.0, so it applies no additional confidence floor; acceptance is based on the independent model top label being fa, not on a confidence guarantee.",
+            "The FLEURS-calibrated confidence threshold is a positive 0.5 minimum floor; zero and tied top scores abstain and cannot pass the independent Persian gate.",
             "Qwen is conditioned with language=Persian only after the independent language gate; language forcing is not treated as evidence that the audio itself is Persian.",
             "Arabic and other/undetermined language-gate failures, plus empty transcription outputs, are counted separately.",
             "If the duration filter cannot fill the requested sample, any selected clip fails language validation, or any hypothesis is empty, the experiment is failed and WER/CER are null rather than computed on a reduced or mixed-language sample.",
@@ -338,6 +339,9 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
         raise ValueError(f"max_clips must be between 1 and {MAX_CLIPS}")
     if not 1 <= candidate_scan_limit <= 100:
         raise ValueError("candidate scan limit must be between 1 and 100")
+    if (not math.isfinite(language_id_confidence_threshold)
+            or not 0.0 < language_id_confidence_threshold <= 1.0):
+        raise ValueError("language-ID confidence threshold must be finite and greater than 0 and at most 1")
 
     if intermediate_dir is not None:
         intermediate_dir = intermediate_dir.resolve()
@@ -355,7 +359,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
         audio_seconds = 0.0
         inference_seconds = 0.0
         language_id_failures = {"arabic": 0, "other_or_undetermined": 0}
-        transcription_failures = {"empty_output": 0}
+        transcription_failures = {"empty_output": 0, "unexpected_language": 0, "inference_error": 0}
         duration_rejected_count = 0
         duration_probe_failures = 0
         candidate_rows_scanned = 0
@@ -386,7 +390,17 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                     duration_rejected_count += 1
                     audio_path.unlink(missing_ok=True)
                     continue
-                selected.append((reference, audio_path, duration))
+                try:
+                    normalized_duration = _normalized_audio_duration_seconds(audio_path)
+                except Exception:
+                    duration_probe_failures += 1
+                    audio_path.unlink(missing_ok=True)
+                    continue
+                if normalized_duration < MIN_AUDIO_DURATION_SECONDS:
+                    duration_rejected_count += 1
+                    audio_path.unlink(missing_ok=True)
+                    continue
+                selected.append((reference, audio_path, normalized_duration))
                 if len(selected) == max_clips:
                     break
 
@@ -406,7 +420,12 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
             for reference, audio_path, duration in selected:
                 audio_seconds += duration
                 started_language_id = time.perf_counter()
-                language_prediction = _identify_audio_language(language_identifier, audio_path)
+                try:
+                    language_prediction = _identify_audio_language(language_identifier, audio_path)
+                except Exception:
+                    inference_seconds += time.perf_counter() - started_language_id
+                    language_id_failures["other_or_undetermined"] += 1
+                    continue
                 inference_seconds += time.perf_counter() - started_language_id
                 raw_language = str(
                     getattr(language_prediction, "raw_language", None) or language_prediction.language
@@ -421,15 +440,23 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                         language_id_failures["other_or_undetermined"] += 1
                     continue
                 started_inference = time.perf_counter()
-                parsed = _transcribe_audio(model, processor, audio_path, language=FORCED_LANGUAGE)
-                inference_seconds += time.perf_counter() - started_inference
                 try:
+                    parsed = _transcribe_audio(model, processor, audio_path, language=FORCED_LANGUAGE)
                     hypothesis = _parse_persian_transcription(parsed)
                 except RuntimeError as exc:
-                    if "empty Persian transcription" not in str(exc):
-                        raise
-                    transcription_failures["empty_output"] += 1
+                    if "empty Persian transcription" in str(exc):
+                        transcription_failures["empty_output"] += 1
+                    elif "unexpected language" in str(exc):
+                        transcription_failures["unexpected_language"] += 1
+                    else:
+                        transcription_failures["inference_error"] += 1
+                    inference_seconds += time.perf_counter() - started_inference
                     continue
+                except Exception:
+                    transcription_failures["inference_error"] += 1
+                    inference_seconds += time.perf_counter() - started_inference
+                    continue
+                inference_seconds += time.perf_counter() - started_inference
                 references.append(reference)
                 hypotheses.append(hypothesis)
                 if intermediate_dir is not None:
@@ -493,6 +520,17 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
     output_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
 
+
+
+def _normalized_audio_duration_seconds(path: Path) -> float:
+    """Return duration after the exact 16 kHz mono decode used by the LID gate."""
+    import librosa
+    import numpy as np
+    samples, sample_rate = librosa.load(str(path), sr=LID_SAMPLE_RATE, mono=True)
+    if (int(sample_rate) != LID_SAMPLE_RATE or samples.ndim != 1 or len(samples) < LID_SAMPLE_RATE
+            or not bool(np.isfinite(samples).all())):
+        return 0.0
+    return len(samples) / LID_SAMPLE_RATE
 
 
 def _audio_duration_seconds(path: Path) -> float:
