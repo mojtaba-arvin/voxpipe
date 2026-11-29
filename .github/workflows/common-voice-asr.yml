@@ -125,6 +125,11 @@ jobs:
             --speaker-output eval/artifacts/issue47/speaker_segments.json \
             --cache-dir "$HOME/.cache/huggingface" \
             --max-clips 50
+      - name: Remove temporary full publisher archive and alignment intermediates
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/voxpipe-common-voice-archive"
+          rm -rf "$RUNNER_TEMP/voxpipe-qwen-alignment-input"
       - name: Upload aggregate metrics and provenance only
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
