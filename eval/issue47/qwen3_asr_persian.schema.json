@@ -7,6 +7,7 @@
   "required": [
     "schema_version",
     "status",
+    "manifest_id",
     "dataset_id",
     "dataset_version",
     "source_kind",
@@ -75,6 +76,10 @@
         "passed",
         "failed"
       ]
+    },
+    "manifest_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
     },
     "dataset_id": {
       "const": "cmu5xazgy00finq074vaqo1b3"
@@ -215,10 +220,25 @@
       "additionalProperties": false,
       "required": [
         "arabic",
+        "low_confidence",
+        "out_of_inventory",
+        "classification_error",
         "other_or_undetermined"
       ],
       "properties": {
         "arabic": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "low_confidence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "out_of_inventory": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "classification_error": {
           "type": "integer",
           "minimum": 0
         },
