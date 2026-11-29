@@ -8,6 +8,7 @@
     "schema_version",
     "status",
     "manifest_id",
+    "manifest_sha256",
     "dataset_id",
     "dataset_version",
     "source_kind",
@@ -79,6 +80,10 @@
     },
     "manifest_id": {
       "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "manifest_sha256": {
+      "type": ["string", "null"],
       "pattern": "^[0-9a-f]{64}$"
     },
     "dataset_id": {
