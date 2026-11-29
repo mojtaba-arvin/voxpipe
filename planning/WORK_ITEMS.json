@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-11-28T12:55:10.496Z",
+  "updated_at": "2026-11-29",
   "items": [
     {
       "id": "VP-0001",
@@ -1522,22 +1522,16 @@
         "Respect the smoke-benchmark gate and avoid production-quality claims."
       ],
       "evidence": [
-        "PR #208 merged native Transformers Qwen/Qwen3-ASR-0.6B-hf at pinned revision 40946090cac63fc01d723a83174e16515073d7c0; CPU-only inference, batch size 1, no hosted inference API.",
-        "VP-0059 archive dependency is complete: official Common Voice 27.0 Persian archive provenance was verified in run #46019633908, artifact 15208077681.",
-        "PR #230 adds independent SpeechBrain VoxLingua107 audio-language validation at pinned revision 0253049ae131d6a4be1c4f0d8b0ff483a0f8c8e9; only fa is accepted, while Arabic and out-of-inventory/undetermined results are rejected before forced-Persian Qwen decoding.",
-        "Regression coverage includes Arabic rejection, out-of-inventory and undetermined rejection, forced-language validation before ASR runtime import, and empty-hypothesis metric suppression.",
-        "Audio, references and hypotheses remain temporary; the workflow uploads only aggregate JSON provenance and metrics. WER/CER remain null unless every requested clip passes language validation and produces a non-empty hypothesis.",
-        "Exact 50-clip execution on the current PR head is pending. No Persian accuracy or WER/CER is claimed until its exact-head artifact is inspected.",
-        "FLEURS disjoint Persian/Arabic calibration and held-out control run #46144284846 (benchmark code head 5f9855c0b01a57e8a6b4405afdc0a630a2ac77be): 400 validation clips (100 each fa/ar/en/de), calibrated threshold 0.0, validation coverage 95.25%, selective accuracy 100%; held-out 400-clip test accuracy 94%, coverage 94%, selective accuracy 100%, macro-F1 0.7727. Persian 100/100 and Arabic 100/100; zero fa↔ar cross-confusions. English/German negative controls had zero false fa/ar accepts; 24 German clips abstained. Threshold 0.0 is a no-op confidence floor; effective gate is top-label fa, with zero/tied scores abstaining.",
-        "2026-11-28: official archive + ASR run #46143283108 completed with archive download/provenance validation successful (11,236,660,956 bytes; SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d), but Qwen/LID stopped before decoding because the first candidate was shorter than SpeechBrain's 1-second minimum. No Qwen report or WER/CER was produced; only archive provenance was uploaded and the archive was removed.",
-        "PR #230 fix: deterministically scan up to 100 matching validated.tsv rows and preselect the first 50 clips with probed duration >=1 second. Record short/unprobeable candidate counts and any duration shortfall. After the 50 are fixed, no clip is replaced after LID or transcription failure; any shortfall or language failure keeps WER/CER null.",
-        "Common Voice run #46143283108 downloaded and validated the full official archive (11,236,660,956 bytes; SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d), but Qwen inference stopped before decoding because the first candidate was shorter than SpeechBrain's 1-second minimum. No Qwen report or WER/CER was produced; only aggregate archive provenance was uploaded.",
-        "The evaluator scans at most 100 validated TSV rows and selects the first 50 clips with probed audio duration >=1 second. Short/unprobeable candidates are counted; if fewer than 50 eligible clips are found, the run fails closed. After selection, no clip is replaced after LID or transcription failure.",
-        "The Common Voice workflow uploads only aggregate archive provenance and Qwen JSON. It does not run WhisperX, forced alignment or diarization, and uploads no audio, transcript, speaker identifier or per-clip output.",
-        "FLEURS validation and held-out control evidence is being recalibrated with a minimum confidence floor of 0.50; exact-head calibration artifact and exact-head 50-clip Qwen artifact are both required before acceptance.",
-        "FLEURS positive-floor calibration and disjoint held-out test completed in run #46145923356 (benchmark head 7d102ed672a40e90ea29738d45a78cb220335f74): validation 400 clips, selected threshold 0.5, coverage 94.5%, selective accuracy 100% against predeclared floors 50%/99%; held-out 400 clips, accuracy/coverage 92.25%, selective accuracy 100%, macro-F1 0.7637. Persian 100/100, Arabic 99/100, zero fa↔ar cross-confusions (one Arabic abstention); English/German negative controls zero false fa/ar accepts, 30 German abstentions. Qwen LID default is now the calibrated 0.5 floor."
+        "PR #208 merged native Transformers Qwen/Qwen3-ASR-0.6B-hf at immutable revision 40946090cac63fc01d723a83174e16515073d7c0; CPU-only inference, batch size 1, no hosted inference API.",
+        "Official Common Voice 27.0 Persian full-archive provenance was validated in runs #46019633908 and #46183216228: 11,236,660,956 bytes, SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d.",
+        "Independent SpeechBrain VoxLingua107 LID is pinned to revision 0253049ae131d6a4be1c4f0d8b0ff483a0f8c8e9; only fa is accepted, with a calibrated minimum confidence floor of 0.5. The Qwen runtime now rejects any lower threshold override before inference.",
+        "Exact PR #230 integration-head FLEURS control run #46183220752 passed at the 0.5 floor: 400 held-out examples, Persian 100/100 accepted, Arabic 99/100 correctly classified/abstained, zero fa↔ar cross-confusions, and zero negative-control false accepts.",
+        "Full Common Voice run #46183216228 selected exactly 50 duration-qualified clips; LID accepted 32 and rejected 18 as other_or_undetermined. Qwen produced hypotheses for the 32 accepted clips only; the 50-clip gate failed, WER/CER remained null, and WhisperX was correctly skipped. No real ASR accuracy or alignment success is claimed.",
+        "Follow-up PR #248 adds aggregate LID failure buckets (Arabic, low confidence, out-of-inventory, classifier error, other/undetermined), bounded candidate/duration diagnostics, exact manifest ID + SHA-256, per-row temporary audio-content hashes, and Group C failure summaries even when the ASR job fails.",
+        "Temporary audio, transcripts, manifest rows and alignment intermediates are removed before artifact upload. Only aggregate reports and sanitized provenance are uploaded; no transcript, audio or per-clip output is published.",
+        "Current acceptance remains blocked until an exact-head run accepts all 50 selected clips and produces 50 non-empty Persian hypotheses; same-manifest WhisperX alignment and Group C validation must then pass."
       ],
-      "blocked_reason": "Await current-head FLEURS calibration with the stricter confidence floor and exact-head 50-clip Qwen aggregate artifact; PR remains Draft."
+      "blocked_reason": "The full Common Voice run #46183216228 accepted only 32/50 through the calibrated 0.5 Persian LID gate; 18 were rejected. Do not lower the threshold or replace selected clips. PR #248 hardens diagnostics and exact-manifest/audio binding, but issue #236 remains open until 50/50 LID+Qwen and same-manifest 50/50 WhisperX evidence pass."
     },
     {
       "id": "VP-0061",
@@ -1555,19 +1549,14 @@
       ],
       "evidence": [
         "PR #212 is merged as a6453b165bb2dab20acf90d91537e5935dbd9a39. Exact-head repository validation run 45843691779 passed all 9 jobs; dependency security audit run 45843691753 passed.",
-        "The merged implementation uses WhisperX 3.8.6 and jonatasgrosman/wav2vec2-large-xlsr-53-persian at immutable revision 234714078a1398a9db88194c5a40fefe6f376dc1 (Apache-2.0).",
-        "Qwen hypotheses and audio are handed off only through a temporary JSONL manifest and temporary runner files; per-word alignment JSONL is created in a temporary directory and never uploaded. Only aggregate alignment coverage/model metadata and an empty speaker_segments.json are intended as artifacts.",
-        "The aligner uses a minimal WhisperX 3.8.6 CTC-only runtime: PyTorch 2.13.0+cpu, torchaudio 2.11.1, Transformers 5.20.1, huggingface_hub 1.31.0, NumPy 2.5.5, pandas 3.1.1 and NLTK 3.10.4. WhisperX is installed with --no-deps because its unused faster-whisper/pyannote/torchcodec stack pins vulnerable versions; only alignment/audio modules are imported. The removed torchaudio.pipelines lookup is shimmed to an empty namespace because the custom pinned Persian HF model always uses the Transformers path. Model loading is local-only after immutable-revision snapshot download.",
-        "Exact-head runtime smoke run 45850122656 passed: pip-audit reported no known vulnerabilities in the installed minimal runtime; WhisperX 3.8.6 loaded the immutable Persian model revision 234714078a1398a9db88194c5a40fefe6f376dc1 on CPU with float32 weights. Versions: torch 2.13.0+cpu, torchaudio 2.11.1+cpu, Transformers 5.20.1, Hub 1.31.0. This validates model loading only, not real audio alignment or WER/CER.",
-        "PR #225 updates the Common Voice input path to the complete official archive; no audio alignment result is claimed until the full-archive run succeeds.",
-        "2026-11-28 independent alignment-preparation update: word timestamp validation now rejects non-finite values, booleans, negative/reversed/out-of-audio timestamps, non-monotonic boundaries and overlaps beyond 20 ms; regression tests cover these cases. Real-audio acceptance remains blocked pending valid Persian hypotheses from VP-0060.",
-        "Workflow run #46019633908 verified the 11,236,660,956-byte Common Voice archive (395,173 audio files; 10 TSV files; SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d), but Qwen transcription failed on language detection and WhisperX was skipped. The archive was intentionally deleted in the cleanup step; its artifact contains only audio-free provenance, not audio bytes.",
-        "PR #229 merged as 3e7f99060991713eeea83cdd52b8abcfe934f09f with exact timestamp validation and 20 ms overlap boundary tests.",
-        "PR #230 restores the same-sample handoff: only after all 50 selected clips pass the independent fa gate and yield non-empty Qwen hypotheses is a temporary manifest created; WhisperX consumes that manifest before cleanup.",
-        "Alignment aggregate now reports unaligned_word_count, timestamp_validation_failure_count and missing_word_timestamp_count in addition to word-level coverage. Any partial timestamp output is marked partial; read-speech diarization remains not_evaluated_read_speech with speaker_segments: [].",
-        "FLEURS held-out control run #46145923356 validated the 0.5 minimum confidence floor: validation coverage 94.5%, selective accuracy 100%; held-out coverage 92.25%, selective accuracy 100%, Persian 100/100, Arabic 99/100, zero fa↔ar cross-confusions."
+        "WhisperX 3.8.6 and jonatasgrosman/wav2vec2-large-xlsr-53-persian are pinned to immutable revision 234714078a1398a9db88194c5a40fefe6f376dc1 (Apache-2.0). Runtime is CPU-only with pinned PyTorch/TorchAudio and Python provenance.",
+        "Temporary Qwen-to-WhisperX manifest rows bind audio path, transcript hypothesis, run-scoped manifest ID, and audio-content SHA-256. WhisperX validates the ID, audio bytes, timestamps and clip duration before alignment; Group C requires identical manifest ID and manifest SHA-256 in the ASR and alignment reports.",
+        "Alignment reports aggregate clip/word coverage, unaligned words, missing timestamps, timestamp-validation failures, model revision/dtype, device, batch size and runtime versions. No word-level or per-clip alignment data is uploaded.",
+        "Read-speech diarization remains not_evaluated_read_speech with speaker_segments: []; no natural-conversation diarization or overlap claim is made.",
+        "Full Common Voice run #46183216228 failed the upstream Persian LID/Qwen 50-clip gate at 32/50; WhisperX did not run. There is no real Common Voice alignment coverage result yet.",
+        "PR #248 ports the synthetic manifest-to-alignment privacy test from PR #247 and adds exact audio/manifest digest checks. Synthetic fixtures validate the handoff contract only; they are not real Common Voice or WhisperX evidence."
       ],
-      "blocked_reason": "Await a successful exact 50-clip duration-eligible Common Voice Qwen run and same-sample WhisperX alignment. Run #46143283108 verified the official archive but stopped before ASR because its first candidate was shorter than the SpeechBrain one-second minimum; no alignment was run. PR #230 now preselects 50 clips with duration >=1 second before the independent Persian gate, never replaces clips after language/transcription failures, and hands the exact accepted audio/hypothesis pairs to WhisperX through a temporary manifest. Do not claim real alignment coverage, gold alignment accuracy, natural-conversation coverage or diarization until the final aggregate artifacts are available and inspected."
+      "blocked_reason": "No real Common Voice alignment result exists because the upstream fixed sample passed LID/Qwen for only 32/50 clips in run #46183216228, so WhisperX was skipped. Keep issue #178 open until VP-0060 yields 50/50 Persian hypotheses and WhisperX reports alignment on the exact same manifest. Synthetic tests and model-load smoke are not real alignment evidence."
     },
     {
       "id": "VP-0062",
