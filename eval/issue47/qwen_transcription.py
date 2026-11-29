@@ -468,7 +468,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                 hypotheses.append(hypothesis)
                 if intermediate_dir is not None:
                     alignment_rows.append(
-                        {"audio_path": str(audio_path.resolve()), "transcript": hypothesis, "manifest_id": manifest_id}
+                        {"audio_path": str(audio_path.resolve()), "transcript": hypothesis, "manifest_id": manifest_id, "audio_sha256": hashlib.sha256(audio_path.read_bytes()).hexdigest()}
                     )
 
         complete_sample = (
