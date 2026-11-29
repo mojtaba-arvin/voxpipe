@@ -9,6 +9,9 @@ on:
       - "tests/test_fleurs_lid_benchmark.py"
       - "requirements-lid-benchmark.txt"
       - ".github/workflows/fleurs-lid-calibration.yml"
+  push:
+    branches:
+      - fix/issue-236-lid-diagnostics-manifest
   workflow_dispatch:
 
 concurrency:
