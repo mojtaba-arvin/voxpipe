@@ -54,6 +54,27 @@ def build_report(
     ]
 
     read_metrics: dict[str, Any] | None = None
+    read_failure_summary: dict[str, Any] | None = None
+    if qwen_report is not None and (read_status != "success" or qwen_report.get("status") != "passed"):
+        try:
+            _validate_document(qwen_report, ROOT / "eval" / "issue47" / "qwen3_asr_persian.schema.json", "Qwen ASR failure report")
+            if qwen_report.get("audio_uploaded") is not False or qwen_report.get("transcript_text_uploaded") is not False:
+                raise ValueError("Qwen failure report indicates private sample content was uploaded")
+            read_failure_summary = {
+                "status": qwen_report["status"],
+                "sample_count": qwen_report["sample_count"],
+                "requested_sample_count": qwen_report["requested_sample_count"],
+                "selected_sample_count": qwen_report["selected_sample_count"],
+                "rejected_sample_count": qwen_report["rejected_sample_count"],
+                "language_id_failures": qwen_report["language_id_failures"],
+                "transcription_failures": qwen_report["transcription_failures"],
+                "manifest_sha256_present": bool(qwen_report.get("manifest_sha256")),
+                "wer": qwen_report["wer"],
+                "cer": qwen_report["cer"],
+            }
+        except (KeyError, TypeError, ValueError) as exc:
+            warnings.append(f"Qwen failure diagnostics were rejected: {exc}")
+
     if read_status == "success":
         try:
             if qwen_report is None or alignment_report is None or speaker_report is None or archive_report is None:
@@ -183,8 +204,9 @@ def build_report(
         "workflow_run_url": run_url,
         "read_speech": {
             "status": read_status,
-            "artifact_name": "persian-read-speech-evaluation" if read_speech_job_status == "success" else None,
+            "artifact_name": "persian-read-speech-evaluation" if qwen_report is not None else None,
             "metrics": read_metrics,
+            "failure_summary": read_failure_summary,
         },
         "synthetic_overlap": {
             "status": synthetic_status,
@@ -225,6 +247,18 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"- Unaligned words: {metrics['unaligned_word_count']}",
             f"- Timestamp validation failures / missing word timestamps: {metrics['timestamp_validation_failure_count']} / {metrics['missing_word_timestamp_count']}",
             f"- Diarization: {metrics['diarization_status']}",
+        ])
+    if read["failure_summary"]:
+        failure = read["failure_summary"]
+        lid_failures = ", ".join(f"{key}={value}" for key, value in sorted(failure["language_id_failures"].items()))
+        transcription_failures = ", ".join(f"{key}={value}" for key, value in sorted(failure["transcription_failures"].items()))
+        lines.extend([
+            f"- Accepted / requested Persian clips: {failure['sample_count']} / {failure['requested_sample_count']}",
+            f"- Selected / rejected clips: {failure['selected_sample_count']} / {failure['rejected_sample_count']}",
+            f"- LID rejection categories: {lid_failures}",
+            f"- Transcription failure categories: {transcription_failures}",
+            f"- Manifest digest available: {'yes' if failure['manifest_sha256_present'] else 'no'}",
+            "- WER / CER: not reported because the exact 50-clip Persian gate did not pass",
         ])
     if synthetic["metrics"]:
         metrics = synthetic["metrics"]
