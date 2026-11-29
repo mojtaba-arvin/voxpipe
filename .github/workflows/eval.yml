@@ -79,6 +79,10 @@ on:
         required: false
         type: string
 
+  push:
+    branches:
+      - fix/issue-236-lid-diagnostics-manifest
+
   pull_request:
     paths:
       - "eval/issue47/synthetic_overlap.py"
@@ -308,14 +312,14 @@ jobs:
 
   common-voice-asr:
     name: Group C — Persian Common Voice ASR (read-speech)
-    if: ${{ inputs.run_common_voice_asr }}
+    if: ${{ inputs.run_common_voice_asr || (github.event_name == 'push' && github.ref == 'refs/heads/fix/issue-236-lid-diagnostics-manifest') }}
     uses: ./.github/workflows/common-voice-asr.yml
     secrets:
       MDC_API_KEY: ${{ secrets.MDC_API_KEY }}
 
   tts-overlap:
     name: Synthetic Persian TTS overlap fixtures
-    if: ${{ inputs.run_tts_overlap || (github.event_name == 'pull_request' && github.workflow == 'Evaluation baseline') }}
+    if: ${{ inputs.run_tts_overlap || (github.event_name == 'pull_request' && github.workflow == 'Evaluation baseline') || (github.event_name == 'push' && github.ref == 'refs/heads/fix/issue-236-lid-diagnostics-manifest') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
