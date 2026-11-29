@@ -209,8 +209,8 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
     if audio_seconds < 0 or inference_seconds < 0 or peak_rss_bytes <= 0:
         raise ValueError("audio duration, inference duration and peak RSS must be valid")
     if (not math.isfinite(language_id_confidence_threshold)
-            or not 0.0 < language_id_confidence_threshold <= 1.0):
-        raise ValueError("language-ID confidence threshold must be finite and greater than 0 and at most 1")
+            or not LID_CONFIDENCE_THRESHOLD <= language_id_confidence_threshold <= 1.0):
+        raise ValueError("language-ID confidence threshold must be finite and at least 0.5 and at most 1")
     status = "passed" if sample_count == requested_sample_count and selected_sample_count == requested_sample_count and duration_shortfall_count == 0 else "failed"
     if status == "passed" and metrics is None:
         raise ValueError("a complete Persian sample requires aggregate metrics")
@@ -344,8 +344,8 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
     if not 1 <= candidate_scan_limit <= 100:
         raise ValueError("candidate scan limit must be between 1 and 100")
     if (not math.isfinite(language_id_confidence_threshold)
-            or not 0.0 < language_id_confidence_threshold <= 1.0):
-        raise ValueError("language-ID confidence threshold must be finite and greater than 0 and at most 1")
+            or not LID_CONFIDENCE_THRESHOLD <= language_id_confidence_threshold <= 1.0):
+        raise ValueError("language-ID confidence threshold must be finite and at least 0.5 and at most 1")
 
     if intermediate_dir is not None:
         intermediate_dir = intermediate_dir.resolve()
