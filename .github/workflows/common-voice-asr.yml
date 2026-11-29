@@ -5,9 +5,6 @@ on:
     secrets:
       MDC_API_KEY:
         required: false
-  push:
-    branches:
-      - fix/issue-236-lid-diagnostics-manifest
   workflow_dispatch:
 
 permissions:
