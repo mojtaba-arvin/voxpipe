@@ -57,7 +57,15 @@ def build_report(
     read_failure_summary: dict[str, Any] | None = None
     if qwen_report is not None and (read_status != "success" or qwen_report.get("status") != "passed"):
         try:
+            if archive_report is None:
+                raise ValueError("Qwen failure diagnostics require full-archive provenance")
+            _validate_document(archive_report, ROOT / "eval" / "issue47" / "common_voice_archive.schema.json", "Common Voice full-archive provenance")
             _validate_document(qwen_report, ROOT / "eval" / "issue47" / "qwen3_asr_persian.schema.json", "Qwen ASR failure report")
+            if archive_report.get("status") != "downloaded":
+                raise ValueError("Common Voice full archive was not downloaded")
+            for key in ("dataset_id", "dataset_version", "source_kind", "locale", "license"):
+                if archive_report.get(key) != qwen_report.get(key):
+                    raise ValueError(f"archive/Qwen dataset provenance mismatch for {key}")
             if qwen_report.get("audio_uploaded") is not False or qwen_report.get("transcript_text_uploaded") is not False:
                 raise ValueError("Qwen failure report indicates private sample content was uploaded")
             read_failure_summary = {
