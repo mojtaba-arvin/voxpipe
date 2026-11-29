@@ -6,6 +6,7 @@ transcripts, hypotheses and per-word alignment intermediates remain temporary.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import tempfile
@@ -107,6 +108,7 @@ def build_report(
     model_dtype: str,
     whisperx_version: str,
     manifest_id: str,
+    manifest_sha256: str,
     timestamp_validation_failure_count: int = 0,
     missing_word_timestamp_count: int = 0,
 ) -> dict[str, Any]:
@@ -134,6 +136,7 @@ def build_report(
         "schema_version": 1,
         "status": status,
         "manifest_id": manifest_id,
+        "manifest_sha256": manifest_sha256,
         "model_id": MODEL_ID,
         "model_revision": MODEL_REVISION,
         "model_license": MODEL_LICENSE,
@@ -182,6 +185,7 @@ def run_alignment(
 ) -> dict[str, Any]:
     rows = _read_manifest(manifest_path, max_clips)
     manifest_id = rows[0]["manifest_id"]
+    manifest_sha256 = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
     if model_loader is None:
         from types import SimpleNamespace
 
@@ -282,6 +286,7 @@ def run_alignment(
         model_dtype=model_dtype,
         whisperx_version=whisperx_version,
         manifest_id=manifest_id,
+        manifest_sha256=manifest_sha256,
         timestamp_validation_failure_count=timestamp_validation_failure_count,
         missing_word_timestamp_count=missing_word_timestamp_count,
     )
