@@ -63,7 +63,7 @@ def build_report(
             _validate_document(qwen_report, ROOT / "eval" / "issue47" / "qwen3_asr_persian.schema.json", "Qwen ASR failure report")
             if archive_report.get("status") != "downloaded":
                 raise ValueError("Common Voice full archive was not downloaded")
-            for key in ("dataset_id", "dataset_version", "source_kind", "locale", "license"):
+            for key in ("dataset_id", "dataset_version", "source_kind", "locale", "license", "archive_sha256"):
                 if archive_report.get(key) != qwen_report.get(key):
                     raise ValueError(f"archive/Qwen dataset provenance mismatch for {key}")
             if qwen_report.get("audio_uploaded") is not False or qwen_report.get("transcript_text_uploaded") is not False:
@@ -74,6 +74,12 @@ def build_report(
                 "requested_sample_count": qwen_report["requested_sample_count"],
                 "selected_sample_count": qwen_report["selected_sample_count"],
                 "rejected_sample_count": qwen_report["rejected_sample_count"],
+                "candidate_scan_limit": qwen_report["candidate_scan_limit"],
+                "candidate_rows_scanned": qwen_report["candidate_rows_scanned"],
+                "duration_rejected_count": qwen_report["duration_rejected_count"],
+                "duration_probe_failures": qwen_report["duration_probe_failures"],
+                "duration_shortfall_count": qwen_report["duration_shortfall_count"],
+                "minimum_audio_duration_seconds": qwen_report["minimum_audio_duration_seconds"],
                 "language_id_failures": qwen_report["language_id_failures"],
                 "transcription_failures": qwen_report["transcription_failures"],
                 "manifest_sha256_present": bool(qwen_report.get("manifest_sha256")),
@@ -263,6 +269,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.extend([
             f"- Accepted / requested Persian clips: {failure['sample_count']} / {failure['requested_sample_count']}",
             f"- Selected / rejected clips: {failure['selected_sample_count']} / {failure['rejected_sample_count']}",
+            f"- Candidate rows scanned: {failure['candidate_rows_scanned']} / {failure['candidate_scan_limit']}",
+            f"- Duration rejects / probe failures / shortfall: {failure['duration_rejected_count']} / {failure['duration_probe_failures']} / {failure['duration_shortfall_count']}",
             f"- LID rejection categories: {lid_failures}",
             f"- Transcription failure categories: {transcription_failures}",
             f"- Manifest digest available: {'yes' if failure['manifest_sha256_present'] else 'no'}",
