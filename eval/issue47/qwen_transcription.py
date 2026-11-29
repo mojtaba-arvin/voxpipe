@@ -12,6 +12,7 @@ import json
 import math
 import platform
 import resource
+import secrets
 import shutil
 import tarfile
 import tempfile
@@ -177,7 +178,7 @@ def _load_reference_rows(archive: tarfile.TarFile, metadata_member: tarfile.TarI
 
 
 
-def build_report(*, metrics: dict[str, Any] | None, sample_count: int, requested_sample_count: int,
+def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, sample_count: int, requested_sample_count: int,
                  selected_sample_count: int, duration_shortfall_count: int,
                  candidate_scan_limit: int, candidate_rows_scanned: int,
                  duration_rejected_count: int, duration_probe_failures: int,
@@ -215,6 +216,7 @@ def build_report(*, metrics: dict[str, Any] | None, sample_count: int, requested
     result = {
         "schema_version": 1,
         "status": status,
+        "manifest_id": manifest_id,
         "dataset_id": DATASET_ID,
         "dataset_version": DATASET_VERSION,
         "source_kind": "scripted_read_speech",
@@ -352,13 +354,14 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
     else:
         temporary_context = tempfile.TemporaryDirectory(prefix="voxpipe-qwen-persian-")
     alignment_rows: list[dict[str, str]] = []
+    manifest_id = secrets.token_hex(32)
     with temporary_context as temporary:
         temp_root = Path(temporary)
         references: list[str] = []
         hypotheses: list[str] = []
         audio_seconds = 0.0
         inference_seconds = 0.0
-        language_id_failures = {"arabic": 0, "other_or_undetermined": 0}
+        language_id_failures = {"arabic": 0, "low_confidence": 0, "out_of_inventory": 0, "classification_error": 0, "other_or_undetermined": 0}
         transcription_failures = {"empty_output": 0, "unexpected_language": 0, "inference_error": 0}
         duration_rejected_count = 0
         duration_probe_failures = 0
@@ -420,7 +423,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                     language_prediction = _identify_audio_language(language_identifier, audio_path)
                 except Exception:
                     inference_seconds += time.perf_counter() - started_language_id
-                    language_id_failures["other_or_undetermined"] += 1
+                    language_id_failures["classification_error"] += 1
                     continue
                 inference_seconds += time.perf_counter() - started_language_id
                 raw_language = str(
@@ -430,8 +433,13 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                     language_prediction.language != "fa"
                     or language_prediction.confidence < language_id_confidence_threshold
                 ):
+                    abstention_reason = getattr(language_prediction, "abstention_reason", None)
                     if raw_language in {"ar", "arabic"}:
                         language_id_failures["arabic"] += 1
+                    elif abstention_reason == "out_of_inventory":
+                        language_id_failures["out_of_inventory"] += 1
+                    elif abstention_reason == "low_confidence" or language_prediction.confidence < language_id_confidence_threshold:
+                        language_id_failures["low_confidence"] += 1
                     else:
                         language_id_failures["other_or_undetermined"] += 1
                     continue
@@ -457,7 +465,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                 hypotheses.append(hypothesis)
                 if intermediate_dir is not None:
                     alignment_rows.append(
-                        {"audio_path": str(audio_path.resolve()), "transcript": hypothesis}
+                        {"audio_path": str(audio_path.resolve()), "transcript": hypothesis, "manifest_id": manifest_id}
                     )
 
         complete_sample = (
@@ -492,6 +500,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
         peak_rss_bytes = int(peak if __import__("sys").platform == "darwin" else peak * 1024)
         report = build_report(
             metrics=metrics,
+            manifest_id=manifest_id,
             sample_count=len(references),
             requested_sample_count=max_clips,
             selected_sample_count=selected_sample_count,
