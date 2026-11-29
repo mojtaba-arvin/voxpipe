@@ -289,6 +289,21 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertIsNone(report["wer"])
             self.assertIsNone(report["cer"])
 
+    def test_persian_lid_confidence_floor_cannot_be_overridden_below_calibrated_minimum(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = self._archive(root)
+            with patch("eval.issue47.qwen_transcription._identify_audio_language") as identify, \
+                 patch("eval.issue47.qwen_transcription._transcribe_audio") as transcribe:
+                with self.assertRaisesRegex(ValueError, "at least 0.5"):
+                    run_evaluation(
+                        archive_path, root / "below-floor.json", root / "cache", max_clips=1,
+                        model=SimpleNamespace(dtype="float32"), processor=object(),
+                        language_identifier=object(), language_id_confidence_threshold=0.49,
+                    )
+            identify.assert_not_called()
+            transcribe.assert_not_called()
+
     def test_out_of_inventory_and_undetermined_audio_are_rejected(self) -> None:
         cases = (
             SimpleNamespace(language="und", confidence=0.91, raw_language="en", abstention_reason="out_of_inventory"),
