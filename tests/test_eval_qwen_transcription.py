@@ -164,11 +164,11 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertEqual(seen_audio_paths, ["candidate-0002.wav", "candidate-0003.wav"])
             self.assertEqual(identify.call_count, 2)
 
-    def test_zero_confidence_threshold_is_rejected_as_a_noop(self) -> None:
+    def test_zero_confidence_threshold_is_rejected_below_calibrated_floor(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             archive_path = self._archive(root)
-            with self.assertRaisesRegex(ValueError, "greater than 0"):
+            with self.assertRaisesRegex(ValueError, "at least 0.5"):
                 run_evaluation(
                     archive_path, root / "zero-threshold.json", root / "cache", max_clips=1,
                     model=SimpleNamespace(dtype="float32"), processor=object(),
