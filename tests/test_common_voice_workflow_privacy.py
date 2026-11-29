@@ -11,7 +11,7 @@ class CommonVoiceWorkflowPrivacyTests(unittest.TestCase):
             encoding="utf-8"
         )
         artifact_step = workflow.split(
-            "      - name: Upload aggregate WER/CER and provenance only", 1
+            "      - name: Upload aggregate metrics and provenance only", 1
         )[1].split("      - name:", 1)[0]
         self.assertIn("eval/artifacts/issue47/common_voice_archive.json", artifact_step)
         self.assertIn("eval/artifacts/issue47/qwen3_asr_persian.json", artifact_step)
@@ -20,7 +20,7 @@ class CommonVoiceWorkflowPrivacyTests(unittest.TestCase):
         self.assertIn("--intermediate-dir \"$RUNNER_TEMP/voxpipe-qwen-alignment-input\"", workflow)
         self.assertIn("--candidate-scan-limit 100", workflow)
         self.assertIn("Run Persian WhisperX forced alignment on the exact Qwen hypotheses", workflow)
-        self.assertIn("Remove the full archive before WhisperX model load", workflow)
+        self.assertIn("Remove temporary full publisher archive", workflow)
         self.assertLess(
             workflow.index("Remove the full archive before WhisperX model load"),
             workflow.index("Run Persian WhisperX forced alignment on the exact Qwen hypotheses"),
