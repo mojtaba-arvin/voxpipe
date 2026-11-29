@@ -47,15 +47,20 @@ def _read_manifest(path: Path, max_clips: int) -> list[dict[str, str]]:
             audio_path = Path(str(row.get("audio_path") or "")).resolve()
             transcript = str(row.get("transcript") or "").strip()
             manifest_id = str(row.get("manifest_id") or "")
+            audio_sha256 = str(row.get("audio_sha256") or "")
             if len(manifest_id) != 64 or any(char not in "0123456789abcdef" for char in manifest_id):
                 raise ValueError(f"alignment input line {line_number} has an invalid manifest identity")
             if rows and rows[0]["manifest_id"] != manifest_id:
                 raise ValueError("alignment input contains mixed manifest identities")
+            if len(audio_sha256) != 64 or any(char not in "0123456789abcdef" for char in audio_sha256):
+                raise ValueError(f"alignment input line {line_number} has an invalid audio digest")
             if not audio_path.is_file():
                 raise ValueError(f"alignment input line {line_number} references a missing audio file")
+            if hashlib.sha256(audio_path.read_bytes()).hexdigest() != audio_sha256:
+                raise ValueError(f"alignment input line {line_number} audio content digest mismatch")
             if not transcript.split():
                 raise ValueError(f"alignment input line {line_number} has an empty transcript")
-            rows.append({"audio_path": str(audio_path), "transcript": transcript, "manifest_id": manifest_id})
+            rows.append({"audio_path": str(audio_path), "transcript": transcript, "manifest_id": manifest_id, "audio_sha256": audio_sha256})
             if len(rows) > max_clips:
                 raise ValueError(f"alignment input exceeds the {max_clips}-clip limit")
     if not rows:
