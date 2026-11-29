@@ -27,7 +27,8 @@ The repository validator and unit suite use Python's standard library plus decla
 
 ## Branches and commits
 
-- Use focused branches such as `feat/audio-ingestion-contract` or `fix/work-ledger-validation`.
+- Follow the [branch naming contract](docs/governance/branch-naming.md): use `<type>/issue-<number>-<lowercase-kebab-case-slug>` and a real, relevant GitHub Issue. For example, this governance change uses `ci/issue-244-branch-name-contract`.
+- Validate before pushing with `python scripts/validate_branch_name.py <branch-name>`. The PR workflow repeats the same check.
 - Keep commits small and explain the engineering intent.
 - Do not force-push shared branches.
 - Do not commit secrets, real customer audio, transcripts, credentials, or private datasets.
