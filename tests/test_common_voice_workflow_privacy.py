@@ -20,10 +20,15 @@ class CommonVoiceWorkflowPrivacyTests(unittest.TestCase):
         self.assertIn("--intermediate-dir \"$RUNNER_TEMP/voxpipe-qwen-alignment-input\"", workflow)
         self.assertIn("--candidate-scan-limit 100", workflow)
         self.assertIn("Run Persian WhisperX forced alignment on the exact Qwen hypotheses", workflow)
-        self.assertIn("Remove temporary full publisher archive", workflow)
+        self.assertIn("Remove the full archive before WhisperX runtime installation", workflow)
         self.assertLess(
-            workflow.index("Remove temporary full publisher archive"),
+            workflow.index("Remove the full archive before WhisperX runtime installation"),
             workflow.index("Run Persian WhisperX forced alignment on the exact Qwen hypotheses"),
+        )
+        self.assertIn("Remove temporary full publisher archive and alignment intermediates", workflow)
+        self.assertLess(
+            workflow.index("Remove temporary full publisher archive and alignment intermediates"),
+            workflow.index("Upload aggregate metrics and provenance only"),
         )
         self.assertIn('rm -rf "$RUNNER_TEMP/voxpipe-qwen-alignment-input"', workflow)
         self.assertNotIn("alignment_input.jsonl", artifact_step)
