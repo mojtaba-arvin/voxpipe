@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import math
@@ -178,7 +179,7 @@ def _load_reference_rows(archive: tarfile.TarFile, metadata_member: tarfile.TarI
 
 
 
-def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, sample_count: int, requested_sample_count: int,
+def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_sha256: str | None, sample_count: int, requested_sample_count: int,
                  selected_sample_count: int, duration_shortfall_count: int,
                  candidate_scan_limit: int, candidate_rows_scanned: int,
                  duration_rejected_count: int, duration_probe_failures: int,
@@ -217,6 +218,7 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, sample_cou
         "schema_version": 1,
         "status": status,
         "manifest_id": manifest_id,
+        "manifest_sha256": manifest_sha256,
         "dataset_id": DATASET_ID,
         "dataset_version": DATASET_VERSION,
         "source_kind": "scripted_read_speech",
@@ -355,6 +357,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
         temporary_context = tempfile.TemporaryDirectory(prefix="voxpipe-qwen-persian-")
     alignment_rows: list[dict[str, str]] = []
     manifest_id = secrets.token_hex(32)
+    manifest_sha256: str | None = None
     with temporary_context as temporary:
         temp_root = Path(temporary)
         references: list[str] = []
@@ -481,6 +484,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                 "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in alignment_rows),
                 encoding="utf-8",
             )
+            manifest_sha256 = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
 
         metrics = corpus_error_rates(references, hypotheses) if complete_sample else None
         try:
@@ -501,6 +505,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
         report = build_report(
             metrics=metrics,
             manifest_id=manifest_id,
+            manifest_sha256=manifest_sha256,
             sample_count=len(references),
             requested_sample_count=max_clips,
             selected_sample_count=selected_sample_count,
