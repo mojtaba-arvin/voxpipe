@@ -26,6 +26,7 @@ class PersianAlignmentTests(unittest.TestCase):
             aligned_word_count=8,
             model_dtype="float32",
             whisperx_version="3.8.6",
+            manifest_id="a" * 64,
         )
         self.assertEqual(report["status"], "partial")
         self.assertEqual(report["alignment_coverage"], 0.8)
@@ -111,12 +112,12 @@ class PersianAlignmentTests(unittest.TestCase):
             audio.write_bytes(b"private-audio")
             manifest = root / "input.jsonl"
             manifest.write_text(
-                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست"}) + "\n",
+                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64}) + "\n",
                 encoding="utf-8",
             )
             self.assertEqual(len(_read_manifest(manifest, 1)), 1)
             manifest.write_text(
-                json.dumps({"audio_path": str(root / "missing.wav"), "transcript": "سلام"}) + "\n",
+                json.dumps({"audio_path": str(root / "missing.wav"), "transcript": "سلام", "manifest_id": "a" * 64}) + "\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "missing audio"):
@@ -129,7 +130,7 @@ class PersianAlignmentTests(unittest.TestCase):
             audio.write_bytes(b"temporary-audio")
             manifest = root / "input.jsonl"
             manifest.write_text(
-                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست"}) + "\n",
+                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64}) + "\n",
                 encoding="utf-8",
             )
 
@@ -179,6 +180,7 @@ class PersianAlignmentTests(unittest.TestCase):
                         aligned_word_count=5,
                         model_dtype="float32",
                         whisperx_version="3.8.6",
+            manifest_id="a" * 64,
                         timestamp_validation_failure_count=value,
                     )
 
@@ -192,6 +194,7 @@ class PersianAlignmentTests(unittest.TestCase):
                 aligned_word_count=5,
                 model_dtype="float32",
                 whisperx_version="3.8.6",
+            manifest_id="a" * 64,
             )
 
 
