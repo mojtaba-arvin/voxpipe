@@ -30,6 +30,7 @@ def archive_report():
 def qwen_report():
     return {
         "schema_version": 1, "status": "passed", "manifest_id": "a" * 64, "manifest_sha256": "b" * 64,
+        "archive_sha256": "f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d",
         "dataset_id": "cmu5xazgy00finq074vaqo1b3", "dataset_version": "cv-corpus-27.0-2026-09-11",
         "source_kind": "scripted_read_speech", "locale": "fa", "task": "ASR", "license": "CC0-1.0",
         "model_id": "Qwen/Qwen3-ASR-0.6B-hf", "model_revision": "40946090cac63fc01d723a83174e16515073d7c0",
