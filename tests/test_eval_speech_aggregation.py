@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from eval.issue47.aggregate_speech import build_report
+from eval.issue47.aggregate_speech import build_report, render_markdown
 
 
 def archive_report():
@@ -196,6 +196,24 @@ class SpeechAggregateTests(unittest.TestCase):
         self.assertEqual(failure["language_id_failures"]["out_of_inventory"], 18)
         self.assertIsNone(failure["wer"])
         self.assertIsNone(failure["cer"])
+        markdown = render_markdown(report)
+        self.assertIn("32 / 50", markdown)
+        self.assertIn("out_of_inventory=18", markdown)
+        self.assertIn("WER / CER: not reported", markdown)
+
+    def test_failed_qwen_diagnostics_reject_archive_provenance_mismatch(self) -> None:
+        qwen = qwen_report()
+        archive = archive_report()
+        archive["dataset_version"] = "unexpected-release"
+        report = build_report(
+            read_speech_job_status="failure", synthetic_job_status="success",
+            qwen_report=qwen, alignment_report=None, speaker_report=None,
+            overlap_manifest=overlap_manifest(), run_id=123, commit_sha="a"*40,
+            archive_report=archive,
+            run_url="https://github.com/mojtaba-arvin/voxpipe/actions/runs/123",
+        )
+        self.assertIsNone(report["read_speech"]["failure_summary"])
+        self.assertTrue(any("Qwen failure diagnostics were rejected" in warning for warning in report["warnings"]))
 
     def test_full_archive_provenance_mismatch_rejects_read_speech(self) -> None:
         qwen = qwen_report()
