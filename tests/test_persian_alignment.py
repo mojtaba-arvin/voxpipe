@@ -27,6 +27,7 @@ class PersianAlignmentTests(unittest.TestCase):
             model_dtype="float32",
             whisperx_version="3.8.6",
             manifest_id="a" * 64,
+            manifest_sha256="b" * 64,
         )
         self.assertEqual(report["status"], "partial")
         self.assertEqual(report["alignment_coverage"], 0.8)
@@ -181,6 +182,7 @@ class PersianAlignmentTests(unittest.TestCase):
                         model_dtype="float32",
                         whisperx_version="3.8.6",
             manifest_id="a" * 64,
+            manifest_sha256="b" * 64,
                         timestamp_validation_failure_count=value,
                     )
 
@@ -195,6 +197,7 @@ class PersianAlignmentTests(unittest.TestCase):
                 model_dtype="float32",
                 whisperx_version="3.8.6",
             manifest_id="a" * 64,
+            manifest_sha256="b" * 64,
             )
 
 
