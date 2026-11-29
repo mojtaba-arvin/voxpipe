@@ -159,6 +159,44 @@ class SpeechAggregateTests(unittest.TestCase):
         self.assertEqual(report["status"], "failure")
         self.assertEqual(report["read_speech"]["status"], "skipped")
 
+    def test_failed_qwen_run_preserves_only_aggregate_failure_counts(self) -> None:
+        qwen = qwen_report()
+        qwen.update({
+            "status": "failed",
+            "sample_count": 32,
+            "rejected_sample_count": 18,
+            "manifest_sha256": None,
+            "word_errors": None,
+            "character_errors": None,
+            "reference_words": None,
+            "reference_characters": None,
+            "wer": None,
+            "cer": None,
+            "language_id_failures": {
+                "arabic": 0,
+                "low_confidence": 0,
+                "out_of_inventory": 18,
+                "classification_error": 0,
+                "other_or_undetermined": 0,
+            },
+        })
+        report = build_report(
+            read_speech_job_status="failure", synthetic_job_status="success",
+            qwen_report=qwen, alignment_report=None, speaker_report=None,
+            overlap_manifest=overlap_manifest(), run_id=123, commit_sha="a"*40,
+            archive_report=archive_report(),
+            run_url="https://github.com/mojtaba-arvin/voxpipe/actions/runs/123",
+        )
+        self.assertEqual(report["status"], "failure")
+        self.assertIsNone(report["read_speech"]["metrics"])
+        failure = report["read_speech"]["failure_summary"]
+        self.assertEqual(failure["sample_count"], 32)
+        self.assertEqual(failure["requested_sample_count"], 50)
+        self.assertEqual(failure["rejected_sample_count"], 18)
+        self.assertEqual(failure["language_id_failures"]["out_of_inventory"], 18)
+        self.assertIsNone(failure["wer"])
+        self.assertIsNone(failure["cer"])
+
     def test_full_archive_provenance_mismatch_rejects_read_speech(self) -> None:
         qwen = qwen_report()
         qwen["dataset_version"] = "unexpected-release"
