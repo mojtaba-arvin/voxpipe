@@ -148,7 +148,7 @@ class PersianAlignmentTests(unittest.TestCase):
             audio.write_bytes(b"temporary-audio")
             manifest = root / "input.jsonl"
             manifest.write_text(
-                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64}) + "\n",
+                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64, "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest()}) + "\n",
                 encoding="utf-8",
             )
 
