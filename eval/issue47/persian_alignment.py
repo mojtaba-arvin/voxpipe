@@ -44,11 +44,16 @@ def _read_manifest(path: Path, max_clips: int) -> list[dict[str, str]]:
                 raise ValueError(f"alignment input line {line_number} must be an object")
             audio_path = Path(str(row.get("audio_path") or "")).resolve()
             transcript = str(row.get("transcript") or "").strip()
+            manifest_id = str(row.get("manifest_id") or "")
+            if len(manifest_id) != 64 or any(char not in "0123456789abcdef" for char in manifest_id):
+                raise ValueError(f"alignment input line {line_number} has an invalid manifest identity")
+            if rows and rows[0]["manifest_id"] != manifest_id:
+                raise ValueError("alignment input contains mixed manifest identities")
             if not audio_path.is_file():
                 raise ValueError(f"alignment input line {line_number} references a missing audio file")
             if not transcript.split():
                 raise ValueError(f"alignment input line {line_number} has an empty transcript")
-            rows.append({"audio_path": str(audio_path), "transcript": transcript})
+            rows.append({"audio_path": str(audio_path), "transcript": transcript, "manifest_id": manifest_id})
             if len(rows) > max_clips:
                 raise ValueError(f"alignment input exceeds the {max_clips}-clip limit")
     if not rows:
@@ -101,6 +106,7 @@ def build_report(
     aligned_word_count: int,
     model_dtype: str,
     whisperx_version: str,
+    manifest_id: str,
     timestamp_validation_failure_count: int = 0,
     missing_word_timestamp_count: int = 0,
 ) -> dict[str, Any]:
@@ -127,6 +133,7 @@ def build_report(
     report = {
         "schema_version": 1,
         "status": status,
+        "manifest_id": manifest_id,
         "model_id": MODEL_ID,
         "model_revision": MODEL_REVISION,
         "model_license": MODEL_LICENSE,
@@ -174,6 +181,7 @@ def run_alignment(
     model_loader: Callable[[Path], tuple[Any, dict[str, Any], Callable[..., Any], Callable[..., Any]]] | None = None,
 ) -> dict[str, Any]:
     rows = _read_manifest(manifest_path, max_clips)
+    manifest_id = rows[0]["manifest_id"]
     if model_loader is None:
         from types import SimpleNamespace
 
@@ -273,6 +281,7 @@ def run_alignment(
         aligned_word_count=aligned_words,
         model_dtype=model_dtype,
         whisperx_version=whisperx_version,
+        manifest_id=manifest_id,
         timestamp_validation_failure_count=timestamp_validation_failure_count,
         missing_word_timestamp_count=missing_word_timestamp_count,
     )
