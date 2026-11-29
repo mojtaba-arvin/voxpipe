@@ -114,12 +114,12 @@ class PersianAlignmentTests(unittest.TestCase):
             audio.write_bytes(b"private-audio")
             manifest = root / "input.jsonl"
             manifest.write_text(
-                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64}) + "\n",
+                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64, "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest()}) + "\n",
                 encoding="utf-8",
             )
             self.assertEqual(len(_read_manifest(manifest, 1)), 1)
             manifest.write_text(
-                json.dumps({"audio_path": str(root / "missing.wav"), "transcript": "سلام", "manifest_id": "a" * 64}) + "\n",
+                json.dumps({"audio_path": str(root / "missing.wav"), "transcript": "سلام", "manifest_id": "a" * 64, "audio_sha256": "0" * 64}) + "\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "missing audio"):
@@ -134,8 +134,8 @@ class PersianAlignmentTests(unittest.TestCase):
             audio_b.write_bytes(b"private-audio-b")
             manifest = root / "mixed.jsonl"
             rows = [
-                {"audio_path": str(audio_a), "transcript": "سلام", "manifest_id": "a" * 64},
-                {"audio_path": str(audio_b), "transcript": "دنیا", "manifest_id": "b" * 64},
+                {"audio_path": str(audio_a), "transcript": "سلام", "manifest_id": "a" * 64, "audio_sha256": hashlib.sha256(audio_a.read_bytes()).hexdigest()},
+                {"audio_path": str(audio_b), "transcript": "دنیا", "manifest_id": "b" * 64, "audio_sha256": hashlib.sha256(audio_b.read_bytes()).hexdigest()},
             ]
             manifest.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "mixed manifest identities"):
@@ -236,7 +236,7 @@ class PersianAlignmentTests(unittest.TestCase):
             manifest = root / "alignment_input.jsonl"
             manifest.write_text(
                 json.dumps(
-                    {"audio_path": str(audio_path), "transcript": "سلام دنیا", "manifest_id": "c" * 64},
+                    {"audio_path": str(audio_path), "transcript": "سلام دنیا", "manifest_id": "c" * 64, "audio_sha256": hashlib.sha256(audio_path.read_bytes()).hexdigest()},
                     ensure_ascii=False,
                 ) + "\n",
                 encoding="utf-8",
