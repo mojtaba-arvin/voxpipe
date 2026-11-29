@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import sys
 import tarfile
 import tempfile
@@ -445,6 +446,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(set(rows[0]), {"audio_path", "transcript", "manifest_id"})
             self.assertEqual(rows[0]["manifest_id"], report["manifest_id"])
+            self.assertEqual(report["manifest_sha256"], hashlib.sha256(manifest.read_bytes()).hexdigest())
             self.assertEqual(rows[0]["transcript"], "سلام جهان")
             self.assertNotEqual(rows[0]["transcript"], "سلام دنیا")
             self.assertEqual(Path(rows[0]["audio_path"]), seen_audio_paths[0])
