@@ -72,6 +72,8 @@ def build_report(
                 raise ValueError("ASR and alignment must each account for exactly 50 clips")
             if qwen_report.get("manifest_id") != alignment_report.get("manifest_id"):
                 raise ValueError("ASR and alignment reports do not identify the same exact sample manifest")
+            if not qwen_report.get("manifest_sha256") or qwen_report.get("manifest_sha256") != alignment_report.get("manifest_sha256"):
+                raise ValueError("ASR and alignment manifest content digests do not match")
             if alignment_report.get("status") != "completed":
                 raise ValueError("Persian alignment report is not completed")
             if speaker_report != {
