@@ -181,8 +181,8 @@ class PersianAlignmentTests(unittest.TestCase):
                         aligned_word_count=5,
                         model_dtype="float32",
                         whisperx_version="3.8.6",
-            manifest_id="a" * 64,
-            manifest_sha256="b" * 64,
+                        manifest_id="a" * 64,
+                        manifest_sha256="b" * 64,
                         timestamp_validation_failure_count=value,
                     )
 
@@ -196,8 +196,8 @@ class PersianAlignmentTests(unittest.TestCase):
                 aligned_word_count=5,
                 model_dtype="float32",
                 whisperx_version="3.8.6",
-            manifest_id="a" * 64,
-            manifest_sha256="b" * 64,
+                manifest_id="a" * 64,
+                manifest_sha256="b" * 64,
             )
 
 
