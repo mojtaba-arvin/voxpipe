@@ -22,7 +22,7 @@ class CommonVoiceWorkflowPrivacyTests(unittest.TestCase):
         self.assertIn("Run Persian WhisperX forced alignment on the exact Qwen hypotheses", workflow)
         self.assertIn("Remove temporary full publisher archive", workflow)
         self.assertLess(
-            workflow.index("Remove the full archive before WhisperX model load"),
+            workflow.index("Remove temporary full publisher archive"),
             workflow.index("Run Persian WhisperX forced alignment on the exact Qwen hypotheses"),
         )
         self.assertIn('rm -rf "$RUNNER_TEMP/voxpipe-qwen-alignment-input"', workflow)
