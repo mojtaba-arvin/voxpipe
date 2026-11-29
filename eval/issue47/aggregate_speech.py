@@ -68,6 +68,10 @@ def build_report(
                     raise ValueError(f"archive/Qwen dataset provenance mismatch for {key}")
             if qwen_report.get("status") != "passed":
                 raise ValueError("Qwen ASR report is not passed")
+            if qwen_report.get("sample_count") != 50 or alignment_report.get("clip_count") != 50:
+                raise ValueError("ASR and alignment must each account for exactly 50 clips")
+            if qwen_report.get("manifest_id") != alignment_report.get("manifest_id"):
+                raise ValueError("ASR and alignment reports do not identify the same exact sample manifest")
             if alignment_report.get("status") != "completed":
                 raise ValueError("Persian alignment report is not completed")
             if speaker_report != {
