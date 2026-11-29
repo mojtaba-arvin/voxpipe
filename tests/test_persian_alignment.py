@@ -124,6 +124,22 @@ class PersianAlignmentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing audio"):
                 _read_manifest(manifest, 1)
 
+    def test_manifest_rejects_mixed_run_identities(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            audio_a = root / "a.wav"
+            audio_b = root / "b.wav"
+            audio_a.write_bytes(b"private-audio-a")
+            audio_b.write_bytes(b"private-audio-b")
+            manifest = root / "mixed.jsonl"
+            rows = [
+                {"audio_path": str(audio_a), "transcript": "سلام", "manifest_id": "a" * 64},
+                {"audio_path": str(audio_b), "transcript": "دنیا", "manifest_id": "b" * 64},
+            ]
+            manifest.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "mixed manifest identities"):
+                _read_manifest(manifest, 2)
+
     def test_alignment_report_counts_rejected_and_missing_word_timestamps(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
