@@ -187,6 +187,7 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
                  torch_version: str, transformers_version: str,
                  speechbrain_version: str, torchaudio_version: str, huggingface_hub_version: str,
                  language_id_failures: dict[str, int],
+                 language_id_predicted_label_counts: dict[str, int] | None = None,
                  transcription_failures: dict[str, int],
                  language_id_confidence_threshold: float = LID_CONFIDENCE_THRESHOLD,
                  compute_type: str = "float32") -> dict[str, Any]:
@@ -198,6 +199,20 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
         raise ValueError("selected clips and duration shortfall must account for the requested sample")
     if sample_count + sum(language_id_failures.values()) + sum(transcription_failures.values()) != selected_sample_count:
         raise ValueError("accepted and failed language/transcription counts must account for selected clips")
+    predicted_label_counts = language_id_predicted_label_counts or {}
+    if (
+        not isinstance(predicted_label_counts, dict)
+        or len(predicted_label_counts) > 107
+        or any(
+            not isinstance(label, str) or not 1 <= len(label) <= 32
+            or not label.isascii() or not label.replace("_", "").replace("-", "").isalnum()
+            or label != label.lower()
+            or isinstance(count, bool) or not isinstance(count, int) or count < 0
+            for label, count in predicted_label_counts.items()
+        )
+        or sum(predicted_label_counts.values()) != selected_sample_count - language_id_failures.get("classification_error", 0)
+    ):
+        raise ValueError("predicted language labels must be bounded aggregate counts for every successful classification")
     if (
         not 1 <= candidate_scan_limit <= 100
         or not 0 <= candidate_rows_scanned <= candidate_scan_limit
@@ -266,6 +281,7 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
             "negative_control_abstentions": 30,
         },
         "language_id_failures": language_id_failures,
+        "language_id_predicted_label_counts": predicted_label_counts,
         "transcription_failures": transcription_failures,
         "language_strategy": "independent_voxlingua107_gate_then_forced_persian",
         "forced_language": FORCED_LANGUAGE,
@@ -365,6 +381,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
         audio_seconds = 0.0
         inference_seconds = 0.0
         language_id_failures = {"arabic": 0, "low_confidence": 0, "out_of_inventory": 0, "classification_error": 0, "other_or_undetermined": 0}
+        language_id_predicted_label_counts: dict[str, int] = {}
         transcription_failures = {"empty_output": 0, "unexpected_language": 0, "inference_error": 0}
         duration_rejected_count = 0
         duration_probe_failures = 0
@@ -432,6 +449,14 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                 raw_language = str(
                     getattr(language_prediction, "raw_language", None) or language_prediction.language
                 ).casefold()
+                safe_label = (
+                    raw_language if 1 <= len(raw_language) <= 32 and raw_language.isascii()
+                    and raw_language.replace("_", "").replace("-", "").isalnum()
+                    else "other"
+                )
+                language_id_predicted_label_counts[safe_label] = (
+                    language_id_predicted_label_counts.get(safe_label, 0) + 1
+                )
                 if (
                     language_prediction.language != "fa"
                     or language_prediction.confidence < language_id_confidence_threshold
@@ -523,6 +548,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
             torchaudio_version=torchaudio_version,
             huggingface_hub_version=huggingface_hub_version,
             language_id_failures=language_id_failures,
+            language_id_predicted_label_counts=language_id_predicted_label_counts,
             transcription_failures=transcription_failures,
             language_id_confidence_threshold=language_id_confidence_threshold,
         )
