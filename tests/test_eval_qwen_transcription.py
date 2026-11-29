@@ -272,7 +272,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
                      "eval.issue47.qwen_transcription.build_report",
                      return_value={
                          "status": "failed",
-                         "language_id_failures": {"arabic": 0, "low_confidence": 0, "out_of_inventory": 0, "classification_error": 0, "other_or_undetermined": 1},
+                         "language_id_failures": {"arabic": 0, "low_confidence": 1, "out_of_inventory": 0, "classification_error": 0, "other_or_undetermined": 0},
                          "wer": None,
                          "cer": None,
                      },
