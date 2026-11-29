@@ -61,7 +61,7 @@ def build_report(
             if qwen_report.get("audio_uploaded") is not False or qwen_report.get("transcript_text_uploaded") is not False:
                 raise ValueError("Qwen failure report indicates private sample content was uploaded")
             read_failure_summary = {
-                "status": qwen_report["status"],
+                "qwen_status": qwen_report["status"],
                 "sample_count": qwen_report["sample_count"],
                 "requested_sample_count": qwen_report["requested_sample_count"],
                 "selected_sample_count": qwen_report["selected_sample_count"],
@@ -69,8 +69,8 @@ def build_report(
                 "language_id_failures": qwen_report["language_id_failures"],
                 "transcription_failures": qwen_report["transcription_failures"],
                 "manifest_sha256_present": bool(qwen_report.get("manifest_sha256")),
-                "wer": qwen_report["wer"],
-                "cer": qwen_report["cer"],
+                "wer": None,
+                "cer": None,
             }
         except (KeyError, TypeError, ValueError) as exc:
             warnings.append(f"Qwen failure diagnostics were rejected: {exc}")
@@ -258,7 +258,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"- LID rejection categories: {lid_failures}",
             f"- Transcription failure categories: {transcription_failures}",
             f"- Manifest digest available: {'yes' if failure['manifest_sha256_present'] else 'no'}",
-            "- WER / CER: not reported because the exact 50-clip Persian gate did not pass",
+            "- WER / CER: not reported because the exact 50-clip ASR and same-manifest alignment gate did not pass",
         ])
     if synthetic["metrics"]:
         metrics = synthetic["metrics"]
