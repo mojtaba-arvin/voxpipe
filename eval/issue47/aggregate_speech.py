@@ -79,7 +79,7 @@ def build_report(
                 "duration_rejected_count": qwen_report["duration_rejected_count"],
                 "duration_probe_failures": qwen_report["duration_probe_failures"],
                 "duration_shortfall_count": qwen_report["duration_shortfall_count"],
-                "minimum_audio_duration_seconds": qwen_report["minimum_audio_duration_seconds"],
+                "min_audio_duration_seconds": qwen_report["min_audio_duration_seconds"],
                 "language_id_failures": qwen_report["language_id_failures"],
                 "transcription_failures": qwen_report["transcription_failures"],
                 "manifest_sha256_present": bool(qwen_report.get("manifest_sha256")),
