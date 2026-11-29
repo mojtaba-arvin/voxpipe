@@ -459,8 +459,9 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertTrue(manifest.is_file())
             rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(len(rows), 1)
-            self.assertEqual(set(rows[0]), {"audio_path", "transcript", "manifest_id"})
+            self.assertEqual(set(rows[0]), {"audio_path", "transcript", "manifest_id", "audio_sha256"})
             self.assertEqual(rows[0]["manifest_id"], report["manifest_id"])
+            self.assertRegex(rows[0]["audio_sha256"], r"^[0-9a-f]{64}$")
             self.assertEqual(report["manifest_sha256"], hashlib.sha256(manifest.read_bytes()).hexdigest())
             self.assertEqual(rows[0]["transcript"], "سلام جهان")
             self.assertNotEqual(rows[0]["transcript"], "سلام دنیا")
