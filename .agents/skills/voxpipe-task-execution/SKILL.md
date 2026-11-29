@@ -17,6 +17,16 @@ description: Use when planning, resuming, implementing, or closing any VoxPipe w
 10. Report exact commands, environment, pass/fail outcomes, commit/PR, residual risks, and the next unblocked item.
 11. After two materially different failed approaches, stop repeating attempts. Record evidence and change strategy or delegate.
 
+
+## Branch creation
+
+Before creating or renaming a contributor branch:
+
+1. Search the repository work ledger and GitHub Issues for the exact task.
+2. Reuse an existing open, relevant Issue, or create one when none exists; never invent an Issue number or attach an unrelated Issue.
+3. Use the exact contract in `docs/governance/branch-naming.md` and run `python scripts/validate_branch_name.py <branch-name>` before pushing.
+4. Do not create a branch using legacy prefixes or omit the Issue number. GitHub Actions checks the PR head after creation; it does not prevent ref creation.
+
 ## Required verification
 
 - Python ingestion/repository changes: `make check`.

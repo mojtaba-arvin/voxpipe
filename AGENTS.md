@@ -59,6 +59,14 @@ Use explicit states: `planned`, `ready`, `in_progress`, `blocked`, `review`, `do
 - Every fix for a CI failure must include a regression test and a new workflow run on the exact resulting head SHA.
 - Avoid claiming latency, accuracy, cost, or scale improvements without reproducible measurements.
 
+
+## Branch naming
+
+- Follow [the branch naming contract](docs/governance/branch-naming.md) for every contributor-created work branch; `main` is the only ordinary exception.
+- Before creating a branch, find or create a real, relevant GitHub Issue and use its number in the branch name. Do not invent, reuse an unrelated, or rely on a placeholder Issue number.
+- Use only the allowed lowercase type prefixes and kebab-case slug. Run `python scripts/validate_branch_name.py <branch-name>` before pushing.
+- GitHub Actions checks the PR head after creation; this is a backstop, not permission to create a nonconforming branch.
+
 ## 5. Agent autonomy and safety
 
 Agents may research, implement, test, benchmark, document, and prepare pull requests without waiting for routine human approval.
