@@ -98,6 +98,7 @@ def alignment_report():
         "model_id": "jonatasgrosman/wav2vec2-large-xlsr-53-persian",
         "model_revision": "234714078a1398a9db88194c5a40fefe6f376dc1",
         "model_license": "Apache-2.0", "whisperx_version": "3.8.6",
+        "python_version": "3.13", "torch_version": "2.13.0+cpu", "torchaudio_version": "2.11.1+cpu",
         "device": "cpu", "model_dtype": "float32", "sample_rate": 16000, "batch_size": 1,
         "clip_count": 50, "aligned_clip_count": 50, "failed_clip_count": 0,
         "word_count": 100, "aligned_word_count": 100, "unaligned_word_count": 0,
