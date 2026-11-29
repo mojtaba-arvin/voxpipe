@@ -271,7 +271,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
                      "eval.issue47.qwen_transcription.build_report",
                      return_value={
                          "status": "failed",
-                         "language_id_failures": {"arabic": 0, "other_or_undetermined": 1},
+                         "language_id_failures": {"arabic": 0, "low_confidence": 0, "out_of_inventory": 0, "classification_error": 0, "other_or_undetermined": 1},
                          "wer": None,
                          "cer": None,
                      },
@@ -284,7 +284,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             transcribe.assert_not_called()
             self.assertEqual(build_report.call_args.kwargs["language_id_confidence_threshold"], 0.5)
             self.assertEqual(report["status"], "failed")
-            self.assertEqual(report["language_id_failures"]["other_or_undetermined"], 1)
+            self.assertEqual(report["language_id_failures"]["low_confidence"], 1)
             self.assertIsNone(report["wer"])
             self.assertIsNone(report["cer"])
 
@@ -307,7 +307,8 @@ class QwenPersianEvaluationTests(unittest.TestCase):
                         )
                     transcribe.assert_not_called()
                     self.assertEqual(report["status"], "failed")
-                    self.assertEqual(report["language_id_failures"]["other_or_undetermined"], 1)
+                    expected_bucket = "out_of_inventory" if prediction.abstention_reason == "out_of_inventory" else "low_confidence"
+                    self.assertEqual(report["language_id_failures"][expected_bucket], 1)
                     self.assertIsNone(report["wer"])
                     self.assertIsNone(report["cer"])
 
@@ -442,7 +443,8 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertTrue(manifest.is_file())
             rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(len(rows), 1)
-            self.assertEqual(set(rows[0]), {"audio_path", "transcript"})
+            self.assertEqual(set(rows[0]), {"audio_path", "transcript", "manifest_id"})
+            self.assertEqual(rows[0]["manifest_id"], report["manifest_id"])
             self.assertEqual(rows[0]["transcript"], "سلام جهان")
             self.assertNotEqual(rows[0]["transcript"], "سلام دنیا")
             self.assertEqual(Path(rows[0]["audio_path"]), seen_audio_paths[0])
