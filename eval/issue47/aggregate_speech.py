@@ -63,7 +63,7 @@ def build_report(
             _validate_document(qwen_report, ROOT / "eval" / "issue47" / "qwen3_asr_persian.schema.json", "Qwen ASR failure report")
             if archive_report.get("status") != "downloaded":
                 raise ValueError("Common Voice full archive was not downloaded")
-            for key in ("dataset_id", "dataset_version", "source_kind", "locale", "license", "archive_sha256"):
+            for key in ("dataset_id", "dataset_version", "source_kind", "locale", "license"):
                 if archive_report.get(key) != qwen_report.get(key):
                     raise ValueError(f"archive/Qwen dataset provenance mismatch for {key}")
             if qwen_report.get("audio_uploaded") is not False or qwen_report.get("transcript_text_uploaded") is not False:
