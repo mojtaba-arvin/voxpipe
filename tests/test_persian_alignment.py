@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -201,6 +202,87 @@ class PersianAlignmentTests(unittest.TestCase):
                         manifest_sha256="b" * 64,
                         timestamp_validation_failure_count=value,
                     )
+
+    def test_synthetic_manifest_runs_through_alignment_and_publishes_only_aggregates(self) -> None:
+        """Synthetic handoff contract only; this is not real Common Voice/WhisperX evidence."""
+        class SyntheticModel:
+            def parameters(self):
+                return iter(())
+
+        observed = {}
+
+        def synthetic_audio_loader(audio_path: str):
+            observed["audio_path"] = audio_path
+            return [0.0] * 16_000
+
+        def synthetic_aligner(segments, model, metadata, audio, device, **kwargs):
+            observed["transcript"] = segments[0]["text"]
+            observed["device"] = device
+            return {
+                "segments": [
+                    {
+                        "words": [
+                            {"word": "سلام", "start": 0.1, "end": 0.4},
+                            {"word": "دنیا", "start": 0.5, "end": 0.9},
+                        ]
+                    }
+                ]
+            }
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            audio_path = root / "synthetic-only.wav"
+            audio_path.write_bytes(b"synthetic fixture; not real speech")
+            manifest = root / "alignment_input.jsonl"
+            manifest.write_text(
+                json.dumps(
+                    {"audio_path": str(audio_path), "transcript": "سلام دنیا", "manifest_id": "c" * 64},
+                    ensure_ascii=False,
+                ) + "\n",
+                encoding="utf-8",
+            )
+            output = root / "alignment_cv.json"
+            speaker_output = root / "speaker_segments.json"
+
+            report = run_alignment(
+                manifest,
+                output,
+                speaker_output,
+                root / "model-cache",
+                model_loader=lambda _cache: (
+                    SyntheticModel(),
+                    {},
+                    synthetic_aligner,
+                    synthetic_audio_loader,
+                ),
+            )
+
+            self.assertEqual(report["status"], "completed")
+            self.assertEqual(report["clip_count"], 1)
+            self.assertEqual(report["aligned_clip_count"], 1)
+            self.assertEqual(report["failed_clip_count"], 0)
+            self.assertEqual(report["aligned_word_count"], 2)
+            self.assertEqual(report["alignment_coverage"], 1.0)
+            self.assertEqual(report["manifest_id"], "c" * 64)
+            self.assertEqual(report["manifest_sha256"], hashlib.sha256(manifest.read_bytes()).hexdigest())
+            self.assertEqual(observed["audio_path"], str(audio_path))
+            self.assertEqual(observed["transcript"], "سلام دنیا")
+            self.assertEqual(observed["device"], "cpu")
+            self.assertTrue(output.is_file())
+            output_text = output.read_text(encoding="utf-8")
+            self.assertEqual(json.loads(output_text)["status"], "completed")
+            self.assertNotIn(str(audio_path), output_text)
+            self.assertNotIn("سلام دنیا", output_text)
+
+            speaker_text = speaker_output.read_text(encoding="utf-8")
+            speaker_report = json.loads(speaker_text)
+            self.assertEqual(speaker_report["diarization_status"], "not_evaluated_read_speech")
+            self.assertEqual(speaker_report["speaker_segments"], [])
+            self.assertNotIn(str(audio_path), speaker_text)
+            self.assertNotIn("سلام دنیا", speaker_text)
+            self.assertFalse(report["alignment_intermediate_uploaded"])
+            self.assertFalse(report["audio_uploaded"])
+            self.assertFalse(report["transcript_text_uploaded"])
 
     def test_report_rejects_unaccounted_clips(self) -> None:
         with self.assertRaisesRegex(ValueError, "account for every clip"):
