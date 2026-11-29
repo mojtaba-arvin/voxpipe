@@ -190,6 +190,7 @@ class SpeechAggregateTests(unittest.TestCase):
         self.assertEqual(report["status"], "failure")
         self.assertIsNone(report["read_speech"]["metrics"])
         failure = report["read_speech"]["failure_summary"]
+        self.assertIsNotNone(failure, report["warnings"])
         self.assertEqual(failure["sample_count"], 32)
         self.assertEqual(failure["requested_sample_count"], 50)
         self.assertEqual(failure["rejected_sample_count"], 18)
