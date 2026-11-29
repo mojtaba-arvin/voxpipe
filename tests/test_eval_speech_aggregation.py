@@ -29,7 +29,7 @@ def archive_report():
 
 def qwen_report():
     return {
-        "schema_version": 1, "status": "passed",
+        "schema_version": 1, "status": "passed", "manifest_id": "a" * 64,
         "dataset_id": "cmu5xazgy00finq074vaqo1b3", "dataset_version": "cv-corpus-27.0-2026-09-11",
         "source_kind": "scripted_read_speech", "locale": "fa", "task": "ASR", "license": "CC0-1.0",
         "model_id": "Qwen/Qwen3-ASR-0.6B-hf", "model_revision": "40946090cac63fc01d723a83174e16515073d7c0",
@@ -44,7 +44,7 @@ def qwen_report():
         "language_id_model_revision": "0253049ae131d6a4be1c4f0d8b0ff483a0f8c8e9",
         "language_id_model_license": "Apache-2.0",
         "language_id_confidence_threshold": 0.5,
-        "language_id_failures": {"arabic": 0, "other_or_undetermined": 0},
+        "language_id_failures": {"arabic": 0, "low_confidence": 0, "out_of_inventory": 0, "classification_error": 0, "other_or_undetermined": 0},
         "language_strategy": "independent_voxlingua107_gate_then_forced_persian",
         "requested_sample_count": 50, "selected_sample_count": 50,
         "duration_shortfall_count": 0, "candidate_scan_limit": 100,
@@ -94,7 +94,7 @@ def qwen_report():
 
 def alignment_report():
     return {
-        "schema_version": 1, "status": "completed",
+        "schema_version": 1, "status": "completed", "manifest_id": "a" * 64,
         "model_id": "jonatasgrosman/wav2vec2-large-xlsr-53-persian",
         "model_revision": "234714078a1398a9db88194c5a40fefe6f376dc1",
         "model_license": "Apache-2.0", "whisperx_version": "3.8.6",
@@ -173,6 +173,20 @@ class SpeechAggregateTests(unittest.TestCase):
         self.assertEqual(report["status"], "failure")
         self.assertEqual(report["read_speech"]["status"], "failure")
         self.assertTrue(any("dataset provenance mismatch" in warning for warning in report["warnings"]))
+
+    def test_asr_and_alignment_manifest_mismatch_is_rejected(self) -> None:
+        alignment = alignment_report()
+        alignment["manifest_id"] = "b" * 64
+        report = build_report(
+            read_speech_job_status="success", synthetic_job_status="success",
+            qwen_report=qwen_report(), alignment_report=alignment,
+            speaker_report={"schema_version":1,"diarization_status":"not_evaluated_read_speech","speaker_segments":[]},
+            overlap_manifest=overlap_manifest(), run_id=123, commit_sha="a"*40,
+            archive_report=archive_report(),
+            run_url="https://github.com/mojtaba-arvin/voxpipe/actions/runs/123",
+        )
+        self.assertEqual(report["status"], "failure")
+        self.assertTrue(any("same exact sample manifest" in warning for warning in report["warnings"]))
 
     def test_alignment_partial_is_rejected_as_complete_group(self) -> None:
         alignment = alignment_report()
