@@ -175,16 +175,60 @@ class PersianAlignmentTests(unittest.TestCase):
             )
             self.assertEqual(report["status"], "partial")
             self.assertEqual(report["clip_count"], 1)
-            self.assertEqual(report["aligned_clip_count"], 1)
-            self.assertEqual(report["failed_clip_count"], 0)
+            self.assertEqual(report["aligned_clip_count"], 0)
+            self.assertEqual(report["failed_clip_count"], 1)
             self.assertEqual(report["aligned_word_count"], 1)
             self.assertEqual(report["unaligned_word_count"], 2)
             self.assertEqual(report["timestamp_validation_failure_count"], 1)
-            self.assertEqual(report["missing_word_timestamp_count"], 1)
+            self.assertEqual(report["missing_word_timestamp_count"], 2)
             self.assertEqual(report["alignment_coverage"], round(1 / 3, 6))
             speaker_report = json.loads((root / "speakers.json").read_text(encoding="utf-8"))
             self.assertEqual(speaker_report["diarization_status"], "not_evaluated_read_speech")
             self.assertEqual(speaker_report["speaker_segments"], [])
+
+
+    def test_alignment_does_not_count_wrong_word_sequence_as_complete(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            audio = root / "clip.wav"
+            audio.write_bytes(b"temporary-audio")
+            manifest = root / "input.jsonl"
+            manifest.write_text(
+                json.dumps({
+                    "audio_path": str(audio),
+                    "transcript": "سلام دنیا",
+                    "manifest_id": "d" * 64,
+                    "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest(),
+                }, ensure_ascii=False) + "\\n",
+                encoding="utf-8",
+            )
+
+            class Model:
+                def parameters(self):
+                    return iter([SimpleNamespace(dtype="torch.float32")])
+
+            def align(_segments, _model, _metadata, _audio, _device, **_kwargs):
+                return {"segments": [{"words": [
+                    {"word": "سلام", "start": 0.1, "end": 0.3},
+                    {"word": "فردا", "start": 0.4, "end": 0.7},
+                ]}]}
+
+            report = run_alignment(
+                manifest,
+                root / "alignment.json",
+                root / "speakers.json",
+                root / "cache",
+                model_loader=lambda _cache: (Model(), {"language": "fa"}, align, lambda _path: [0.0] * 16000),
+            )
+            self.assertEqual(report["status"], "partial")
+            self.assertEqual(report["aligned_clip_count"], 0)
+            self.assertEqual(report["failed_clip_count"], 1)
+            self.assertEqual(report["aligned_word_count"], 1)
+            self.assertEqual(report["missing_word_timestamp_count"], 1)
+            self.assertEqual(report["alignment_coverage"], 0.5)
+            artifact = (root / "alignment.json").read_text(encoding="utf-8")
+            self.assertNotIn("سلام دنیا", artifact)
+            self.assertNotIn(str(audio), artifact)
 
     def test_build_report_rejects_invalid_timestamp_failure_counts(self) -> None:
         for value in (-1, 11, True):
