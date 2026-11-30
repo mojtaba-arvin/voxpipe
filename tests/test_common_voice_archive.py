@@ -137,8 +137,10 @@ class CommonVoiceFullArchiveTests(unittest.TestCase):
             calls += 1
             raise RateLimitError("still throttled")
 
-        with self.assertRaisesRegex(RateLimitError, "still throttled"):
+        with self.assertRaises(RateLimitDeferredError) as raised:
             _retry_rate_limited(operation, attempts=3, sleep=lambda _delay: None)
+        self.assertEqual(raised.exception.attempts_used, 3)
+        self.assertIsNone(raised.exception.retry_after_seconds)
         self.assertEqual(calls, 3)
 
     def test_full_archive_report_records_sha256_and_disclosures(self) -> None:
@@ -217,6 +219,12 @@ class CommonVoiceFullArchiveTests(unittest.TestCase):
 
         self.assertEqual(_retry_rate_limited(operation, sleep=delays.append), "ok")
         self.assertEqual(delays, [7])
+
+    def test_failure_report_records_attempt_count_without_error_text(self) -> None:
+        report = build_failure_report(RateLimitDeferredError(86400, 4))
+        self.assertEqual(report["attempt_count"], 4)
+        self.assertEqual(report["retry_after_seconds"], 86400)
+        self.assertNotIn("publisher rate limit requires", json.dumps(report))
 
     def test_failure_report_is_aggregate_and_never_contains_exception_message(self) -> None:
         class RateLimitError(Exception):
