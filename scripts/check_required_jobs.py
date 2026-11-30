@@ -35,7 +35,7 @@ def failed_jobs(needs: dict[str, Any], *, event_name: str) -> list[str]:
             failures.append(f"{name}: result record must be an object")
             continue
         result = value.get("result")
-        if result not in VALID_RESULTS:
+        if not isinstance(result, str) or result not in VALID_RESULTS:
             failures.append(f"{name}: missing or invalid result state {result!r}")
             continue
         if name == "commit-message" and event_name != "pull_request" and result == "skipped":
