@@ -13,6 +13,7 @@ from eval.issue47.common_voice_archive import (
     DATASET_VERSION,
     RELEASE_DATE,
     _inspect_archive,
+    _retry_rate_limited,
     build_report,
 )
 
@@ -44,6 +45,52 @@ class CommonVoiceFullArchiveTests(unittest.TestCase):
             self._archive(path, "../escape.mp3")
             with self.assertRaisesRegex(ValueError, "unsafe path"):
                 _inspect_archive(path)
+
+    def test_retries_explicit_rate_limit_with_bounded_backoff(self) -> None:
+        class RateLimitError(Exception):
+            pass
+
+        calls = 0
+        delays: list[int] = []
+
+        def operation() -> str:
+            nonlocal calls
+            calls += 1
+            if calls < 3:
+                raise RateLimitError("publisher throttled request")
+            return "metadata"
+
+        result = _retry_rate_limited(operation, attempts=4, sleep=delays.append)
+        self.assertEqual(result, "metadata")
+        self.assertEqual(calls, 3)
+        self.assertEqual(delays, [2, 4])
+
+    def test_does_not_retry_non_rate_limit_errors(self) -> None:
+        calls = 0
+
+        def operation() -> None:
+            nonlocal calls
+            calls += 1
+            raise ValueError("invalid dataset metadata")
+
+        with self.assertRaisesRegex(ValueError, "invalid dataset metadata"):
+            _retry_rate_limited(operation, attempts=4, sleep=lambda _delay: None)
+        self.assertEqual(calls, 1)
+
+    def test_exhausted_rate_limit_retries_raise_original_error(self) -> None:
+        class RateLimitError(Exception):
+            pass
+
+        calls = 0
+
+        def operation() -> None:
+            nonlocal calls
+            calls += 1
+            raise RateLimitError("still throttled")
+
+        with self.assertRaisesRegex(RateLimitError, "still throttled"):
+            _retry_rate_limited(operation, attempts=3, sleep=lambda _delay: None)
+        self.assertEqual(calls, 3)
 
     def test_full_archive_report_records_sha256_and_disclosures(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
