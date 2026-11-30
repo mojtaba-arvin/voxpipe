@@ -48,7 +48,7 @@ Install the repository hook once per clone:
 git config core.hooksPath .githooks
 ```
 
-The `commit-msg` hook calls the same validator used by CI. It is local developer feedback and can be bypassed; CI is the PR validation layer. Required-at-merge enforcement is only guaranteed if the aggregate `Required PR checks` context is configured as required in GitHub branch protection or a ruleset.
+The `commit-msg` hook calls the same validator used by CI. It is local developer feedback and can be bypassed; CI is the PR validation layer. The active `protect main` ruleset requires the exact status context `Python and PostgreSQL integration` with strict checks. The workflow preserves that context as the aggregate job: it depends on commit-message validation, Python runtime tests, Go integration, OpenTelemetry runtime, PostgreSQL backup/restore, and Collector/Prometheus integration. Thus a failed or skipped commit-message job on a PR fails the existing required context. The commit-message job is intentionally skipped on pushes, and the aggregate permits that skip only outside pull-request events.
 
 Run directly:
 
