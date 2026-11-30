@@ -1,0 +1,64 @@
+# Commit message policy
+
+This document is the canonical commit-subject contract for VoxPipe. It adapts the repository's existing Conventional Commit history and the Issue-title grammar in `AGENTS.md`; it does not retroactively rewrite public history.
+
+## Header
+
+Use:
+
+```text
+<type>(<scope>)!: <lowercase action-oriented summary>
+<type>!: <lowercase action-oriented summary>
+```
+
+The scope is optional. When present, it must be lowercase kebab-case. The type must be one of:
+
+- `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, `revert`
+- `eval`, `research`, `ops`, `style` (retained because these types already occur in VoxPipe history)
+
+Rules:
+
+- Use lowercase type and scope.
+- Separate the header with exactly one space after the colon.
+- Keep the subject at or below 100 characters.
+- Start the summary with a lowercase ASCII letter or digit; use concise, specific, action-oriented wording.
+- Do not end the subject with a period.
+- Avoid progress-only subjects such as `updates`, `work`, `misc`, or `WIP`.
+- Imperative quality and whether a summary is sufficiently descriptive remain editorial review criteria; the validator does not pretend to infer them.
+
+## Breaking changes
+
+Mark a breaking change with `!` immediately before the colon and include a non-empty `BREAKING CHANGE:` footer after a blank line. Explain the incompatible behavior and migration impact. A `BREAKING CHANGE:` footer without `!` is accepted for compatibility with Conventional Commits; an empty footer is not.
+
+## Bodies and footers
+
+Bodies are optional. Preserve normal explanatory paragraphs and trailers. The deterministic validator checks the header and breaking-change footer structure; it does not prescribe arbitrary body prose.
+
+## Pull requests and merge strategy
+
+VoxPipe's PR workflow validates the PR title and every commit subject. PR titles follow the same header grammar because squash merging can use the title as the final commit subject. A breaking PR title is checked for header syntax; the resulting commit message must still carry the required footer.
+
+Merge commits are an explicit exception when GitHub reports more than one parent. Do not use this exception for ordinary one-parent commits with a nonconforming prefix.
+
+## Local setup
+
+Install the repository hook once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The `commit-msg` hook calls the same validator used by CI. It is local developer feedback and can be bypassed; CI is the PR validation layer. Required-at-merge enforcement is only guaranteed if the aggregate `Required PR checks` context is configured as required in GitHub branch protection or a ruleset.
+
+Run directly:
+
+```bash
+python3 scripts/check_commit_message.py --message-file .git/COMMIT_EDITMSG
+python3 -m unittest tests.test_commit_message -v
+```
+
+## Historical audit and migration
+
+The initial audit inspected the latest 100 commits on `main`, all 84 commits enumerated for PR #248, all 4 commits for PR #249, and both open PR titles. The PR commit endpoints returned all commits in one page for these PRs. Three one-parent commits in the latest 100 used the legacy `[release-proof]` prefix before an otherwise Conventional Commit header. They are already on public `main` history and are report-only; do not rewrite them. Multi-parent merge commits are exempt.
+
+This is a bounded snapshot, not a claim that every historical commit reachable from every ref has been audited. Apply this policy prospectively and remediate eligible unmerged commits only when branch ownership and review safety are established.
