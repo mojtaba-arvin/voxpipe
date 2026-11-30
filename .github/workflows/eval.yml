@@ -85,11 +85,16 @@ on:
 
   pull_request:
     paths:
+      - ".github/workflows/eval.yml"
       - "eval/issue47/synthetic_overlap.py"
       - "eval/issue47/overlap_manifest.schema.json"
       - "eval/issue47/overlap_annotation.schema.json"
+      - "eval/issue47/persian_alignment.py"
+      - "eval/issue47/qwen_transcription.py"
       - "requirements-eval-tts.txt"
       - "tests/test_eval_synthetic_overlap.py"
+      - "tests/test_persian_alignment.py"
+      - "tests/test_eval_qwen_transcription.py"
       - "eval/issue32/templates.py"
 
 permissions:
@@ -312,7 +317,11 @@ jobs:
 
   common-voice-asr:
     name: Group C — Persian Common Voice ASR (read-speech)
-    if: ${{ inputs.run_common_voice_asr || (github.event_name == 'push' && github.ref == 'refs/heads/fix/issue-236-lid-diagnostics-manifest') }}
+    # The approved same-repository PR branch is allowed to run the real
+    # evaluation when ASR/alignment implementation or this workflow changes.
+    # This avoids relying on a manual workflow_dispatch capability unavailable
+    # to the repository integration while keeping heavyweight runs branch-scoped.
+    if: ${{ inputs.run_common_voice_asr || (github.event_name == 'push' && github.ref == 'refs/heads/fix/issue-236-lid-diagnostics-manifest') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/issue-236-lid-diagnostics-manifest') }}
     uses: ./.github/workflows/common-voice-asr.yml
     secrets:
       MDC_API_KEY: ${{ secrets.MDC_API_KEY }}
