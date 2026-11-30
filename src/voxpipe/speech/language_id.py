@@ -235,14 +235,16 @@ class WhisperLanguageIdentifier:
             import torch as torch_module
             torch = torch_module
         features = self.processor(values, sampling_rate=sample_rate, return_tensors="pt")
-        if not isinstance(features, dict) or "input_features" not in features:
-            raise ValueError("Whisper processor did not return input_features")
+        try:
+            input_features = features["input_features"]
+        except (KeyError, TypeError):
+            raise ValueError("Whisper processor did not return input_features") from None
         decoder_input_ids = torch.tensor(
             [[self.decoder_start_token_id]], dtype=torch.long
         )
         with torch.inference_mode():
             output = self.model(
-                input_features=features["input_features"],
+                input_features=input_features,
                 decoder_input_ids=decoder_input_ids,
                 use_cache=False,
             )
