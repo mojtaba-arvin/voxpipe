@@ -61,7 +61,7 @@ class LanguageIdBenchmarkSplitTests(unittest.TestCase):
     def test_model_revision_is_pinned_for_reproducible_inference(self):
         self.assertEqual(
             BENCHMARK.MODEL_REVISION,
-            "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
+            "973afd24965f72e36ca33b3055d56a652f456b4d",
         )
 
     def test_load_split_uses_requested_frozen_split_and_checks_per_language_count(self):
@@ -126,7 +126,7 @@ class LanguageIdBenchmarkSplitTests(unittest.TestCase):
         self.assertNotIn("torch==", requirements)
         self.assertNotIn("torchaudio==", requirements)
         self.assertIn("transformers==5.20.1", requirements)
-        self.assertIn('MODEL_ID="openai/whisper-tiny"', SCRIPT.read_text(encoding="utf-8"))
+        self.assertIn('MODEL_ID="openai/whisper-small"', SCRIPT.read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
     unittest.main()
