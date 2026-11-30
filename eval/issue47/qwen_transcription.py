@@ -387,8 +387,6 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
         duration_probe_failures = 0
         candidate_rows_scanned = 0
         selected: list[tuple[str, Path, float]] = []
-        if language_identifier is None:
-            language_identifier = (language_identifier_loader or _download_language_identifier)(cache_dir)
         with tarfile.open(archive_path, mode="r:gz") as archive:
             audio_by_basename, metadata_members = _read_archive_records(archive)
             candidates = _load_reference_rows(
@@ -419,6 +417,8 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                     audio_path.unlink(missing_ok=True)
                     continue
                 audio_seconds += duration
+                if language_identifier is None:
+                    language_identifier = (language_identifier_loader or _download_language_identifier)(cache_dir)
                 started_language_id = time.perf_counter()
                 try:
                     language_prediction = _identify_audio_language(language_identifier, audio_path)
