@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import tarfile
 import tempfile
 import unittest
@@ -12,9 +13,12 @@ from eval.issue47.common_voice_archive import (
     DATASET_NAME,
     DATASET_VERSION,
     RELEASE_DATE,
+    RateLimitDeferredError,
     _download_archive_with_retries,
     _inspect_archive,
+    _retry_after_seconds,
     _retry_rate_limited,
+    build_failure_report,
     build_report,
 )
 
@@ -133,8 +137,10 @@ class CommonVoiceFullArchiveTests(unittest.TestCase):
             calls += 1
             raise RateLimitError("still throttled")
 
-        with self.assertRaisesRegex(RateLimitError, "still throttled"):
+        with self.assertRaises(RateLimitDeferredError) as raised:
             _retry_rate_limited(operation, attempts=3, sleep=lambda _delay: None)
+        self.assertEqual(raised.exception.attempts_used, 3)
+        self.assertIsNone(raised.exception.retry_after_seconds)
         self.assertEqual(calls, 3)
 
     def test_full_archive_report_records_sha256_and_disclosures(self) -> None:
@@ -158,6 +164,78 @@ class CommonVoiceFullArchiveTests(unittest.TestCase):
             self.assertEqual(report["release_date"], RELEASE_DATE)
             self.assertEqual(report["archive_sha256"], digest)
             self.assertTrue(any("not natural conversation" in item for item in report["warnings"]))
+
+    def test_honors_retry_after_and_defers_wait_beyond_inline_budget(self) -> None:
+        class RateLimitError(Exception):
+            def __init__(self) -> None:
+                self.response = type("Response", (), {"status_code": 429, "headers": {"Retry-After": "86400"}})()
+
+        error = RateLimitError()
+        self.assertEqual(_retry_after_seconds(error), 86400)
+        calls = 0
+
+        def operation() -> None:
+            nonlocal calls
+            calls += 1
+            raise error
+
+        with self.assertRaises(RateLimitDeferredError) as raised:
+            _retry_rate_limited(operation, attempts=5, sleep=lambda _delay: self.fail("must not sleep"), max_inline_wait_seconds=30)
+        self.assertEqual(raised.exception.retry_after_seconds, 86400)
+        self.assertEqual(raised.exception.attempts_used, 1)
+        self.assertEqual(calls, 1)
+
+    def test_defers_long_retry_after_on_final_attempt(self) -> None:
+        class RateLimitError(Exception):
+            retry_after = 86400
+
+        calls = 0
+
+        def operation() -> None:
+            nonlocal calls
+            calls += 1
+            raise RateLimitError()
+
+        with self.assertRaises(RateLimitDeferredError) as raised:
+            _retry_rate_limited(operation, attempts=1, sleep=lambda _delay: self.fail("must not sleep"))
+        self.assertEqual(raised.exception.retry_after_seconds, 86400)
+        self.assertEqual(raised.exception.attempts_used, 1)
+        self.assertEqual(calls, 1)
+
+    def test_retry_after_short_wait_is_honored_exactly(self) -> None:
+        class RateLimitError(Exception):
+            def __init__(self) -> None:
+                self.retry_after = 7
+
+        calls = 0
+        delays: list[int] = []
+
+        def operation() -> str:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RateLimitError()
+            return "ok"
+
+        self.assertEqual(_retry_rate_limited(operation, sleep=delays.append), "ok")
+        self.assertEqual(delays, [7])
+
+    def test_failure_report_records_attempt_count_without_error_text(self) -> None:
+        report = build_failure_report(RateLimitDeferredError(86400, 4))
+        self.assertEqual(report["attempt_count"], 4)
+        self.assertEqual(report["retry_after_seconds"], 86400)
+        self.assertNotIn("publisher rate limit requires", json.dumps(report))
+
+    def test_failure_report_is_aggregate_and_never_contains_exception_message(self) -> None:
+        class RateLimitError(Exception):
+            retry_after = 86400
+
+        error = RateLimitError("secret token and signed URL must never leak")
+        report = build_failure_report(error)
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["failure_category"], "publisher_rate_limited")
+        self.assertEqual(report["retry_after_seconds"], 86400)
+        self.assertNotIn("secret", json.dumps(report))
 
 
 if __name__ == "__main__":
