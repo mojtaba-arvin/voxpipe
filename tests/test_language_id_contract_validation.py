@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 from voxpipe.speech.language_id import (
     LanguagePrediction, SpeechBrainLanguageIdentifier, WhisperLanguageIdentifier,
