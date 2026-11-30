@@ -180,6 +180,7 @@ class CommonVoiceFullArchiveTests(unittest.TestCase):
         with self.assertRaises(RateLimitDeferredError) as raised:
             _retry_rate_limited(operation, attempts=5, sleep=lambda _delay: self.fail("must not sleep"), max_inline_wait_seconds=30)
         self.assertEqual(raised.exception.retry_after_seconds, 86400)
+        self.assertEqual(raised.exception.attempts_used, 1)
         self.assertEqual(calls, 1)
 
     def test_defers_long_retry_after_on_final_attempt(self) -> None:
@@ -196,6 +197,7 @@ class CommonVoiceFullArchiveTests(unittest.TestCase):
         with self.assertRaises(RateLimitDeferredError) as raised:
             _retry_rate_limited(operation, attempts=1, sleep=lambda _delay: self.fail("must not sleep"))
         self.assertEqual(raised.exception.retry_after_seconds, 86400)
+        self.assertEqual(raised.exception.attempts_used, 1)
         self.assertEqual(calls, 1)
 
     def test_retry_after_short_wait_is_honored_exactly(self) -> None:
