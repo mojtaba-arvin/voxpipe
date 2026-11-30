@@ -122,10 +122,39 @@ def build_report(*, archive_name: str, archive_size_bytes: int, archive_sha256: 
     return result
 
 
+def _is_rate_limit_error(error: Exception) -> bool:
+    """Recognize only explicit publisher/API rate-limit responses."""
+    if type(error).__name__ == "RateLimitError":
+        return True
+    status = getattr(error, "status_code", None)
+    response = getattr(error, "response", None)
+    return status == 429 or getattr(response, "status_code", None) == 429
+
+
+def _retry_rate_limited(operation: Any, *, attempts: int = 5, sleep: Any = time.sleep) -> Any:
+    """Retry transient MDC rate limits with bounded exponential backoff."""
+    if attempts < 1:
+        raise ValueError("attempts must be at least one")
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except Exception as error:
+            if not _is_rate_limit_error(error) or attempt + 1 == attempts:
+                raise
+            delay = min(2 ** (attempt + 1), 30)
+            print(
+                f"MDC rate limit encountered; retrying metadata request "
+                f"({attempt + 1}/{attempts - 1}) after {delay}s",
+                flush=True,
+            )
+            sleep(delay)
+    raise RuntimeError("unreachable rate-limit retry state")
+
+
 def run_download(output_path: Path, download_directory: Path) -> tuple[dict[str, Any], Path]:
     from datacollective import download_dataset, get_dataset_details
 
-    details = get_dataset_details(DATASET_ID)
+    details = _retry_rate_limited(lambda: get_dataset_details(DATASET_ID))
     metadata = _validate_dataset_details(details)
     download_directory.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
