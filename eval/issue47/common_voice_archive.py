@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import email.utils
 import shutil
 import tarfile
 import time
@@ -21,6 +22,8 @@ DATASET_VERSION = "cv-corpus-27.0-2026-09-11"
 RELEASE_DATE = "2026-09-17"
 DATASET_URL = f"https://mozilladatacollective.com/datasets/{DATASET_ID}"
 DEFAULT_OUTPUT = ROOT / "eval" / "artifacts" / "issue47" / "common_voice_archive.json"
+DEFAULT_FAILURE_OUTPUT = ROOT / "eval" / "artifacts" / "issue47" / "common_voice_archive_failure.json"
+FAILURE_SCHEMA = ROOT / "eval" / "issue47" / "common_voice_archive_failure.schema.json"
 OUTPUT_SCHEMA = ROOT / "eval" / "issue47" / "common_voice_archive.schema.json"
 MAX_ARCHIVE_BYTES = 12 * 1024 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 128 * 1024 * 1024 * 1024
@@ -132,17 +135,80 @@ def _is_rate_limit_error(error: Exception) -> bool:
     return status == 429 or getattr(response, "status_code", None) == 429
 
 
-def _retry_rate_limited(operation: Any, *, attempts: int = 5, sleep: Any = time.sleep) -> Any:
-    """Retry transient MDC rate limits with bounded exponential backoff."""
-    if attempts < 1:
-        raise ValueError("attempts must be at least one")
+class RateLimitDeferredError(RuntimeError):
+    """Publisher requested a wait longer than this job's bounded retry budget."""
+
+    def __init__(self, retry_after_seconds: int):
+        super().__init__("publisher rate limit requires deferred retry")
+        self.retry_after_seconds = retry_after_seconds
+
+
+def _retry_after_seconds(error: Exception, *, now: datetime | None = None) -> int | None:
+    """Read Retry-After from common SDK exception/response shapes without logging it."""
+    candidates: list[Any] = [getattr(error, "retry_after", None)]
+    response = getattr(error, "response", None)
+    for source in (error, response):
+        headers = getattr(source, "headers", None)
+        if headers is not None:
+            try:
+                candidates.append(headers.get("Retry-After") or headers.get("retry-after"))
+            except AttributeError:
+                pass
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        try:
+            return max(0, int(float(candidate)))
+        except (TypeError, ValueError, OverflowError):
+            try:
+                parsed = email.utils.parsedate_to_datetime(str(candidate))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=UTC)
+                reference = now or datetime.now(UTC)
+                return max(0, int((parsed - reference).total_seconds()))
+            except (TypeError, ValueError, OverflowError):
+                continue
+    return None
+
+
+def build_failure_report(error: Exception) -> dict[str, Any]:
+    """Build sanitized failure provenance; never serialize exception text or response data."""
+    rate_limited = _is_rate_limit_error(error) or isinstance(error, RateLimitDeferredError)
+    report: dict[str, Any] = {
+        "schema_version": 1,
+        "status": "failed",
+        "dataset_id": DATASET_ID,
+        "failure_category": "publisher_rate_limited" if rate_limited else (
+            "publisher_access_denied" if isinstance(error, PermissionError) else "download_or_validation_failed"
+        ),
+        "error_type": type(error).__name__[:80],
+    }
+    retry_after = _retry_after_seconds(error)
+    if retry_after is not None:
+        report["retry_after_seconds"] = retry_after
+    schema = json.loads(FAILURE_SCHEMA.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(report)
+    return report
+
+
+def _retry_rate_limited(
+    operation: Any, *, attempts: int = 5, sleep: Any = time.sleep,
+    max_inline_wait_seconds: int = 30,
+) -> Any:
+    """Honor publisher Retry-After; defer rather than retrying beyond the bounded job budget."""
+    if attempts < 1 or max_inline_wait_seconds < 0:
+        raise ValueError("attempts must be positive and max_inline_wait_seconds non-negative")
     for attempt in range(attempts):
         try:
             return operation()
         except Exception as error:
             if not _is_rate_limit_error(error) or attempt + 1 == attempts:
                 raise
-            delay = min(2 ** (attempt + 1), 30)
+            retry_after = _retry_after_seconds(error)
+            delay = retry_after if retry_after is not None else min(2 ** (attempt + 1), 30)
+            if delay > max_inline_wait_seconds:
+                raise RateLimitDeferredError(delay) from error
             print(
                 f"MDC rate limit encountered; retrying publisher request "
                 f"({attempt + 1}/{attempts - 1}) after {delay}s",
@@ -209,13 +275,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--download-directory", type=Path, required=True)
+    parser.add_argument("--failure-output", type=Path, default=DEFAULT_FAILURE_OUTPUT)
     args = parser.parse_args()
     try:
         report, archive = run_download(args.output, args.download_directory)
-    except PermissionError:
-        print("MDC denied full-archive access (HTTP 403). Check the API-key owner's profile, terms acceptance and dataset access approval.", flush=True)
-        return 3
     except Exception as exc:
+        args.failure_output.parent.mkdir(parents=True, exist_ok=True)
+        failure = build_failure_report(exc)
+        args.failure_output.write_text(json.dumps(failure, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        if isinstance(exc, PermissionError):
+            print("MDC denied full-archive access (HTTP 403). Check the API-key owner's profile, terms acceptance and dataset access approval.", flush=True)
+            return 3
+        if isinstance(exc, RateLimitDeferredError):
+            print(f"MDC rate limit requires deferred retry; publisher requested {exc.retry_after_seconds}s.", flush=True)
+            return 4
         print(f"Common Voice full-archive download/validation failed: {type(exc).__name__}", flush=True)
         return 1
     print(json.dumps(report, ensure_ascii=False, indent=2))
