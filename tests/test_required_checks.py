@@ -52,6 +52,8 @@ class RequiredJobGateTests(unittest.TestCase):
         needs = successful_needs()
         needs["python-tests"] = {"status": "success"}
         self.assertTrue(any("python-tests" in item for item in failed_jobs(needs, event_name="pull_request")))
+        needs["python-tests"] = {"result": {"unexpected": "object"}}
+        self.assertTrue(any("python-tests" in item for item in failed_jobs(needs, event_name="pull_request")))
 
     def test_cli_fails_on_malformed_json_and_passes_complete_success(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
