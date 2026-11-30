@@ -203,12 +203,14 @@ def _retry_rate_limited(
         try:
             return operation()
         except Exception as error:
-            if not _is_rate_limit_error(error) or attempt + 1 == attempts:
+            if not _is_rate_limit_error(error):
                 raise
             retry_after = _retry_after_seconds(error)
             delay = retry_after if retry_after is not None else min(2 ** (attempt + 1), 30)
             if delay > max_inline_wait_seconds:
                 raise RateLimitDeferredError(delay) from error
+            if attempt + 1 == attempts:
+                raise
             print(
                 f"MDC rate limit encountered; retrying publisher request "
                 f"({attempt + 1}/{attempts - 1}) after {delay}s",
