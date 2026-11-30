@@ -160,6 +160,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertEqual(report["candidate_rows_scanned"], 3)
             self.assertEqual(report["duration_rejected_count"], 1)
             self.assertEqual(report["duration_probe_failures"], 0)
+            self.assertEqual(report["language_id_predicted_label_counts"], {"fa": 2})
             self.assertEqual(report["min_audio_duration_seconds"], 1.0)
             self.assertEqual(seen_audio_paths, ["candidate-0002.wav", "candidate-0003.wav"])
             self.assertEqual(identify.call_count, 2)
@@ -251,6 +252,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             transcribe.assert_not_called()
             self.assertEqual(report["status"], "failed")
             self.assertEqual(report["language_id_failures"]["arabic"], 1)
+            self.assertEqual(report["language_id_predicted_label_counts"], {"ar": 1})
             self.assertIsNone(report["wer"])
             self.assertIsNone(report["cer"])
             schema = json.loads(
@@ -325,6 +327,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
                     self.assertEqual(report["status"], "failed")
                     expected_bucket = "out_of_inventory" if prediction.abstention_reason == "out_of_inventory" else "low_confidence"
                     self.assertEqual(report["language_id_failures"][expected_bucket], 1)
+                    self.assertEqual(report["language_id_predicted_label_counts"], {prediction.raw_language: 1})
                     self.assertIsNone(report["wer"])
                     self.assertIsNone(report["cer"])
 

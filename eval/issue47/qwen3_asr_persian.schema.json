@@ -43,6 +43,7 @@
     "language_id_model_license",
     "language_id_confidence_threshold",
     "language_id_failures",
+    "language_id_predicted_label_counts",
     "language_strategy",
     "requested_sample_count",
     "rejected_sample_count",
@@ -252,6 +253,12 @@
           "minimum": 0
         }
       }
+    },
+    "language_id_predicted_label_counts": {
+      "type": "object",
+      "maxProperties": 107,
+      "propertyNames": {"pattern": "^[a-z0-9_-]{1,32}$"},
+      "additionalProperties": {"type": "integer", "minimum": 0}
     },
     "language_strategy": {
       "const": "independent_voxlingua107_gate_then_forced_persian"

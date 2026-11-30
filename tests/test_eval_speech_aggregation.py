@@ -45,6 +45,7 @@ def qwen_report():
         "language_id_model_license": "Apache-2.0",
         "language_id_confidence_threshold": 0.5,
         "language_id_failures": {"arabic": 0, "low_confidence": 0, "out_of_inventory": 0, "classification_error": 0, "other_or_undetermined": 0},
+        "language_id_predicted_label_counts": {"fa": 50},
         "language_strategy": "independent_voxlingua107_gate_then_forced_persian",
         "requested_sample_count": 50, "selected_sample_count": 50,
         "duration_shortfall_count": 0, "candidate_scan_limit": 100,
@@ -179,6 +180,7 @@ class SpeechAggregateTests(unittest.TestCase):
                 "classification_error": 0,
                 "other_or_undetermined": 0,
             },
+            "language_id_predicted_label_counts": {"fa": 32, "en": 18},
         })
         report = build_report(
             read_speech_job_status="failure", synthetic_job_status="success",
