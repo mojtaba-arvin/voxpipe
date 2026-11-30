@@ -125,6 +125,8 @@ class LanguageIdBenchmarkSplitTests(unittest.TestCase):
         self.assertIn("minimum_threshold=minimum_confidence_floor", SCRIPT.read_text(encoding="utf-8"))
         self.assertNotIn("torch==", requirements)
         self.assertNotIn("torchaudio==", requirements)
+        self.assertIn("transformers==5.20.1", requirements)
+        self.assertIn('MODEL_ID="openai/whisper-tiny"', SCRIPT.read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
     unittest.main()
