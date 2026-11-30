@@ -6,6 +6,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CommonVoiceWorkflowPrivacyTests(unittest.TestCase):
+    def test_full_archive_job_is_restricted_to_trusted_execution_contexts(self):
+        workflow = (ROOT / ".github" / "workflows" / "eval.yml").read_text(
+            encoding="utf-8"
+        )
+        job = workflow.split("  common-voice-asr:", 1)[1].split("  tts-overlap:", 1)[0]
+        condition = next(line for line in job.splitlines() if line.strip().startswith("if:"))
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.run_common_voice_asr", condition)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/fix/issue-236-lid-diagnostics-manifest'", condition)
+        self.assertIn(
+            "github.event.pull_request.head.repo.full_name == github.repository",
+            condition,
+        )
+        self.assertIn(
+            "github.event.pull_request.head.ref == 'fix/issue-236-lid-diagnostics-manifest'",
+            condition,
+        )
+        self.assertNotIn("inputs.run_common_voice_asr ||", condition)
+
     def test_common_voice_artifact_contains_only_aggregate_reports(self):
         workflow = (ROOT / ".github" / "workflows" / "common-voice-asr.yml").read_text(
             encoding="utf-8"
