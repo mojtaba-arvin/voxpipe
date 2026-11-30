@@ -12,6 +12,7 @@ from eval.issue47.common_voice_archive import (
     DATASET_NAME,
     DATASET_VERSION,
     RELEASE_DATE,
+    _download_archive_with_retries,
     _inspect_archive,
     _retry_rate_limited,
     build_report,
@@ -64,6 +65,50 @@ class CommonVoiceFullArchiveTests(unittest.TestCase):
         self.assertEqual(result, "metadata")
         self.assertEqual(calls, 3)
         self.assertEqual(delays, [2, 4])
+
+    def test_archive_download_retries_rate_limit_and_removes_partial_attempt(self) -> None:
+        class RateLimitError(Exception):
+            pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            calls = 0
+            delays: list[int] = []
+
+            def download(_dataset_id: str, *, download_directory: str, **kwargs: object) -> str:
+                nonlocal calls
+                calls += 1
+                attempt = Path(download_directory)
+                self.assertEqual(kwargs["max_download_attempts"], 1)
+                if calls == 1:
+                    (attempt / "partial.tar.gz").write_bytes(b"partial")
+                    raise RateLimitError("publisher throttled archive transfer")
+                archive = attempt / "complete.tar.gz"
+                archive.write_bytes(b"complete")
+                return str(archive)
+
+            result = _download_archive_with_retries(download, root, sleep=delays.append)
+            self.assertEqual(result.read_bytes(), b"complete")
+            self.assertEqual(calls, 2)
+            self.assertEqual(delays, [2])
+            self.assertFalse((root / "attempt-1").exists())
+            self.assertTrue((root / "attempt-2").is_dir())
+
+    def test_archive_download_does_not_retry_other_errors_and_cleans_partial(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            calls = 0
+
+            def download(_dataset_id: str, *, download_directory: str, **_kwargs: object) -> str:
+                nonlocal calls
+                calls += 1
+                (Path(download_directory) / "partial.tar.gz").write_bytes(b"partial")
+                raise ValueError("invalid publisher response")
+
+            with self.assertRaisesRegex(ValueError, "invalid publisher response"):
+                _download_archive_with_retries(download, root, sleep=lambda _delay: None)
+            self.assertEqual(calls, 1)
+            self.assertFalse((root / "attempt-1").exists())
 
     def test_does_not_retry_non_rate_limit_errors(self) -> None:
         calls = 0
