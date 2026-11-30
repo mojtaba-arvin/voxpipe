@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  python:
-    name: Python and PostgreSQL integration
+  python-tests:
+    name: Python runtime and PostgreSQL integration
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -299,12 +299,12 @@ jobs:
             --pr-title "$PR_TITLE" \
             --commits-json "$RUNNER_TEMP/pr-commits.json"
 
-  required-checks:
-    name: Required PR checks
-    if: ${{ always() && github.event_name == 'pull_request' }}
+  python:
+    name: Python and PostgreSQL integration
+    if: ${{ always() }}
     needs:
       - commit-message
-      - python
+      - python-tests
       - go
       - observability
       - postgres-backup-restore
@@ -315,6 +315,7 @@ jobs:
       - name: Fail unless every required job succeeded
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           python - <<'PY'
           import json
@@ -322,11 +323,17 @@ jobs:
           import sys
 
           jobs = json.loads(os.environ["JOB_RESULTS"])
-          failed = {name: result["result"] for name, result in jobs.items()
-                    if result["result"] != "success"}
+          event_name = os.environ["EVENT_NAME"]
+          failed = {}
+          for name, result in jobs.items():
+              state = result["result"]
+              if name == "commit-message" and event_name != "pull_request" and state == "skipped":
+                  continue
+              if state != "success":
+                  failed[name] = state
           if failed:
-              for name, result in sorted(failed.items()):
-                  print(f"{name}: {result}", file=sys.stderr)
+              for name, state in sorted(failed.items()):
+                  print(f"{name}: {state}", file=sys.stderr)
               raise SystemExit(1)
           print(f"All {len(jobs)} required PR jobs succeeded.")
           PY
