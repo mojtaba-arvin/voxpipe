@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import email.utils
 import hashlib
 import json
-import email.utils
 import shutil
 import tarfile
 import time
