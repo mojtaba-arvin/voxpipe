@@ -5,3 +5,4 @@ datasets==5.2.0
 fsspec==2026.9.0
 huggingface-hub==2.4.0
 speechbrain==1.1.2
+transformers==5.20.1
