@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,6 +76,33 @@ class CommitMessageTests(unittest.TestCase):
             path.write_text(json.dumps([[{"commit": {}}]]), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_commit_messages(path)
+
+    def test_local_hook_accepts_valid_and_rejects_invalid_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / ".githooks").mkdir()
+            (root / "scripts").mkdir()
+            shutil.copy2(ROOT / ".githooks" / "commit-msg", root / ".githooks" / "commit-msg")
+            shutil.copy2(VALIDATOR, root / "scripts" / "check_commit_message.py")
+            commands = (
+                ("init", "-q"),
+                ("config", "core.hooksPath", ".githooks"),
+                ("config", "user.name", "VoxPipe Test"),
+                ("config", "user.email", "voxpipe-test@example.invalid"),
+            )
+            for command in commands:
+                subprocess.run(["git", *command], cwd=root, check=True, capture_output=True, text=True)
+            valid = subprocess.run(
+                ["git", "commit", "--allow-empty", "-m", "fix(api): preserve retries"],
+                cwd=root, check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(valid.returncode, 0, valid.stderr)
+            invalid = subprocess.run(
+                ["git", "commit", "--allow-empty", "-m", "updates"],
+                cwd=root, check=False, capture_output=True, text=True,
+            )
+            self.assertNotEqual(invalid.returncode, 0)
+            self.assertIn("header must match", invalid.stderr)
 
     def test_cli_validates_pr_title_and_every_commit(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
