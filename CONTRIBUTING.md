@@ -29,7 +29,7 @@ The repository validator and unit suite use Python's standard library plus decla
 
 - Follow the [branch naming contract](docs/governance/branch-naming.md): use `<type>/issue-<number>-<lowercase-kebab-case-slug>` and a real, relevant GitHub Issue. For example, this governance change uses `ci/issue-244-branch-name-contract`.
 - Validate before pushing with `python scripts/validate_branch_name.py <branch-name>`. The PR workflow repeats the same check.
-- Keep commits small and explain the engineering intent.
+- Follow the [commit-message policy](docs/commit-message-policy.md). Install the local hook with `git config core.hooksPath .githooks`; run `python3 scripts/check_commit_message.py --message-file .git/COMMIT_EDITMSG` to validate manually.\n- Keep commits small and explain the engineering intent.
 - Do not force-push shared branches.
 - Do not commit secrets, real customer audio, transcripts, credentials, or private datasets.
 

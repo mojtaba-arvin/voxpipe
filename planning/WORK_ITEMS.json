@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-11-29",
+  "updated_at": "2026-11-30",
   "items": [
     {
       "id": "VP-0001",
@@ -1741,6 +1741,29 @@
         "Main-branch validation #46122805800, runtime integration #46122805888, and alignment runtime #46122805801 passed. Persian FLEURS 100-sample main benchmark was dispatched by the merge path as run #46122805803 (its result is tracked separately).",
         "Measured: Validate runner allocation 456s baseline versus 229s after separation; runtime S3/quickstart remain path-gated and pass. First main-branch BuildKit cache miss saved cache key Linux-voxpipe-buildx-e41e9ef5d8fca6878e0e225b5ea28c186e37827eefca6c610bc13ee87beff76d; warm-cache savings are not yet measured.",
         "Follow-up hardens runtime-integration path filters for contracts and the local bootstrap/worker/CLI entrypoints."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0071",
+      "title": "Establish and enforce commit message policy (issue #250)",
+      "phase": 11,
+      "priority": 71,
+      "status": "done",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "Document one canonical VoxPipe commit-message policy adapted to existing repository history.",
+        "Add a deterministic validator, positive/negative tests and an installable local commit-msg hook.",
+        "Validate PR titles and every PR commit using complete API pagination; fail closed on missing or malformed commit data.",
+        "Wire commit validation into a visible PR gate and an aggregate check; inspect branch protection and report enforcement accurately.",
+        "Audit a bounded, explicitly stated history/PR scope without rewriting public or shared commits."
+      ],
+      "evidence": [
+        "Merged policy implementation is prepared in PR #251; exact-head CI run #46346830603 succeeded on SHA cd5617bae726b2787f9e0e53b330543f3733234e.",
+        "Commit message policy job in run #46346830603 enumerated and validated all 31 PR commits; local hook, commit validator, and required-job aggregate tests passed in the Python runtime suite.",
+        "Active ruleset `protect main` ID 27601640 has strict required status checks. The workflow preserves the existing required context `Python and PostgreSQL integration` as the aggregate over commit-message, Python, Go, runtime, telemetry and backup/restore jobs.",
+        "Audited the latest 100 main commits, PR #248 (85 commits after #249 merge), PR #249 (4 commits), and PR #251 (30-commit pre-merge audit snapshot). Three one-parent public main commits use legacy `[release-proof]` prefixes; they were documented and not rewritten. Current PR #248 and #251 commit subjects contain no policy violations.",
+        "Canonical policy, deterministic validator, unit tests including real git-hook and aggregate-failure behavior, executable .githooks/commit-msg (mode 100755), PR CI pagination, and contributor/agent docs are in place."
       ],
       "blocked_reason": null
     }
