@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-11-28",
+  "updated_at": "2026-11-30",
   "items": [
     {
       "id": "VP-0001",
@@ -1527,9 +1527,12 @@
         "Exact-head validation run #45778111718 passed all 9 jobs; dependency audit #45778111759 passed both jobs; silver evaluation PR checks #45778111705 succeeded.",
         "The dedicated Common Voice Persian ASR workflow now supports workflow_call and is exposed as the opt-in run_common_voice_asr job in eval.yml; the parent summary reports its result separately. The workflow remains gated by MDC_API_KEY and must not be interpreted as Persian evaluation until the bounded sample downloads and aggregate WER/CER is produced.",
         "Latest exact-head run 45849042461 uploaded audio-free sample provenance artifact 15132441838; it records sample_unavailable and 11,236,660,956-byte release metadata, with no sample archive downloaded. Live acquisition is opt-in and not a PR gate.",
-        "PR #225 updates the workflow to use the complete official archive and retains aggregate-only 50-clip WER/CER output. Actual inference remains pending the full-archive workflow run."
+        "PR #225 updates the workflow to use the complete official archive and retains aggregate-only 50-clip WER/CER output. Actual inference remains pending the full-archive workflow run.",
+        "PR #248 head af35ce1eaa849604d271c27ded284632961fbd17: Validate #46300705125, Runtime integration #46300705091, Silver evaluation #46300705136, Dependency audit #46300705101 and FLEURS calibration #46300705081 all succeeded.",
+        "PR #249 head a158b303e58f67b320176303f9785c52a6e74dfe: Validate #46342067131 and Silver evaluation #46342067201 succeeded. The real Common Voice ASR job was skipped in the silver workflow; no new real 50-clip evidence was produced.",
+        "Fresh exact-head FLEURS calibration run #46346001168 succeeded: 400 validation samples selected threshold 0.5 at 94.5% coverage / 100% selective accuracy; 400 held-out test samples scored 92.25% overall accuracy and 100% selective accuracy, with Persian 100/100, Arabic 99/100 and zero fa↔ar cross-confusions. Artifact #15344402320 contains calibration.json and summary.json. This supports but does not replace Common Voice acceptance."
       ],
-      "blocked_reason": "The Qwen evaluator and workflow wiring are implemented, but real Persian WER/CER requires VP-0059 to download and validate the official full archive. PR #225 updates the path to the complete archive; do not report metrics until real audio inference succeeds."
+      "blocked_reason": "The official Common Voice 27.0 Persian archive was validated in run #46019633908. The exact-head evaluation on PR #248 selected 50 fixed clips, but independent SpeechBrain LID accepted only 32/50; the Qwen report correctly failed with null WER/CER and WhisperX did not run. PR #249 adds sanitized aggregate label diagnostics and its exact-head checks pass, but a fresh live Common Voice workflow run is still needed to inspect the diagnostic distribution and demonstrate 50/50 acceptance without lowering the 0.5 confidence floor or replacing clips. The GitHub connector available to this execution can read and write repository contents but cannot dispatch Actions workflows; the real run therefore remains blocked on a manual workflow_dispatch of common-voice-asr.yml on the approved branch with the existing MDC_API_KEY secret."
     },
     {
       "id": "VP-0061",
@@ -1553,9 +1556,12 @@
         "Exact-head runtime smoke run 45850122656 passed: pip-audit reported no known vulnerabilities in the installed minimal runtime; WhisperX 3.8.6 loaded the immutable Persian model revision 234714078a1398a9db88194c5a40fefe6f376dc1 on CPU with float32 weights. Versions: torch 2.13.0+cpu, torchaudio 2.11.1+cpu, Transformers 5.20.1, Hub 1.31.0. This validates model loading only, not real audio alignment or WER/CER.",
         "PR #225 updates the Common Voice input path to the complete official archive; no audio alignment result is claimed until the full-archive run succeeds.",
         "2026-11-28 independent alignment-preparation update: word timestamp validation now rejects non-finite values, booleans, negative/reversed/out-of-audio timestamps, non-monotonic boundaries and overlaps beyond 20 ms; regression tests cover these cases. Real-audio acceptance remains blocked pending valid Persian hypotheses from VP-0060.",
-        "Workflow run #46019633908 verified the 11,236,660,956-byte Common Voice archive (395,173 audio files; 10 TSV files; SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d), but Qwen transcription failed on language detection and WhisperX was skipped. The archive was intentionally deleted in the cleanup step; its artifact contains only audio-free provenance, not audio bytes."
+        "Workflow run #46019633908 verified the 11,236,660,956-byte Common Voice archive (395,173 audio files; 10 TSV files; SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d), but Qwen transcription failed on language detection and WhisperX was skipped. The archive was intentionally deleted in the cleanup step; its artifact contains only audio-free provenance, not audio bytes.",
+        "PR #248 exact-head run #46300705136 passed synthetic/evidence contract checks, not real Common Voice ASR/alignment.",
+        "PR #249 exact-head Group C aggregate fixtures passed in run #46342067201; this does not establish real audio inference or alignment.",
+        "Fresh FLEURS calibration/test artifact #15344402320 from run #46346001168 confirms the 0.5 independent LID floor remains supported; no Common Voice alignment success is implied."
       ],
-      "blocked_reason": "VP-0060 / issue #177 has not yet produced valid Persian hypotheses. In run #46019633908 the archive validation succeeded, but Qwen transcription failed because the first selected clip was detected as Arabic; the WhisperX step was skipped. The archive was deleted from runner temp storage and is not present in the provenance-only artifact. Continue offline alignment preparation and validation now; once #177 produces valid hypotheses, a new run must retrieve the verified same Common Voice release again because the prior runner-local archive no longer exists. Do not claim real alignment coverage before that run."
+      "blocked_reason": "WhisperX implementation and same-manifest safeguards are present in PR #248, with synthetic contract tests passing. Real alignment remains blocked because only 32/50 clips passed independent Persian LID in the latest real Common Voice attempt; Qwen WER/CER are null and WhisperX was correctly not run. Do not align a reduced subset or reuse stale hypotheses. A fresh exact-head 50/50 Persian ASR run is required before WhisperX can align those same 50 pairs."
     },
     {
       "id": "VP-0062",
@@ -1740,6 +1746,29 @@
         "Main-branch validation #46122805800, runtime integration #46122805888, and alignment runtime #46122805801 passed. Persian FLEURS 100-sample main benchmark was dispatched by the merge path as run #46122805803 (its result is tracked separately).",
         "Measured: Validate runner allocation 456s baseline versus 229s after separation; runtime S3/quickstart remain path-gated and pass. First main-branch BuildKit cache miss saved cache key Linux-voxpipe-buildx-e41e9ef5d8fca6878e0e225b5ea28c186e37827eefca6c610bc13ee87beff76d; warm-cache savings are not yet measured.",
         "Follow-up hardens runtime-integration path filters for contracts and the local bootstrap/worker/CLI entrypoints."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0071",
+      "title": "Establish and enforce commit message policy (issue #250)",
+      "phase": 11,
+      "priority": 71,
+      "status": "done",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "Document one canonical VoxPipe commit-message policy adapted to existing repository history.",
+        "Add a deterministic validator, positive/negative tests and an installable local commit-msg hook.",
+        "Validate PR titles and every PR commit using complete API pagination; fail closed on missing or malformed commit data.",
+        "Wire commit validation into a visible PR gate and an aggregate check; inspect branch protection and report enforcement accurately.",
+        "Audit a bounded, explicitly stated history/PR scope without rewriting public or shared commits."
+      ],
+      "evidence": [
+        "Merged policy implementation is prepared in PR #251; exact-head CI run #46346830603 succeeded on SHA cd5617bae726b2787f9e0e53b330543f3733234e.",
+        "Commit message policy job in run #46346830603 enumerated and validated all 31 PR commits; local hook, commit validator, and required-job aggregate tests passed in the Python runtime suite.",
+        "Active ruleset `protect main` ID 27601640 has strict required status checks. The workflow preserves the existing required context `Python and PostgreSQL integration` as the aggregate over commit-message, Python, Go, runtime, telemetry and backup/restore jobs.",
+        "Audited the latest 100 main commits, PR #248 (85 commits after #249 merge), PR #249 (4 commits), and PR #251 (30-commit pre-merge audit snapshot). Three one-parent public main commits use legacy `[release-proof]` prefixes; they were documented and not rewritten. Current PR #248 and #251 commit subjects contain no policy violations.",
+        "Canonical policy, deterministic validator, unit tests including real git-hook and aggregate-failure behavior, executable .githooks/commit-msg (mode 100755), PR CI pagination, and contributor/agent docs are in place."
       ],
       "blocked_reason": null
     }
