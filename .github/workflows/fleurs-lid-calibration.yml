@@ -5,8 +5,10 @@ on:
     branches: [main]
     paths:
       - "scripts/run_fleurs_lid_benchmark.py"
+      - "scripts/run_fleurs_whisper_lid_benchmark.py"
       - "src/voxpipe/speech/language_id.py"
       - "tests/test_fleurs_lid_benchmark.py"
+      - "tests/test_fleurs_whisper_lid_benchmark.py"
       - "requirements-lid-benchmark.txt"
       - ".github/workflows/fleurs-lid-calibration.yml"
   push:
@@ -23,7 +25,7 @@ permissions:
 
 jobs:
   benchmark:
-    name: Local SpeechBrain validation calibration and held-out test
+    name: SpeechBrain and Whisper independent validation calibration and held-out tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -47,15 +49,16 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/huggingface/hub
-          key: speechbrain-voxlingua107-0253049-${{ runner.os }}
+          key: speechbrain-0253049-whisper-tiny-169d4a4-${{ runner.os }}
       - name: Install local benchmark dependencies
         run: |
           python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch==2.13.0+cpu torchaudio==2.11.0+cpu setuptools==84.2.1
           python -m pip install --disable-pip-version-check -r requirements-lid-benchmark.txt
           python -m pip check
           python -c "import torch, torchaudio; assert torch.__version__ == '2.13.0+cpu'; assert torchaudio.__version__ == '2.11.0+cpu'; print(torch.__version__, torchaudio.__version__)"
-          mkdir -p benchmark-results/fleurs-lid
+          mkdir -p benchmark-results/fleurs-lid benchmark-results/fleurs-whisper-lid
           python -m pip freeze > benchmark-results/fleurs-lid/pip-freeze.txt
+          cp benchmark-results/fleurs-lid/pip-freeze.txt benchmark-results/fleurs-whisper-lid/pip-freeze.txt
       - name: Run strict 99% inventory-aware validation calibration and disjoint test evaluation
         run: |
           python scripts/run_fleurs_lid_benchmark.py \
@@ -65,6 +68,8 @@ jobs:
             --min-coverage 0.50 \
             --minimum-confidence-floor 0.50 \
             --output-dir benchmark-results/fleurs-lid
+      - name: Run pinned Whisper tiny validation calibration and disjoint held-out test
+        run: python scripts/run_fleurs_whisper_lid_benchmark.py --calibration-samples 100 --max-samples 100 --min-selective-accuracy 0.99 --min-coverage 0.50 --minimum-confidence-floor 0.50 --output-dir benchmark-results/fleurs-whisper-lid
       - name: Upload calibration and evaluation evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -73,5 +78,7 @@ jobs:
           path: |
             benchmark-results/fleurs-lid/calibration.json
             benchmark-results/fleurs-lid/summary.json
+            benchmark-results/fleurs-whisper-lid/calibration.json
+            benchmark-results/fleurs-whisper-lid/summary.json
           if-no-files-found: warn
           retention-days: 30
