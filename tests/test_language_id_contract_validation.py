@@ -1,7 +1,8 @@
 import unittest
 
 from voxpipe.speech.language_id import (
-    LanguagePrediction, SpeechBrainLanguageIdentifier, calibrate_abstention_threshold,
+    LanguagePrediction, SpeechBrainLanguageIdentifier, WhisperLanguageIdentifier,
+    calibrate_abstention_threshold,
 )
 
 
@@ -14,7 +15,115 @@ class FakeClassifier:
         return self.scores, self.labels
 
 
+class FakeLogits:
+    def __init__(self, values):
+        self.values = values
+
+    def __getitem__(self, key):
+        if key != (0, -1):
+            raise IndexError(key)
+        return self
+
+    def detach(self):
+        return self
+
+    def cpu(self):
+        return self
+
+    def tolist(self):
+        return list(self.values)
+
+
+class FakeWhisperModel:
+    def __init__(self, logits):
+        self.generation_config = SimpleNamespace(lang_to_id={"fa": 0, "ar": 1, "en": 2})
+        self.config = SimpleNamespace(decoder_start_token_id=1)
+        self.logits = logits
+
+    def __call__(self, *, input_features, decoder_input_ids, use_cache):
+        return SimpleNamespace(logits=FakeLogits(self.logits))
+
+
+class FakeWhisperProcessor:
+    def __call__(self, samples, *, sampling_rate, return_tensors):
+        if sampling_rate != 16000 or return_tensors != "pt":
+            raise ValueError("unexpected Whisper processor settings")
+        return {"input_features": [len(samples)]}
+
+
+class FakeTorch:
+    long = object()
+
+    @staticmethod
+    def tensor(values, dtype=None):
+        return values
+
+    @staticmethod
+    def inference_mode():
+        from contextlib import nullcontext
+        return nullcontext()
+
+
 class LanguageIdContractTests(unittest.TestCase):
+    def test_whisper_identifier_accepts_confident_persian_language_token(self):
+        identifier = WhisperLanguageIdentifier(
+            model=FakeWhisperModel([8.0, 0.0, -1.0]),
+            processor=FakeWhisperProcessor(),
+            threshold=0.5,
+            model_version="whisper-revision",
+            supported_languages=frozenset({"fa", "ar"}),
+            torch_module=FakeTorch,
+        )
+        prediction = identifier.identify([0.0] * 16000, sample_rate=16000)
+        self.assertEqual(prediction.language, "fa")
+        self.assertEqual(prediction.raw_language, "fa")
+        self.assertGreaterEqual(prediction.confidence, 0.5)
+        self.assertEqual(prediction.provider, "whisper-multilingual-lid")
+        self.assertEqual(prediction.model_version, "whisper-revision")
+        self.assertIsNone(prediction.abstention_reason)
+
+    def test_whisper_identifier_abstains_on_out_of_inventory_language(self):
+        identifier = WhisperLanguageIdentifier(
+            model=FakeWhisperModel([-1.0, 0.0, 8.0]),
+            processor=FakeWhisperProcessor(),
+            threshold=0.5,
+            supported_languages=frozenset({"fa", "ar"}),
+            torch_module=FakeTorch,
+        )
+        prediction = identifier.identify([0.0] * 16000, sample_rate=16000)
+        self.assertEqual(prediction.language, "und")
+        self.assertEqual(prediction.raw_language, "en")
+        self.assertEqual(prediction.abstention_reason, "out_of_inventory")
+
+    def test_whisper_identifier_preserves_positive_confidence_floor(self):
+        identifier = WhisperLanguageIdentifier(
+            model=FakeWhisperModel([1.0, 0.9, 0.8]),
+            processor=FakeWhisperProcessor(),
+            threshold=0.5,
+            supported_languages=frozenset({"fa", "ar"}),
+            torch_module=FakeTorch,
+        )
+        prediction = identifier.identify([0.0] * 16000, sample_rate=16000)
+        self.assertEqual(prediction.language, "und")
+        self.assertEqual(prediction.raw_language, "fa")
+        self.assertEqual(prediction.abstention_reason, "low_confidence")
+        self.assertLess(prediction.confidence, 0.5)
+
+    def test_whisper_identifier_rejects_malformed_inventory_and_audio(self):
+        model = FakeWhisperModel([8.0, 0.0, -1.0])
+        model.generation_config.lang_to_id = {"fa": True}
+        with self.assertRaisesRegex(ValueError, "inventory is malformed"):
+            WhisperLanguageIdentifier(
+                model=model, processor=FakeWhisperProcessor(), torch_module=FakeTorch
+            )
+        identifier = WhisperLanguageIdentifier(
+            model=FakeWhisperModel([8.0, 0.0, -1.0]),
+            processor=FakeWhisperProcessor(),
+            torch_module=FakeTorch,
+        )
+        with self.assertRaisesRegex(ValueError, "16 kHz"):
+            identifier.identify([0.0] * 16000, sample_rate=8000)
+
     def test_prediction_rejects_invalid_confidence_and_timing(self):
         invalid = [
             {"confidence": float("nan")},
