@@ -138,9 +138,10 @@ def _is_rate_limit_error(error: Exception) -> bool:
 class RateLimitDeferredError(RuntimeError):
     """Publisher requested a wait longer than this job's bounded retry budget."""
 
-    def __init__(self, retry_after_seconds: int):
+    def __init__(self, retry_after_seconds: int | None, attempts_used: int):
         super().__init__("publisher rate limit requires deferred retry")
         self.retry_after_seconds = retry_after_seconds
+        self.attempts_used = attempts_used
 
 
 def _retry_after_seconds(error: Exception, *, now: datetime | None = None) -> int | None:
@@ -186,6 +187,8 @@ def build_failure_report(error: Exception) -> dict[str, Any]:
     retry_after = _retry_after_seconds(error)
     if retry_after is not None:
         report["retry_after_seconds"] = retry_after
+    if isinstance(error, RateLimitDeferredError):
+        report["attempt_count"] = error.attempts_used
     schema = json.loads(FAILURE_SCHEMA.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema).validate(report)
@@ -208,9 +211,9 @@ def _retry_rate_limited(
             retry_after = _retry_after_seconds(error)
             delay = retry_after if retry_after is not None else min(2 ** (attempt + 1), 30)
             if delay > max_inline_wait_seconds:
-                raise RateLimitDeferredError(delay) from error
+                raise RateLimitDeferredError(delay, attempt + 1) from error
             if attempt + 1 == attempts:
-                raise
+                raise RateLimitDeferredError(retry_after, attempt + 1) from error
             print(
                 f"MDC rate limit encountered; retrying publisher request "
                 f"({attempt + 1}/{attempts - 1}) after {delay}s",
@@ -289,7 +292,8 @@ def main() -> int:
             print("MDC denied full-archive access (HTTP 403). Check the API-key owner's profile, terms acceptance and dataset access approval.", flush=True)
             return 3
         if isinstance(exc, RateLimitDeferredError):
-            print(f"MDC rate limit requires deferred retry; publisher requested {exc.retry_after_seconds}s.", flush=True)
+            requested = f"; publisher requested {exc.retry_after_seconds}s" if exc.retry_after_seconds is not None else ""
+            print(f"MDC rate limit requires deferred retry after {exc.attempts_used} attempts{requested}.", flush=True)
             return 4
         print(f"Common Voice full-archive download/validation failed: {type(exc).__name__}", flush=True)
         return 1
