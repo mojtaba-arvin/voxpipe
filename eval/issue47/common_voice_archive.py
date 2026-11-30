@@ -145,7 +145,7 @@ class RateLimitDeferredError(RuntimeError):
 
 def _retry_after_seconds(error: Exception, *, now: datetime | None = None) -> int | None:
     """Read Retry-After from common SDK exception/response shapes without logging it."""
-    candidates: list[Any] = [getattr(error, "retry_after", None)]
+    candidates: list[Any] = [getattr(error, "retry_after", None), getattr(error, "retry_after_seconds", None)]
     response = getattr(error, "response", None)
     for source in (error, response):
         headers = getattr(source, "headers", None)
