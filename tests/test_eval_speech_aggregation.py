@@ -48,7 +48,7 @@ def qwen_report():
         "language_id_predicted_label_counts": {"fa": 50},
         "language_strategy": "independent_voxlingua107_gate_then_forced_persian",
         "requested_sample_count": 50, "selected_sample_count": 50,
-        "duration_shortfall_count": 0, "candidate_scan_limit": 100,
+        "selection_shortfall_count": 0, "candidate_scan_limit": 100,
         "candidate_rows_scanned": 52, "duration_rejected_count": 2,
         "duration_probe_failures": 0,
         "selection_policy": "first_requested_validated_tsv_rows_with_probe_and_decoded_audio_duration_at_least_1s",
