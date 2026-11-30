@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: common-voice-asr-${{ github.ref }}
+  group: common-voice-asr-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
