@@ -182,6 +182,22 @@ class CommonVoiceFullArchiveTests(unittest.TestCase):
         self.assertEqual(raised.exception.retry_after_seconds, 86400)
         self.assertEqual(calls, 1)
 
+    def test_defers_long_retry_after_on_final_attempt(self) -> None:
+        class RateLimitError(Exception):
+            retry_after = 86400
+
+        calls = 0
+
+        def operation() -> None:
+            nonlocal calls
+            calls += 1
+            raise RateLimitError()
+
+        with self.assertRaises(RateLimitDeferredError) as raised:
+            _retry_rate_limited(operation, attempts=1, sleep=lambda _delay: self.fail("must not sleep"))
+        self.assertEqual(raised.exception.retry_after_seconds, 86400)
+        self.assertEqual(calls, 1)
+
     def test_retry_after_short_wait_is_honored_exactly(self) -> None:
         class RateLimitError(Exception):
             def __init__(self) -> None:
