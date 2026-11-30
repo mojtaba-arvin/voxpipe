@@ -180,7 +180,7 @@ def _load_reference_rows(archive: tarfile.TarFile, metadata_member: tarfile.TarI
 
 
 def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_sha256: str | None, sample_count: int, requested_sample_count: int,
-                 selected_sample_count: int, duration_shortfall_count: int,
+                 selected_sample_count: int, selection_shortfall_count: int,
                  candidate_scan_limit: int, candidate_rows_scanned: int,
                  duration_rejected_count: int, duration_probe_failures: int,
                  audio_seconds: float, inference_seconds: float, peak_rss_bytes: int,
@@ -195,8 +195,8 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
         raise ValueError("sample counts must remain within the 50-clip experiment bound")
     if not 0 <= selected_sample_count <= requested_sample_count:
         raise ValueError("selected sample count must remain within the requested sample bound")
-    if selected_sample_count + duration_shortfall_count != requested_sample_count:
-        raise ValueError("selected clips and duration shortfall must account for the requested sample")
+    if selected_sample_count + selection_shortfall_count != requested_sample_count:
+        raise ValueError("LID-accepted clips and selection shortfall must account for the requested sample")
     if sample_count + sum(transcription_failures.values()) != selected_sample_count:
         raise ValueError("accepted hypotheses and transcription failures must account for LID-accepted clips")
     predicted_label_counts = language_id_predicted_label_counts or {}
@@ -226,7 +226,7 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
     if (not math.isfinite(language_id_confidence_threshold)
             or not LID_CONFIDENCE_THRESHOLD <= language_id_confidence_threshold <= 1.0):
         raise ValueError("language-ID confidence threshold must be finite and at least 0.5 and at most 1")
-    status = "passed" if sample_count == requested_sample_count and selected_sample_count == requested_sample_count and duration_shortfall_count == 0 else "failed"
+    status = "passed" if sample_count == requested_sample_count and selected_sample_count == requested_sample_count and selection_shortfall_count == 0 else "failed"
     if status == "passed" and metrics is None:
         raise ValueError("a complete Persian sample requires aggregate metrics")
     result = {
@@ -294,7 +294,7 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
         "sample_count": sample_count,
         "requested_sample_count": requested_sample_count,
         "selected_sample_count": selected_sample_count,
-        "selection_shortfall_count": duration_shortfall_count,
+        "selection_shortfall_count": selection_shortfall_count,
         "candidate_scan_limit": candidate_scan_limit,
         "candidate_rows_scanned": candidate_rows_scanned,
         "duration_rejected_count": duration_rejected_count,
@@ -332,7 +332,7 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
             "The FLEURS-calibrated confidence threshold is a positive 0.5 minimum floor; zero and tied top scores abstain and cannot pass the independent Persian gate.",
             "Qwen is conditioned with language=Persian only after the independent language gate; language forcing is not treated as evidence that the audio itself is Persian.",
             "Arabic and other/undetermined language-gate failures, plus empty transcription outputs, are counted separately.",
-            "If the duration filter cannot fill the requested sample, any selected clip fails language validation, or any hypothesis is empty, the experiment is failed and WER/CER are null rather than computed on a reduced or mixed-language sample.",
+            "If the bounded candidate scan cannot fill the requested sample with LID-accepted clips, or any frozen-sample hypothesis is empty, the experiment fails and WER/CER remain null; rejected preselection candidates are counted separately.",
             "Qwen3-ForcedAligner does not list Persian; this ASR report contains no timestamps or alignment claims.",
         ],
     }
@@ -459,7 +459,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                     break
 
             selected_sample_count = len(selected)
-            duration_shortfall_count = max_clips - selected_sample_count
+            selection_shortfall_count = max_clips - selected_sample_count
             if selected:
                 if model is None:
                     if model_loader is None:
@@ -497,7 +497,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
 
         complete_sample = (
             selected_sample_count == max_clips
-            and duration_shortfall_count == 0
+            and selection_shortfall_count == 0
             and len(references) == max_clips
         )
         if intermediate_dir is not None and complete_sample:
@@ -533,7 +533,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
             sample_count=len(references),
             requested_sample_count=max_clips,
             selected_sample_count=selected_sample_count,
-            duration_shortfall_count=duration_shortfall_count,
+            selection_shortfall_count=selection_shortfall_count,
             candidate_scan_limit=candidate_scan_limit,
             candidate_rows_scanned=candidate_rows_scanned,
             duration_rejected_count=duration_rejected_count,
