@@ -132,7 +132,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             archive.add(tsv_path, arcname="validated.tsv")
         return archive_path
 
-    def test_duration_filter_selects_first_eligible_clips_before_language_gate(self) -> None:
+    def test_duration_filter_and_language_gate_select_first_accepted_clips(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             archive_path = self._archive_with_durations(root, [0.5, 1.25, 2.0])
@@ -156,7 +156,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
                 )
             self.assertEqual(report["status"], "passed")
             self.assertEqual(report["selected_sample_count"], 2)
-            self.assertEqual(report["duration_shortfall_count"], 0)
+            self.assertEqual(report["selection_shortfall_count"], 0)
             self.assertEqual(report["candidate_rows_scanned"], 3)
             self.assertEqual(report["duration_rejected_count"], 1)
             self.assertEqual(report["duration_probe_failures"], 0)
@@ -228,7 +228,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             transcribe.assert_not_called()
             self.assertEqual(report["status"], "failed")
             self.assertEqual(report["selected_sample_count"], 0)
-            self.assertEqual(report["duration_shortfall_count"], 2)
+            self.assertEqual(report["selection_shortfall_count"], 2)
             self.assertEqual(report["duration_rejected_count"], 2)
             self.assertEqual(report["sample_count"], 0)
             self.assertIsNone(report["wer"])
@@ -373,7 +373,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertEqual(report["selected_sample_count"], 1)
             self.assertEqual(report["candidate_rows_scanned"], 2)
             self.assertEqual(report["duration_rejected_count"], 1)
-            self.assertEqual(report["duration_shortfall_count"], 0)
+            self.assertEqual(report["selection_shortfall_count"], 0)
             self.assertEqual(report["wer"], 0.0)
             self.assertEqual(report["cer"], 0.0)
             schema = json.loads(
@@ -391,7 +391,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             )
             self.assertEqual(report["status"], "failed")
             self.assertEqual(report["selected_sample_count"], 0)
-            self.assertEqual(report["duration_shortfall_count"], 2)
+            self.assertEqual(report["selection_shortfall_count"], 2)
             self.assertIsNone(report["wer"])
             self.assertIsNone(report["cer"])
 
@@ -532,7 +532,7 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertEqual(report["sample_count"], 1)
             self.assertEqual(report["requested_sample_count"], 1)
             self.assertEqual(report["selected_sample_count"], 1)
-            self.assertEqual(report["duration_shortfall_count"], 0)
+            self.assertEqual(report["selection_shortfall_count"], 0)
             self.assertEqual(report["candidate_rows_scanned"], 1)
             self.assertEqual(report["duration_rejected_count"], 0)
             self.assertEqual(report["min_audio_duration_seconds"], 1.0)

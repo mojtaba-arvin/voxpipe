@@ -61,7 +61,7 @@
     "language_id_threshold_policy",
     "language_id_held_out_control",
     "selected_sample_count",
-    "duration_shortfall_count",
+    "selection_shortfall_count",
     "candidate_scan_limit",
     "candidate_rows_scanned",
     "duration_rejected_count",
@@ -462,7 +462,7 @@
       "minimum": 0,
       "maximum": 50
     },
-    "duration_shortfall_count": {
+    "selection_shortfall_count": {
       "type": "integer",
       "minimum": 0,
       "maximum": 50
@@ -488,7 +488,7 @@
       "maximum": 100
     },
     "selection_policy": {
-      "const": "first_requested_validated_tsv_rows_with_probe_and_decoded_audio_duration_at_least_1s"
+      "const": "first_requested_lid_accepted_fa_within_bounded_duration_validated_tsv_candidate_scan"
     },
     "min_audio_duration_seconds": {
       "const": 1

@@ -1,1 +1,0 @@
-"""Retrieval silver evaluation group."""

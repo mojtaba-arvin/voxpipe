@@ -197,8 +197,8 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
         raise ValueError("selected sample count must remain within the requested sample bound")
     if selected_sample_count + duration_shortfall_count != requested_sample_count:
         raise ValueError("selected clips and duration shortfall must account for the requested sample")
-    if sample_count + sum(language_id_failures.values()) + sum(transcription_failures.values()) != selected_sample_count:
-        raise ValueError("accepted and failed language/transcription counts must account for selected clips")
+    if sample_count + sum(transcription_failures.values()) != selected_sample_count:
+        raise ValueError("accepted hypotheses and transcription failures must account for LID-accepted clips")
     predicted_label_counts = language_id_predicted_label_counts or {}
     if (
         not isinstance(predicted_label_counts, dict)
@@ -210,7 +210,7 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
             or isinstance(count, bool) or not isinstance(count, int) or count < 0
             for label, count in predicted_label_counts.items()
         )
-        or sum(predicted_label_counts.values()) != selected_sample_count - language_id_failures.get("classification_error", 0)
+        or sum(predicted_label_counts.values()) != candidate_rows_scanned - duration_rejected_count - duration_probe_failures - language_id_failures.get("classification_error", 0)
     ):
         raise ValueError("predicted language labels must be bounded aggregate counts for every successful classification")
     if (
@@ -294,12 +294,12 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
         "sample_count": sample_count,
         "requested_sample_count": requested_sample_count,
         "selected_sample_count": selected_sample_count,
-        "duration_shortfall_count": duration_shortfall_count,
+        "selection_shortfall_count": duration_shortfall_count,
         "candidate_scan_limit": candidate_scan_limit,
         "candidate_rows_scanned": candidate_rows_scanned,
         "duration_rejected_count": duration_rejected_count,
         "duration_probe_failures": duration_probe_failures,
-        "selection_policy": "first_requested_validated_tsv_rows_with_probe_and_decoded_audio_duration_at_least_1s",
+        "selection_policy": "first_requested_lid_accepted_fa_within_bounded_duration_validated_tsv_candidate_scan",
         "min_audio_duration_seconds": MIN_AUDIO_DURATION_SECONDS,
         "rejected_sample_count": requested_sample_count - sample_count,
         "audio_duration_seconds": round(audio_seconds, 4),
@@ -326,7 +326,7 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
             "WER/CER describe only this bounded 50-clip evaluation from the full publisher archive and are not human-gold or production-quality evidence.",
             "Audio, reference sentences and model hypotheses are temporary; only aggregate metrics and pinned provenance are reported.",
             "Inference time and real-time factor include independent language identification plus Qwen decoding, but exclude model initialization and archive download.",
-            "Selection deterministically scans up to candidate_scan_limit matching validated.tsv rows for the first requested clips with at least one second of both probed and 16 kHz decoded audio before the independent language gate; no clip is replaced after language or transcription failure.",
+            "Selection deterministically scans up to candidate_scan_limit matching validated.tsv rows, rejects clips failing the minimum one-second probed and decoded duration or independent Persian LID gate, and freezes the first requested LID-accepted clips; this model-filtered sample is not a representative random sample, and no clip is replaced after Qwen transcription failure.",
             "The temporary alignment manifest contains only the same accepted audio paths and Qwen hypotheses; it is deleted after WhisperX runs and is never uploaded.",
             "An independent pinned VoxLingua107 audio-language gate must classify Persian as the top label in the explicit fa/ar inventory before Qwen inference.",
             "The FLEURS-calibrated confidence threshold is a positive 0.5 minimum floor; zero and tied top scores abstain and cannot pass the independent Persian gate.",
@@ -387,6 +387,8 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
         duration_probe_failures = 0
         candidate_rows_scanned = 0
         selected: list[tuple[str, Path, float]] = []
+        if language_identifier is None:
+            language_identifier = (language_identifier_loader or _download_language_identifier)(cache_dir)
         with tarfile.open(archive_path, mode="r:gz") as archive:
             audio_by_basename, metadata_members = _read_archive_records(archive)
             candidates = _load_reference_rows(
@@ -404,9 +406,6 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                 try:
                     with extracted, audio_path.open("wb") as output:
                         shutil.copyfileobj(extracted, output, length=1024 * 1024)
-                    # Container metadata can overstate usable decoded duration
-                    # (for example, codec delay/padding). Apply the same 16 kHz
-                    # decoder used by the language gate before fixing the sample.
                     duration = min(
                         _audio_duration_seconds(audio_path),
                         _decoded_audio_duration_seconds(audio_path),
@@ -419,24 +418,6 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                     duration_rejected_count += 1
                     audio_path.unlink(missing_ok=True)
                     continue
-                selected.append((reference, audio_path, duration))
-                if len(selected) == max_clips:
-                    break
-
-            selected_sample_count = len(selected)
-            duration_shortfall_count = max_clips - selected_sample_count
-            if selected:
-                if model is None:
-                    if model_loader is None:
-                        raise ValueError("a model or model_loader is required")
-                    model_dir = model_loader(cache_dir)
-                    processor, model = _load_model_from_directory(model_dir)
-                if processor is None:
-                    raise ValueError("a native Transformers processor is required with an injected model")
-                if language_identifier is None:
-                    language_identifier = (language_identifier_loader or _download_language_identifier)(cache_dir)
-
-            for reference, audio_path, duration in selected:
                 audio_seconds += duration
                 started_language_id = time.perf_counter()
                 try:
@@ -444,6 +425,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                 except Exception:
                     inference_seconds += time.perf_counter() - started_language_id
                     language_id_failures["classification_error"] += 1
+                    audio_path.unlink(missing_ok=True)
                     continue
                 inference_seconds += time.perf_counter() - started_language_id
                 raw_language = str(
@@ -470,7 +452,24 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                         language_id_failures["low_confidence"] += 1
                     else:
                         language_id_failures["other_or_undetermined"] += 1
+                    audio_path.unlink(missing_ok=True)
                     continue
+                selected.append((reference, audio_path, duration))
+                if len(selected) == max_clips:
+                    break
+
+            selected_sample_count = len(selected)
+            duration_shortfall_count = max_clips - selected_sample_count
+            if selected:
+                if model is None:
+                    if model_loader is None:
+                        raise ValueError("a model or model_loader is required")
+                    model_dir = model_loader(cache_dir)
+                    processor, model = _load_model_from_directory(model_dir)
+                if processor is None:
+                    raise ValueError("a native Transformers processor is required with an injected model")
+
+            for reference, audio_path, duration in selected:
                 started_inference = time.perf_counter()
                 try:
                     parsed = _transcribe_audio(model, processor, audio_path, language=FORCED_LANGUAGE)
