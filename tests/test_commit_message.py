@@ -89,12 +89,23 @@ class CommitMessageTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             result = subprocess.run(
+                [sys.executable, str(VALIDATOR), "--pr-title", "Invalid title",
+                 "--commits-json", str(path)],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("PR title", result.stderr)
+            path.write_text(json.dumps([[
+                {"sha": "c" * 40, "commit": {"message": "fix(api): preserve retries"}, "parents": [{}]},
+                {"sha": "d" * 40, "commit": {"message": "updates"}, "parents": [{}]},
+            ]]), encoding="utf-8")
+            result = subprocess.run(
                 [sys.executable, str(VALIDATOR), "--pr-title", "fix(api): preserve retries",
                  "--commits-json", str(path)],
                 check=False, capture_output=True, text=True,
-                env={**__import__("os").environ, "PR_TITLE": "invalid"},
             )
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("commit dddddddddddd", result.stderr)
 
 
 if __name__ == "__main__":
