@@ -51,7 +51,7 @@ def qwen_report():
         "selection_shortfall_count": 0, "candidate_scan_limit": 100,
         "candidate_rows_scanned": 52, "duration_rejected_count": 2,
         "duration_probe_failures": 0,
-        "selection_policy": "first_requested_validated_tsv_rows_with_probe_and_decoded_audio_duration_at_least_1s",
+        "selection_policy": "first_requested_lid_accepted_fa_within_bounded_duration_validated_tsv_candidate_scan",
         "min_audio_duration_seconds": 1.0, "rejected_sample_count": 0,
         "transcription_failures": {"empty_output": 0, "unexpected_language": 0, "inference_error": 0},
         "language_id_supported_languages": ["ar", "fa"],
@@ -165,6 +165,8 @@ class SpeechAggregateTests(unittest.TestCase):
         qwen.update({
             "status": "failed",
             "sample_count": 32,
+            "selected_sample_count": 32,
+            "selection_shortfall_count": 18,
             "rejected_sample_count": 18,
             "manifest_sha256": None,
             "word_errors": None,
