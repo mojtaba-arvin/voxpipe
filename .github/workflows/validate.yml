@@ -312,28 +312,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Fail unless every required job succeeded
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version-file: ".python-version"
+      - name: Serialize GitHub dependency results
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
-          python - <<'PY'
+          python - <<'PY' > "$RUNNER_TEMP/needs.json"
           import json
           import os
-          import sys
 
-          jobs = json.loads(os.environ["JOB_RESULTS"])
-          event_name = os.environ["EVENT_NAME"]
-          failed = {}
-          for name, result in jobs.items():
-              state = result["result"]
-              if name == "commit-message" and event_name != "pull_request" and state == "skipped":
-                  continue
-              if state != "success":
-                  failed[name] = state
-          if failed:
-              for name, state in sorted(failed.items()):
-                  print(f"{name}: {state}", file=sys.stderr)
-              raise SystemExit(1)
-          print(f"All {len(jobs)} required PR jobs succeeded.")
+          print(json.dumps(json.loads(os.environ["JOB_RESULTS"])))
           PY
+      - name: Fail unless every required job succeeded
+        run: python scripts/check_required_jobs.py --needs-file "$RUNNER_TEMP/needs.json" --event "$GITHUB_EVENT_NAME"
