@@ -59,6 +59,14 @@ python3 -m unittest discover -s tests -p test_commit_message.py -v
 
 ## Historical audit and migration
 
-The initial audit inspected the latest 100 commits on `main`, all 84 commits enumerated for PR #248, all 4 commits for PR #249, and both open PR titles. The PR commit endpoints returned all commits in one page for these PRs. Three one-parent commits in the latest 100 used the legacy `[release-proof]` prefix before an otherwise Conventional Commit header. They are already on public `main` history and are report-only; do not rewrite them. Multi-parent merge commits are exempt.
+The initial audit inspected the latest 100 commits on `main`, all 84 commits enumerated for PR #248, all 4 commits for PR #249, and both open PR titles. The PR commit endpoints returned all commits in one page for these PRs. Three one-parent commits in the latest 100 used the legacy `[release-proof]` prefix before an otherwise Conventional Commit header. They are already on public `main` history and are report-only; do not rewrite them:
+
+| Commit | Existing subject | Finding |
+| --- | --- | --- |
+| `da5939b285dc3ef0a8a86548c2a8b751df808eac` | `[release-proof] fix(release): isolate Python and Go PostgreSQL tests` | Legacy prefix violates the header grammar |
+| `a4d4f0d1fd01b67618e76eac44450b67131bcc84` | `[release-proof] fix(release): set source path before database bootstrap` | Legacy prefix violates the header grammar |
+| `95ad911c002bd055db79c8ad3e8f088363752ca6` | `[release-proof] ci(release): verify release candidate provenance` | Legacy prefix violates the header grammar |
+
+All three are already merged/public history and must not be rewritten. Multi-parent merge commits are exempt.
 
 This is a bounded snapshot, not a claim that every historical commit reachable from every ref has been audited. Apply this policy prospectively and remediate eligible unmerged commits only when branch ownership and review safety are established.
