@@ -165,6 +165,39 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertEqual(seen_audio_paths, ["candidate-0002.wav", "candidate-0003.wav"])
             self.assertEqual(identify.call_count, 2)
 
+    def test_language_gate_skips_rejected_candidates_before_freezing_sample(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = self._archive_with_durations(root, [1.25, 2.0])
+            predictions = [
+                SimpleNamespace(language="ar", confidence=0.99, raw_language="ar", abstention_reason=None),
+                SimpleNamespace(language="fa", confidence=0.99, raw_language="fa", abstention_reason=None),
+            ]
+            with patch(
+                "eval.issue47.qwen_transcription._identify_audio_language",
+                side_effect=predictions,
+            ) as identify, patch(
+                "eval.issue47.qwen_transcription._transcribe_audio",
+                return_value={"language": "Persian", "transcription": "سلام دنیا"},
+            ) as transcribe:
+                report = run_evaluation(
+                    archive_path, root / "lid-prefilter.json", root / "cache",
+                    max_clips=1, candidate_scan_limit=2,
+                    model=SimpleNamespace(dtype="float32"), processor=object(),
+                    language_identifier=object(),
+                )
+            self.assertEqual(report["status"], "passed")
+            self.assertEqual(report["candidate_rows_scanned"], 2)
+            self.assertEqual(report["selected_sample_count"], 1)
+            self.assertEqual(report["selection_shortfall_count"], 0)
+            self.assertEqual(report["language_id_failures"]["arabic"], 1)
+            self.assertEqual(report["language_id_predicted_label_counts"], {"ar": 1, "fa": 1})
+            self.assertEqual(report["sample_count"], 1)
+            identify.assert_called()
+            self.assertEqual(identify.call_count, 2)
+            transcribe.assert_called_once()
+            self.assertEqual(report["wer"], 0.0)
+
     def test_zero_confidence_threshold_is_rejected_below_calibrated_floor(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

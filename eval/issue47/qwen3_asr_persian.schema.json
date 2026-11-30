@@ -545,7 +545,7 @@
             "minimum": 1,
             "maximum": 50
           },
-          "duration_shortfall_count": {
+          "selection_shortfall_count": {
             "const": 0
           }
         }
