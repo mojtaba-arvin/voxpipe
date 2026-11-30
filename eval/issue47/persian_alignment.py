@@ -211,7 +211,7 @@ def _validate_alignment_result(result: Any, transcript: str, duration: float) ->
         "complete": complete,
         "aligned_word_count": len(aligned_words),
         "missing_word_timestamp_count": missing_word_timestamps,
-        "timestamp_validation_failure_count": timestamp_failures + malformed_words,
+        "timestamp_validation_failure_count": min(timestamp_failures + malformed_words, len(expected)),
         "words": aligned_words,
     }
 
@@ -361,7 +361,7 @@ def run_alignment(
         with intermediate_path.open("w", encoding="utf-8") as intermediate:
             for index, row in enumerate(rows, start=1):
                 transcript = row["transcript"]
-                expected_words = len(transcript.split())
+                expected_words = len(normalize_text(transcript).split())
                 total_words += expected_words
                 validation: dict[str, Any] | None = None
                 try:
