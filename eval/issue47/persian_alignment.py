@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from difflib import SequenceMatcher
 import json
 import math
 import platform
@@ -16,6 +17,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from jsonschema import Draft202012Validator
+
+from eval.issue47.qwen_transcription import normalize_text
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_ID = "jonatasgrosman/wav2vec2-large-xlsr-53-persian"
@@ -111,6 +114,108 @@ def _validated_word_times(words: list[dict[str, Any]], duration: float) -> list[
     return valid
 
 
+def _validate_alignment_result(result: Any, transcript: str, duration: float) -> dict[str, Any]:
+    """Bind valid word timestamps to the exact normalized transcript sequence."""
+    expected = normalize_text(transcript).split()
+    if not expected:
+        raise ValueError("alignment transcript must contain at least one normalized word")
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)):
+        raise ValueError("audio duration must be numeric")
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("audio duration must be finite and positive")
+    if not isinstance(result, dict):
+        raise ValueError("aligner response must be an object")
+    segments = result.get("segments")
+    if not isinstance(segments, list) or not segments:
+        raise ValueError("aligner response segments must be a non-empty list")
+
+    raw_words: list[Any] = []
+    for segment in segments:
+        if not isinstance(segment, dict):
+            raise ValueError("aligner segment must be an object")
+        segment_words = segment.get("words")
+        if not isinstance(segment_words, list):
+            raise ValueError("aligner segment words must be a list")
+        raw_words.extend(segment_words)
+
+    returned_tokens: list[str] = []
+    valid_rows: list[dict[str, Any] | None] = []
+    timestamp_failures = malformed_words = 0
+    previous_start = previous_end = 0.0
+    for raw in raw_words:
+        if not isinstance(raw, dict):
+            malformed_words += 1
+            continue
+        token_value = raw.get("word")
+        if not isinstance(token_value, str):
+            malformed_words += 1
+            continue
+        normalized_tokens = normalize_text(token_value).split()
+        if len(normalized_tokens) != 1:
+            malformed_words += 1
+            continue
+        returned_tokens.append(normalized_tokens[0])
+
+        start, end = raw.get("start"), raw.get("end")
+        valid = (
+            not isinstance(start, bool)
+            and not isinstance(end, bool)
+            and isinstance(start, (int, float))
+            and isinstance(end, (int, float))
+            and math.isfinite(start)
+            and math.isfinite(end)
+            and start >= 0
+            and end > start
+            and end <= duration
+            and start >= previous_start
+            and end >= previous_end
+            and (not valid_rows or start >= previous_end - 0.02)
+        )
+        if not valid:
+            timestamp_failures += 1
+            valid_rows.append(None)
+            continue
+        valid_rows.append({
+            "word": token_value.strip(),
+            "start": round(float(start), 4),
+            "end": round(float(end), 4),
+        })
+        previous_start, previous_end = float(start), float(end)
+
+    matcher = SequenceMatcher(a=expected, b=returned_tokens, autojunk=False)
+    matched_pairs: list[tuple[int, int]] = []
+    for block in matcher.get_matching_blocks():
+        matched_pairs.extend(
+            (block.a + offset, block.b + offset)
+            for offset in range(block.size)
+        )
+
+    aligned_words: list[dict[str, Any]] = []
+    aligned_expected_indices: set[int] = set()
+    for expected_index, returned_index in matched_pairs:
+        row = valid_rows[returned_index]
+        if row is not None:
+            aligned_words.append(row)
+            aligned_expected_indices.add(expected_index)
+
+    missing_word_timestamps = len(expected) - len(aligned_expected_indices)
+    sequence_matches = expected == returned_tokens
+    complete = (
+        sequence_matches
+        and malformed_words == 0
+        and timestamp_failures == 0
+        and missing_word_timestamps == 0
+        and len(aligned_words) == len(expected)
+    )
+    return {
+        "complete": complete,
+        "aligned_word_count": len(aligned_words),
+        "missing_word_timestamp_count": missing_word_timestamps,
+        "timestamp_validation_failure_count": timestamp_failures + malformed_words,
+        "words": aligned_words,
+    }
+
+
 def build_report(
     *,
     clip_count: int,
@@ -143,7 +248,7 @@ def build_report(
         "completed"
         if failed_clip_count == 0 and unaligned_word_count == 0
         and timestamp_validation_failure_count == 0 and missing_word_timestamp_count == 0
-        else ("partial" if aligned_clip_count else "failed")
+        else ("partial" if aligned_word_count else "failed")
     )
     report = {
         "schema_version": 1,
@@ -258,7 +363,7 @@ def run_alignment(
                 transcript = row["transcript"]
                 expected_words = len(transcript.split())
                 total_words += expected_words
-                word_rows: list[dict[str, Any]] = []
+                validation: dict[str, Any] | None = None
                 try:
                     audio = audio_loader(row["audio_path"])
                     duration = len(audio) / SAMPLE_RATE
@@ -274,24 +379,25 @@ def run_alignment(
                         return_char_alignments=False,
                         print_progress=False,
                     )
-                    word_rows = [
-                        word
-                        for segment in result.get("segments", [])
-                        for word in segment.get("words", [])
-                    ]
-                    valid_words = _validated_word_times(word_rows, duration)
-                    timestamp_validation_failure_count += min(
-                        max(0, len(word_rows) - len(valid_words)), expected_words
-                    )
-                    if not valid_words:
-                        raise ValueError("aligner returned no valid word timestamps")
-                    aligned_clips += 1
-                    aligned_words += min(len(valid_words), expected_words)
-                    intermediate.write(json.dumps({"clip": index, "words": valid_words}, ensure_ascii=False) + "\n")
+                    validation = _validate_alignment_result(result, transcript, duration)
+                    timestamp_validation_failure_count += validation["timestamp_validation_failure_count"]
+                    missing_word_timestamp_count += validation["missing_word_timestamp_count"]
+                    aligned_words += validation["aligned_word_count"]
+                    if validation["words"]:
+                        intermediate.write(
+                            json.dumps(
+                                {"clip": index, "words": validation["words"]},
+                                ensure_ascii=False,
+                            ) + "\n"
+                        )
+                    if validation["complete"]:
+                        aligned_clips += 1
+                    else:
+                        failed_clips += 1
                 except Exception:
                     failed_clips += 1
-                finally:
-                    missing_word_timestamp_count += max(0, expected_words - len(word_rows))
+                    if validation is None:
+                        missing_word_timestamp_count += expected_words
 
     report = build_report(
         clip_count=len(rows),
