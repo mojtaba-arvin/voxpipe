@@ -54,7 +54,7 @@ Run directly:
 
 ```bash
 python3 scripts/check_commit_message.py --message-file .git/COMMIT_EDITMSG
-python3 -m unittest tests.test_commit_message -v
+python3 -m unittest discover -s tests -p test_commit_message.py -v
 ```
 
 ## Historical audit and migration
