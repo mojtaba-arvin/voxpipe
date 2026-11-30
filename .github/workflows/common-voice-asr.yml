@@ -72,6 +72,7 @@ jobs:
           archive_dir="$RUNNER_TEMP/voxpipe-common-voice-archive"
           python -m eval.issue47.common_voice_archive \
             --output eval/artifacts/issue47/common_voice_archive.json \
+            --failure-output eval/artifacts/issue47/common_voice_archive_failure.json \
             --download-directory "$archive_dir"
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import json
@@ -137,6 +138,7 @@ jobs:
           name: persian-read-speech-evaluation
           path: |
             eval/artifacts/issue47/common_voice_archive.json
+            eval/artifacts/issue47/common_voice_archive_failure.json
             eval/artifacts/issue47/qwen3_asr_persian.json
             eval/artifacts/issue47/alignment_cv.json
             eval/artifacts/issue47/speaker_segments.json
