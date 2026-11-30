@@ -60,7 +60,7 @@ python3 -m unittest discover -s tests -p test_required_checks.py -v
 
 ## Historical audit and migration
 
-The initial audit inspected the latest 100 commits on `main`, all 84 commits enumerated for PR #248, all 4 commits for PR #249, and both open PR titles. The PR commit endpoints returned all commits in one page for these PRs. Three one-parent commits in the latest 100 used the legacy `[release-proof]` prefix before an otherwise Conventional Commit header. They are already on public `main` history and are report-only; do not rewrite them:
+The audit inspected the latest 100 commits on `main`, the original 84 commits in PR #248, all 4 commits in PR #249, and both open PR titles. After #249 was squash-merged into #248, the current #248 commit endpoint was re-enumerated: all 85 commits were inspected in one page with no violations. The current #251 branch was also re-enumerated: all 29 commits were inspected in one page with no violations. The PR commit endpoints returned all commits in one page for these PRs. Three one-parent commits in the latest 100 used the legacy `[release-proof]` prefix before an otherwise Conventional Commit header. They are already on public `main` history and are report-only; do not rewrite them:
 
 | Commit | Existing subject | Finding |
 | --- | --- | --- |
