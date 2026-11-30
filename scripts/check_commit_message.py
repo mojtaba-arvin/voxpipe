@@ -27,10 +27,10 @@ def validate_message(message: str, *, label: str = "commit message",
     errors: list[str] = []
     if not isinstance(message, str) or not message:
         return [f"{label}: message is empty"]
-    if message != message.strip():
-        errors.append(f"{label}: leading or trailing whitespace is not allowed")
     lines = message.splitlines()
     subject = lines[0] if lines else ""
+    if subject != subject.strip():
+        errors.append(f"{label}: header leading or trailing whitespace is not allowed")
     match = HEADER.fullmatch(subject)
     if not match:
         errors.append(f"{label}: header must match '<type>(<scope>)!: <summary>'")
@@ -50,7 +50,7 @@ def validate_message(message: str, *, label: str = "commit message",
         errors.append(f"{label}: only one BREAKING CHANGE footer is allowed")
     if footer_indexes:
         index = footer_indexes[0]
-        if index == 0 or (index > 1 and lines[index - 1] != ""):
+        if index < 2 or lines[index - 1] != "":
             errors.append(f"{label}: BREAKING CHANGE footer must follow a blank line")
         if not lines[index][len("BREAKING CHANGE:"):].strip():
             errors.append(f"{label}: BREAKING CHANGE footer must be non-empty")
