@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 import tarfile
 import time
 from datetime import UTC, datetime
@@ -143,12 +144,37 @@ def _retry_rate_limited(operation: Any, *, attempts: int = 5, sleep: Any = time.
                 raise
             delay = min(2 ** (attempt + 1), 30)
             print(
-                f"MDC rate limit encountered; retrying metadata request "
+                f"MDC rate limit encountered; retrying publisher request "
                 f"({attempt + 1}/{attempts - 1}) after {delay}s",
                 flush=True,
             )
             sleep(delay)
     raise RuntimeError("unreachable rate-limit retry state")
+
+
+def _download_archive_with_retries(download_dataset: Any, download_directory: Path,
+                                   *, sleep: Any = time.sleep) -> Path:
+    """Retry explicit rate limits while isolating and cleaning each partial download."""
+    attempt_number = 0
+
+    def download_once() -> Path:
+        nonlocal attempt_number
+        attempt_number += 1
+        attempt_directory = download_directory / f"attempt-{attempt_number}"
+        attempt_directory.mkdir(parents=True, exist_ok=False)
+        try:
+            result = Path(download_dataset(
+                DATASET_ID, download_directory=str(attempt_directory), show_progress=False,
+                enable_logging=False, extract=False, max_download_attempts=1,
+            ))
+            if not result.is_file():
+                raise ValueError("Mozilla SDK returned a missing archive path")
+            return result
+        except Exception:
+            shutil.rmtree(attempt_directory, ignore_errors=True)
+            raise
+
+    return _retry_rate_limited(download_once, attempts=5, sleep=sleep)
 
 
 def run_download(output_path: Path, download_directory: Path) -> tuple[dict[str, Any], Path]:
@@ -158,10 +184,7 @@ def run_download(output_path: Path, download_directory: Path) -> tuple[dict[str,
     metadata = _validate_dataset_details(details)
     download_directory.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
-    archive_path = Path(download_dataset(
-        DATASET_ID, download_directory=str(download_directory), show_progress=False,
-        enable_logging=False, extract=False, max_download_attempts=5,
-    ))
+    archive_path = _download_archive_with_retries(download_dataset, download_directory)
     elapsed = time.perf_counter() - started
     size, audio_count, metadata_count = _inspect_archive(archive_path)
     actual_sha256 = _sha256_file(archive_path)
