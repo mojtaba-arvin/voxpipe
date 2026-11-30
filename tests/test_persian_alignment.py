@@ -199,7 +199,7 @@ class PersianAlignmentTests(unittest.TestCase):
                     "transcript": "سلام دنیا",
                     "manifest_id": "d" * 64,
                     "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest(),
-                }, ensure_ascii=False) + "\\n",
+                }, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
 
