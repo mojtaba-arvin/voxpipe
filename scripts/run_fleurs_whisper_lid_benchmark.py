@@ -12,8 +12,8 @@ CONFIGS={
  "de_de":{"language":"de","sha256":"3b40c214cabd603f1ddbf3da0499f7780975d6c56b75240f07a8990dbb7a6c07"},
  "ar_eg":{"language":"ar","sha256":"3386d58ff9619c2b1395dcaed0a476363fae15420bc68b7ca4870cffdff9936d"},
 }
-MODEL_ID="openai/whisper-tiny"
-MODEL_REVISION="169d4a4341b33bc18d8881c4b69c2e104e1cc0af"
+MODEL_ID="openai/whisper-small"
+MODEL_REVISION="973afd24965f72e36ca33b3055d56a652f456b4d"
 SUPPORTED_LANGUAGES=frozenset(item["language"] for item in CONFIGS.values())
 
 
