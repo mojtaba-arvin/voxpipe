@@ -282,7 +282,7 @@ def main() -> int:
     except Exception as exc:
         args.failure_output.parent.mkdir(parents=True, exist_ok=True)
         failure = build_failure_report(exc)
-        args.failure_output.write_text(json.dumps(failure, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        args.failure_output.write_text(json.dumps(failure, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         if isinstance(exc, PermissionError):
             print("MDC denied full-archive access (HTTP 403). Check the API-key owner's profile, terms acceptance and dataset access approval.", flush=True)
             return 3
