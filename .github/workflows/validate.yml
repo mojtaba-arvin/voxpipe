@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
 
 concurrency:
@@ -270,3 +270,63 @@ jobs:
           path: eval/artifacts/ci/uv_install_benchmark.json
           if-no-files-found: warn
 
+
+
+  commit-message:
+    name: Commit message policy
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version-file: ".python-version"
+      - name: Fetch every PR commit using complete API pagination
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits?per_page=100" > "$RUNNER_TEMP/pr-commits.json"
+          python scripts/check_commit_message.py \
+            --pr-title "$PR_TITLE" \
+            --commits-json "$RUNNER_TEMP/pr-commits.json"
+
+  required-checks:
+    name: Required PR checks
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs:
+      - commit-message
+      - python
+      - go
+      - observability
+      - postgres-backup-restore
+      - telemetry-stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail unless every required job succeeded
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+
+          jobs = json.loads(os.environ["JOB_RESULTS"])
+          failed = {name: result["result"] for name, result in jobs.items()
+                    if result["result"] != "success"}
+          if failed:
+              for name, result in sorted(failed.items()):
+                  print(f"{name}: {result}", file=sys.stderr)
+              raise SystemExit(1)
+          print(f"All {len(jobs)} required PR jobs succeeded.")
+          PY
