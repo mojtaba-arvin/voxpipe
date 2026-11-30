@@ -36,6 +36,10 @@
     "retry_after_seconds": {
       "type": "integer",
       "minimum": 0
+    },
+    "attempt_count": {
+      "type": "integer",
+      "minimum": 1
     }
   }
 }
