@@ -48,7 +48,7 @@ class CommitMessageTests(unittest.TestCase):
     def test_rejects_trailing_period_and_whitespace(self) -> None:
         self.assertTrue(validate_message("feat(api): add route."))
         self.assertTrue(validate_message("feat(api): add route "))
-        self.assertEqual(validate_message("feat(api): add route\\n"), [])
+        self.assertEqual(validate_message("feat(api): add route\n"), [])
 
     def test_breaking_change_requires_nonempty_footer(self) -> None:
         self.assertTrue(validate_message("feat(api)!: remove field"))
