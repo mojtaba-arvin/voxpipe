@@ -76,11 +76,13 @@ class RequiredCIJobPolicyTests(unittest.TestCase):
         )
 
     def test_push_classifier_marks_workflows_area_as_selected(self):
-        workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
-        self.assertIn(
-            'for area in python go observability postgres telemetry workflows; do echo "$area=true" >> "$GITHUB_OUTPUT"; done',
-            workflow,
+        workflow_path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "validate.yml"
+        workflow = workflow_path.read_text(encoding="utf-8")
+        expected = (
+            'for area in python go observability postgres telemetry workflows; '
+            'do echo "$area=true" >> "$GITHUB_OUTPUT"; done'
         )
+        self.assertIn(expected, workflow)
 
     def test_missing_classifier_output_does_not_authorize_a_scoped_skip(self):
         needs = required_results(**{"workflow-lint": "skipped"})
