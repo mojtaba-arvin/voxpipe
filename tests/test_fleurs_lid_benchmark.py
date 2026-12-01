@@ -114,16 +114,18 @@ class LanguageIdBenchmarkSplitTests(unittest.TestCase):
         self.assertNotIn("predictions.jsonl", source)
         self.assertIn("benchmark-results/fleurs-lid/calibration.json", workflow)
         self.assertIn("benchmark-results/fleurs-lid/summary.json", workflow)
+        self.assertIn("benchmark-results/fleurs-whisper-lid/calibration.json", workflow)
+        self.assertIn("benchmark-results/fleurs-whisper-lid/summary.json", workflow)
         self.assertNotIn("path: benchmark-results/fleurs-lid/", workflow)
 
     def test_benchmark_uses_pinned_cpu_runtime(self):
         workflow = (SCRIPT.parents[1] / ".github" / "workflows" / "fleurs-lid-calibration.yml").read_text(encoding="utf-8")
         requirements = (SCRIPT.parents[1] / "requirements-lid-benchmark.txt").read_text(encoding="utf-8")
-        self.assertIn("torch==2.13.0+cpu", workflow)
-        self.assertIn("torchaudio==2.11.0+cpu", workflow)
+        self.assertIn("torch==2.15.0+cpu", workflow)
+        self.assertIn("torchaudio==2.11.1+cpu", workflow)
         self.assertIn("--minimum-confidence-floor 0.50", workflow)
         self.assertIn("minimum_threshold=minimum_confidence_floor", SCRIPT.read_text(encoding="utf-8"))
-        self.assertNotIn("torch==", requirements)
+        self.assertIn("torch==2.15.0", requirements)
         self.assertNotIn("torchaudio==", requirements)
 
 if __name__ == "__main__":
