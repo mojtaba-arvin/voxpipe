@@ -440,6 +440,15 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             self.assertEqual(report["selection_shortfall_count"], 2)
             self.assertIsNone(report["wer"])
             self.assertIsNone(report["cer"])
+            for key in (
+                "word_insertions", "word_deletions", "word_substitutions",
+                "character_insertions", "character_deletions", "character_substitutions",
+            ):
+                self.assertIsNone(report[key])
+            schema = json.loads(
+                (Path(__file__).resolve().parents[1] / "eval" / "issue47" / "qwen3_asr_persian.schema.json").read_text(encoding="utf-8")
+            )
+            Draft202012Validator(schema).validate(report)
 
     def test_empty_hypothesis_is_counted_and_suppresses_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
