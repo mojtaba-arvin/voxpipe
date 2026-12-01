@@ -67,7 +67,9 @@
     "duration_rejected_count",
     "duration_probe_failures",
     "selection_policy",
-    "min_audio_duration_seconds"
+    "min_audio_duration_seconds",
+    "reference_length_buckets",
+    "language_id_confidence_bands"
   ],
   "properties": {
     "schema_version": {
@@ -542,6 +544,67 @@
         "null"
       ],
       "minimum": 0
+    },
+    "reference_length_buckets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "1-5",
+        "6-10",
+        "11-20",
+        "21+"
+      ],
+      "properties": {
+        "1-5": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "6-10": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "11-20": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "21+": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "language_id_confidence_bands": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "0.50-0.60",
+        "0.60-0.70",
+        "0.70-0.80",
+        "0.80-0.90",
+        "0.90-1.00"
+      ],
+      "properties": {
+        "0.50-0.60": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "0.60-0.70": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "0.70-0.80": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "0.80-0.90": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "0.90-1.00": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   },
   "allOf": [
