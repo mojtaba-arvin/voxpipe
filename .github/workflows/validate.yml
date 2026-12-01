@@ -295,7 +295,7 @@ jobs:
           changed_files="$(git diff --name-only "origin/$BASE_REF...HEAD")"
           while IFS= read -r path; do
             case "$path" in
-              requirements*.txt|scripts/benchmark_uv_install.py|.github/workflows/validate.yml)
+              requirements*.txt|scripts/benchmark_uv_install.py)
                 echo "run=true" >> "$GITHUB_OUTPUT"
                 exit 0
                 ;;
