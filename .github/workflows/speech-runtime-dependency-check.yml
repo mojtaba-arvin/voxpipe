@@ -76,7 +76,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "requirements-eval-lid.txt"
       - name: Install pinned CPU-only PyTorch and torchaudio
-        run: python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch==2.15.0+cpu torchaudio==2.11.1
+        run: python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch==2.15.0+cpu torchaudio==2.11.1+cpu
       - name: Install independent language-ID dependencies
         run: uv pip install --system -r requirements-eval-lid.txt
       - name: Verify SpeechBrain inference imports
