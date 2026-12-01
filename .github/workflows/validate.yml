@@ -41,24 +41,8 @@ jobs:
             exit 0
           fi
           git fetch --no-tags origin "$BASE_REF"
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import os, subprocess
-          paths = subprocess.check_output(["git", "diff", "--name-only", f"origin/{os.environ['BASE_REF']}...HEAD"], text=True).splitlines()
-          flags = {"python": False, "go": False, "observability": False, "postgres": False, "telemetry": False, "workflows": False}
-          for path in paths:
-              if path.startswith(("src/", "tests/", "eval/", "scripts/")) or path in {"pyproject.toml", "Makefile"} or path.startswith("requirements"):
-                  flags["python"] = True
-              if path.startswith(("cmd/", "internal/")) or path in {"go.mod", "go.sum"}:
-                  flags["go"] = True
-              if path.startswith(".github/workflows/"):
-                  flags["workflows"] = True
-              if "telemetry" in path.lower() or "observability" in path.lower() or path == "requirements-observability.txt":
-                  flags["observability"] = True
-                  flags["telemetry"] = True
-              if path.startswith("migrations/") or path in {"requirements-postgres.txt", "scripts/prepare_test_database.py", "scripts/verify_postgres_backup_restore.py"}:
-                  flags["postgres"] = True
-          for key, value in flags.items(): print(f"{key}={str(value).lower()}")
-          PY
+          git diff --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed-files.txt"
+          python scripts/classify_ci_paths.py validate --paths-file "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
 
   python-tests:
     if: ${{ needs.changes.outputs.python == 'true' }}
