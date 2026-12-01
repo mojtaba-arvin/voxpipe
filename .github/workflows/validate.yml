@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
@@ -15,7 +15,51 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect affected CI areas
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.detect.outputs.python }}
+      go: ${{ steps.detect.outputs.go }}
+      observability: ${{ steps.detect.outputs.observability }}
+      postgres: ${{ steps.detect.outputs.postgres }}
+      telemetry: ${{ steps.detect.outputs.telemetry }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: detect
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            for area in python go observability postgres telemetry; do echo "$area=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          git fetch --no-tags origin "$BASE_REF"
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, subprocess
+          paths = subprocess.check_output(["git", "diff", "--name-only", f"origin/{os.environ['BASE_REF']}...HEAD"], text=True).splitlines()
+          flags = {"python": False, "go": False, "observability": False, "postgres": False, "telemetry": False}
+          for path in paths:
+              if path.startswith(("src/", "tests/", "eval/", "scripts/")) or path in {"pyproject.toml", "Makefile"} or path.startswith("requirements"):
+                  flags["python"] = True
+              if path.startswith(("cmd/", "internal/")) or path in {"go.mod", "go.sum"} or path.startswith(".github/workflows/"):
+                  flags["go"] = True
+              if "telemetry" in path.lower() or "observability" in path.lower() or path == "requirements-observability.txt":
+                  flags["observability"] = True
+                  flags["telemetry"] = True
+              if path.startswith("migrations/") or path in {"requirements-postgres.txt", "scripts/prepare_test_database.py", "scripts/verify_postgres_backup_restore.py"}:
+                  flags["postgres"] = True
+          for key, value in flags.items(): print(f"{key}={str(value).lower()}")
+          PY
+
   python-tests:
+    if: ${{ needs.changes.outputs.python == 'true' }}
+    needs: [changes]
     name: Python runtime and PostgreSQL integration
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -69,6 +113,8 @@ jobs:
         run: make check
 
   go:
+    if: ${{ needs.changes.outputs.go == 'true' || needs.changes.outputs.postgres == 'true' }}
+    needs: [changes]
     name: Go API and PostgreSQL integration
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -123,6 +169,8 @@ jobs:
         run: make go-check
 
   observability:
+    if: ${{ needs.changes.outputs.observability == 'true' }}
+    needs: [changes]
     name: OpenTelemetry runtime smoke
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -148,6 +196,8 @@ jobs:
           python -c 'from voxpipe.speech.telemetry_runtime import configure_speech_otel; runtime = configure_speech_otel(service_name="voxpipe-ci", trace_sample_ratio=0.0); runtime.shutdown()'
 
   postgres-backup-restore:
+    if: ${{ needs.changes.outputs.postgres == 'true' }}
+    needs: [changes]
     name: PostgreSQL backup and restore rehearsal
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -193,6 +243,8 @@ jobs:
         run: python scripts/verify_postgres_backup_restore.py
 
   telemetry-stack:
+    if: ${{ needs.changes.outputs.telemetry == 'true' }}
+    needs: [changes]
     name: OpenTelemetry Collector and Prometheus integration
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -303,6 +355,7 @@ jobs:
     name: Python and PostgreSQL integration
     if: ${{ always() }}
     needs:
+      - changes
       - commit-message
       - python-tests
       - go
