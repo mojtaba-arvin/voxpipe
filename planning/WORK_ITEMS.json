@@ -1485,7 +1485,7 @@
       "title": "Add licensed Common Voice Persian download job (issue #176)",
       "phase": 9,
       "priority": 59,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0047"
       ],
@@ -1497,11 +1497,11 @@
         "Keep read-speech clearly distinguished from natural conversation."
       ],
       "evidence": [
-        "PR #205 merged to main as 9221eeac4d45871bc2c01eee08eaced6b6f2cd39 after exact-head validation run #45752595027 passed all 9 jobs and dependency audit run #45752594998 passed both jobs.",
-        "The Common Voice job uploaded the audio-free provenance artifact, but its report explicitly says status=access_denied. The job is green only because the implementation reports external entitlement denial as a non-code-validation outcome; no sample bytes were downloaded.",
-        "The repository owner confirmed completing the requested MDC dataset-terms action. The post-action authenticated attempt still returned HTTP 403, so terms acceptance alone has not resolved organization/profile authorization.",
-        "2026-11-26: Owner confirmed dataset-terms action completed; authenticated sample download still returns HTTP 403. This is an MDC organization/profile/access-approval blocker, not a missing GitHub secret.",
-        "PR #225 (feat/common-voice-full-archive-evaluation) implements the full-archive API path, bounded 50-clip handoff, archive provenance and safety checks. Exact-head CI is pending; a real authenticated download has not yet been run."
+        "PR #225's full official Common Voice Persian 27.0 archive download and validation succeeded in run #46019633908 (workflow head febcde3f3eb964408f23c2bd3a57f468d4b792e2); audio-free provenance artifact 15208077681 was downloaded and inspected.",
+        "Verified provenance: dataset cmu5xazgy00finq074vaqo1b3, locale fa, CC0-1.0, 11,236,660,956 bytes, SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d, 395,173 audio files, 10 TSV files, 118.5891 seconds, SDK 0.8.1.",
+        "The pinned Mozilla Data Collective SDK download_dataset API automatically resumes interrupted archive downloads and retries mid-stream connection failures up to three attempts by default; this is documented at https://mozilla-data-collective.github.io/datacollective-python/api/.",
+        "Only common_voice_archive.json provenance was uploaded; the archive and intermediate files were removed from runner temporary storage. The overall run failed later during Qwen ASR and is not evidence of Persian WER/CER.",
+        "Common Voice is scripted read-speech, not natural conversation."
       ],
       "blocked_reason": null
     },
@@ -1510,7 +1510,7 @@
       "title": "Add Qwen3-ASR transcription job (issue #177)",
       "phase": 9,
       "priority": 60,
-      "status": "blocked",
+      "status": "in_progress",
       "depends_on": [
         "VP-0049",
         "VP-0059"
@@ -1522,17 +1522,17 @@
         "Respect the smoke-benchmark gate and avoid production-quality claims."
       ],
       "evidence": [
-        "PR #208 merged to main as 54dc9c7124d0d04c2ba821be46e851460d5437a8. It replaces vulnerable qwen-asr==0.0.6 with native Transformers 5.20.1, Qwen/Qwen3-ASR-0.6B-hf at pinned revision 40946090cac63fc01d723a83174e16515073d7c0, and CPU-only PyTorch 2.15.0+cpu.",
-        "Native model CPU smoke succeeded on the publisher English sample in run #45772661236: 15.0512s audio, 19.81s inference, RTF 1.3162, peak RSS about 5,126 MiB on 4 CPU cores. This is CPU batch feasibility only, not Persian WER or real-time performance.",
-        "Exact-head validation run #45778111718 passed all 9 jobs; dependency audit #45778111759 passed both jobs; silver evaluation PR checks #45778111705 succeeded.",
-        "The dedicated Common Voice Persian ASR workflow now supports workflow_call and is exposed as the opt-in run_common_voice_asr job in eval.yml; the parent summary reports its result separately. The workflow remains gated by MDC_API_KEY and must not be interpreted as Persian evaluation until the bounded sample downloads and aggregate WER/CER is produced.",
-        "Latest exact-head run 45849042461 uploaded audio-free sample provenance artifact 15132441838; it records sample_unavailable and 11,236,660,956-byte release metadata, with no sample archive downloaded. Live acquisition is opt-in and not a PR gate.",
-        "PR #225 updates the workflow to use the complete official archive and retains aggregate-only 50-clip WER/CER output. Actual inference remains pending the full-archive workflow run.",
-        "PR #248 head af35ce1eaa849604d271c27ded284632961fbd17: Validate #46300705125, Runtime integration #46300705091, Silver evaluation #46300705136, Dependency audit #46300705101 and FLEURS calibration #46300705081 all succeeded.",
-        "PR #249 head a158b303e58f67b320176303f9785c52a6e74dfe: Validate #46342067131 and Silver evaluation #46342067201 succeeded. The real Common Voice ASR job was skipped in the silver workflow; no new real 50-clip evidence was produced.",
-        "Fresh exact-head FLEURS calibration run #46346001168 succeeded: 400 validation samples selected threshold 0.5 at 94.5% coverage / 100% selective accuracy; 400 held-out test samples scored 92.25% overall accuracy and 100% selective accuracy, with Persian 100/100, Arabic 99/100 and zero fa↔ar cross-confusions. Artifact #15344402320 contains calibration.json and summary.json. This supports but does not replace Common Voice acceptance."
+        "PR #208 merged native Transformers Qwen/Qwen3-ASR-0.6B-hf at immutable revision 40946090cac63fc01d723a83174e16515073d7c0; CPU-only inference, batch size 1, no hosted inference API.",
+        "Official Common Voice 27.0 Persian full-archive provenance was validated in runs #46019633908 and #46183216228: 11,236,660,956 bytes, SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d.",
+        "Independent SpeechBrain VoxLingua107 LID is pinned to revision 0253049ae131d6a4be1c4f0d8b0ff483a0f8c8e9; only fa is accepted, with a calibrated minimum confidence floor of 0.5. The Qwen runtime now rejects any lower threshold override before inference.",
+        "Exact PR #230 integration-head FLEURS control run #46183220752 passed at the 0.5 floor: 400 held-out examples, Persian 100/100 accepted, Arabic 99/100 correctly classified/abstained, zero fa↔ar cross-confusions, and zero negative-control false accepts.",
+        "Full Common Voice run #46183216228 selected exactly 50 duration-qualified clips; LID accepted 32 and rejected 18 as other_or_undetermined. Qwen produced hypotheses for the 32 accepted clips only; the 50-clip gate failed, WER/CER remained null, and WhisperX was correctly skipped. No real ASR accuracy or alignment success is claimed.",
+        "Follow-up PR #248 adds aggregate LID failure buckets (Arabic, low confidence, out-of-inventory, classifier error, other/undetermined), bounded candidate/duration diagnostics, exact manifest ID + SHA-256, per-row temporary audio-content hashes, and Group C failure summaries even when the ASR job fails.",
+        "Temporary audio, transcripts, manifest rows and alignment intermediates are removed before artifact upload. Only aggregate reports and sanitized provenance are uploaded; no transcript, audio or per-clip output is published.",
+        "Current acceptance remains blocked until an exact-head run accepts all 50 selected clips and produces 50 non-empty Persian hypotheses; same-manifest WhisperX alignment and Group C validation must then pass.",
+        "2026-11-30 execution rehydration: PR #248 branch `fix/issue-236-lid-diagnostics-manifest` at exact head `69ac5c1ccb12e5972b45cf290803cc481a057eb4` is 107 commits ahead and 0 behind current main `dadbe27dcadc17fa7ba4e244e885e4de4fccdeaf`. Exact-head repository validation #46391204082, dependency audit #46391204451, Silver PR checks #46391204404, runtime integration #46391204152, and FLEURS calibration #46391204222 all succeeded. These PR-triggered checks did not execute the real Common Voice ASR job; prior real run remains 32/50 and null WER/CER. The branch-specific push path in `.github/workflows/eval.yml` calls reusable `.github/workflows/common-voice-asr.yml`, forwarding `MDC_API_KEY`; a fresh push to this branch is the available non-dispatch route to execute the real bounded evaluation. No real ASR or alignment success is claimed pending that exact-head run."
       ],
-      "blocked_reason": "The official Common Voice 27.0 Persian archive was validated in run #46019633908. The exact-head evaluation on PR #248 selected 50 fixed clips, but independent SpeechBrain LID accepted only 32/50; the Qwen report correctly failed with null WER/CER and WhisperX did not run. PR #249 adds sanitized aggregate label diagnostics and its exact-head checks pass, but a fresh live Common Voice workflow run is still needed to inspect the diagnostic distribution and demonstrate 50/50 acceptance without lowering the 0.5 confidence floor or replacing clips. The GitHub connector available to this execution can read and write repository contents but cannot dispatch Actions workflows; the real run therefore remains blocked on a manual workflow_dispatch of common-voice-asr.yml on the approved branch with the existing MDC_API_KEY secret."
+      "blocked_reason": "The full Common Voice run #46183216228 accepted only 32/50 through the calibrated 0.5 Persian LID gate; 18 were rejected. Do not lower the threshold or replace selected clips. PR #248 hardens diagnostics and exact-manifest/audio binding, but issue #236 remains open until 50/50 LID+Qwen and same-manifest 50/50 WhisperX evidence pass."
     },
     {
       "id": "VP-0061",
@@ -1550,18 +1550,15 @@
       ],
       "evidence": [
         "PR #212 is merged as a6453b165bb2dab20acf90d91537e5935dbd9a39. Exact-head repository validation run 45843691779 passed all 9 jobs; dependency security audit run 45843691753 passed.",
-        "The merged implementation uses WhisperX 3.8.6 and jonatasgrosman/wav2vec2-large-xlsr-53-persian at immutable revision 234714078a1398a9db88194c5a40fefe6f376dc1 (Apache-2.0).",
-        "Qwen hypotheses and audio are handed off only through a temporary JSONL manifest and temporary runner files; per-word alignment JSONL is created in a temporary directory and never uploaded. Only aggregate alignment coverage/model metadata and an empty speaker_segments.json are intended as artifacts.",
-        "The aligner uses a minimal WhisperX 3.8.6 CTC-only runtime: PyTorch 2.13.0+cpu, torchaudio 2.11.1, Transformers 5.20.1, huggingface_hub 1.31.0, NumPy 2.5.5, pandas 3.1.1 and NLTK 3.10.4. WhisperX is installed with --no-deps because its unused faster-whisper/pyannote/torchcodec stack pins vulnerable versions; only alignment/audio modules are imported. The removed torchaudio.pipelines lookup is shimmed to an empty namespace because the custom pinned Persian HF model always uses the Transformers path. Model loading is local-only after immutable-revision snapshot download.",
-        "Exact-head runtime smoke run 45850122656 passed: pip-audit reported no known vulnerabilities in the installed minimal runtime; WhisperX 3.8.6 loaded the immutable Persian model revision 234714078a1398a9db88194c5a40fefe6f376dc1 on CPU with float32 weights. Versions: torch 2.13.0+cpu, torchaudio 2.11.1+cpu, Transformers 5.20.1, Hub 1.31.0. This validates model loading only, not real audio alignment or WER/CER.",
-        "PR #225 updates the Common Voice input path to the complete official archive; no audio alignment result is claimed until the full-archive run succeeds.",
-        "2026-11-28 independent alignment-preparation update: word timestamp validation now rejects non-finite values, booleans, negative/reversed/out-of-audio timestamps, non-monotonic boundaries and overlaps beyond 20 ms; regression tests cover these cases. Real-audio acceptance remains blocked pending valid Persian hypotheses from VP-0060.",
-        "Workflow run #46019633908 verified the 11,236,660,956-byte Common Voice archive (395,173 audio files; 10 TSV files; SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d), but Qwen transcription failed on language detection and WhisperX was skipped. The archive was intentionally deleted in the cleanup step; its artifact contains only audio-free provenance, not audio bytes.",
-        "PR #248 exact-head run #46300705136 passed synthetic/evidence contract checks, not real Common Voice ASR/alignment.",
-        "PR #249 exact-head Group C aggregate fixtures passed in run #46342067201; this does not establish real audio inference or alignment.",
-        "Fresh FLEURS calibration/test artifact #15344402320 from run #46346001168 confirms the 0.5 independent LID floor remains supported; no Common Voice alignment success is implied."
+        "WhisperX 3.8.6 and jonatasgrosman/wav2vec2-large-xlsr-53-persian are pinned to immutable revision 234714078a1398a9db88194c5a40fefe6f376dc1 (Apache-2.0). Runtime is CPU-only with pinned PyTorch/TorchAudio and Python provenance.",
+        "Temporary Qwen-to-WhisperX manifest rows bind audio path, transcript hypothesis, run-scoped manifest ID, and audio-content SHA-256. WhisperX validates the ID, audio bytes, timestamps and clip duration before alignment; Group C requires identical manifest ID and manifest SHA-256 in the ASR and alignment reports.",
+        "Alignment reports aggregate clip/word coverage, unaligned words, missing timestamps, timestamp-validation failures, model revision/dtype, device, batch size and runtime versions. No word-level or per-clip alignment data is uploaded.",
+        "Read-speech diarization remains not_evaluated_read_speech with speaker_segments: []; no natural-conversation diarization or overlap claim is made.",
+        "Full Common Voice run #46183216228 failed the upstream Persian LID/Qwen 50-clip gate at 32/50; WhisperX did not run. There is no real Common Voice alignment coverage result yet.",
+        "PR #248 ports the synthetic manifest-to-alignment privacy test from PR #247 and adds exact audio/manifest digest checks. Synthetic fixtures validate the handoff contract only; they are not real Common Voice or WhisperX evidence.",
+        "2026-11-30 execution rehydration: PR #248's exact-head synthetic manifest and aggregate checks are green, but they do not execute WhisperX on real Common Voice audio. The branch's push-triggered Common Voice workflow is the next required upstream gate; WhisperX remains strictly dependent on 50/50 accepted Persian Qwen hypotheses from that same run."
       ],
-      "blocked_reason": "WhisperX implementation and same-manifest safeguards are present in PR #248, with synthetic contract tests passing. Real alignment remains blocked because only 32/50 clips passed independent Persian LID in the latest real Common Voice attempt; Qwen WER/CER are null and WhisperX was correctly not run. Do not align a reduced subset or reuse stale hypotheses. A fresh exact-head 50/50 Persian ASR run is required before WhisperX can align those same 50 pairs."
+      "blocked_reason": "No real Common Voice alignment result exists because the upstream fixed sample passed LID/Qwen for only 32/50 clips in run #46183216228, so WhisperX was skipped. Keep issue #178 open until VP-0060 yields 50/50 Persian hypotheses and WhisperX reports alignment on the exact same manifest. Synthetic tests and model-load smoke are not real alignment evidence."
     },
     {
       "id": "VP-0062",

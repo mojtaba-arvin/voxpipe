@@ -7,6 +7,8 @@
   "required": [
     "schema_version",
     "status",
+    "manifest_id",
+    "manifest_sha256",
     "model_id",
     "model_revision",
     "model_license",
@@ -20,6 +22,9 @@
     "failed_clip_count",
     "word_count",
     "aligned_word_count",
+    "unaligned_word_count",
+    "timestamp_validation_failure_count",
+    "missing_word_timestamp_count",
     "alignment_coverage",
     "alignment_intermediate_uploaded",
     "audio_uploaded",
@@ -27,7 +32,10 @@
     "speaker_ids_used",
     "diarization_status",
     "speaker_segment_count",
-    "warnings"
+    "warnings",
+    "python_version",
+    "torch_version",
+    "torchaudio_version"
   ],
   "properties": {
     "schema_version": {
@@ -39,6 +47,14 @@
         "partial",
         "failed"
       ]
+    },
+    "manifest_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
     },
     "model_id": {
       "const": "jonatasgrosman/wav2vec2-large-xlsr-53-persian"
@@ -89,6 +105,18 @@
       "type": "integer",
       "minimum": 0
     },
+    "unaligned_word_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "timestamp_validation_failure_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "missing_word_timestamp_count": {
+      "type": "integer",
+      "minimum": 0
+    },
     "alignment_coverage": {
       "type": "number",
       "minimum": 0,
@@ -119,6 +147,18 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "python_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "torch_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "torchaudio_version": {
+      "type": "string",
+      "minLength": 1
     }
   }
 }

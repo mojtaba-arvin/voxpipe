@@ -54,6 +54,41 @@ def build_report(
     ]
 
     read_metrics: dict[str, Any] | None = None
+    read_failure_summary: dict[str, Any] | None = None
+    if qwen_report is not None and (read_status != "success" or qwen_report.get("status") != "passed"):
+        try:
+            if archive_report is None:
+                raise ValueError("Qwen failure diagnostics require full-archive provenance")
+            _validate_document(archive_report, ROOT / "eval" / "issue47" / "common_voice_archive.schema.json", "Common Voice full-archive provenance")
+            _validate_document(qwen_report, ROOT / "eval" / "issue47" / "qwen3_asr_persian.schema.json", "Qwen ASR failure report")
+            if archive_report.get("status") != "downloaded":
+                raise ValueError("Common Voice full archive was not downloaded")
+            for key in ("dataset_id", "dataset_version", "source_kind", "locale", "license"):
+                if archive_report.get(key) != qwen_report.get(key):
+                    raise ValueError(f"archive/Qwen dataset provenance mismatch for {key}")
+            if qwen_report.get("audio_uploaded") is not False or qwen_report.get("transcript_text_uploaded") is not False:
+                raise ValueError("Qwen failure report indicates private sample content was uploaded")
+            read_failure_summary = {
+                "qwen_status": qwen_report["status"],
+                "sample_count": qwen_report["sample_count"],
+                "requested_sample_count": qwen_report["requested_sample_count"],
+                "selected_sample_count": qwen_report["selected_sample_count"],
+                "rejected_sample_count": qwen_report["rejected_sample_count"],
+                "candidate_scan_limit": qwen_report["candidate_scan_limit"],
+                "candidate_rows_scanned": qwen_report["candidate_rows_scanned"],
+                "duration_rejected_count": qwen_report["duration_rejected_count"],
+                "duration_probe_failures": qwen_report["duration_probe_failures"],
+                "selection_shortfall_count": qwen_report["selection_shortfall_count"],
+                "min_audio_duration_seconds": qwen_report["min_audio_duration_seconds"],
+                "language_id_failures": qwen_report["language_id_failures"],
+                "transcription_failures": qwen_report["transcription_failures"],
+                "manifest_sha256_present": bool(qwen_report.get("manifest_sha256")),
+                "wer": None,
+                "cer": None,
+            }
+        except (KeyError, TypeError, ValueError) as exc:
+            warnings.append(f"Qwen failure diagnostics were rejected: {exc}")
+
     if read_status == "success":
         try:
             if qwen_report is None or alignment_report is None or speaker_report is None or archive_report is None:
@@ -68,6 +103,12 @@ def build_report(
                     raise ValueError(f"archive/Qwen dataset provenance mismatch for {key}")
             if qwen_report.get("status") != "passed":
                 raise ValueError("Qwen ASR report is not passed")
+            if qwen_report.get("sample_count") != 50 or alignment_report.get("clip_count") != 50:
+                raise ValueError("ASR and alignment must each account for exactly 50 clips")
+            if qwen_report.get("manifest_id") != alignment_report.get("manifest_id"):
+                raise ValueError("ASR and alignment reports do not identify the same exact sample manifest")
+            if not qwen_report.get("manifest_sha256") or qwen_report.get("manifest_sha256") != alignment_report.get("manifest_sha256"):
+                raise ValueError("ASR and alignment manifest content digests do not match")
             if alignment_report.get("status") != "completed":
                 raise ValueError("Persian alignment report is not completed")
             if speaker_report != {
@@ -118,6 +159,9 @@ def build_report(
                     "revision": alignment_report["model_revision"],
                     "license": alignment_report["model_license"],
                     "whisperx_version": alignment_report["whisperx_version"],
+                    "python_version": alignment_report["python_version"],
+                    "torch_version": alignment_report["torch_version"],
+                    "torchaudio_version": alignment_report["torchaudio_version"],
                     "device": alignment_report["device"],
                     "model_dtype": alignment_report["model_dtype"],
                     "batch_size": alignment_report["batch_size"],
@@ -125,6 +169,9 @@ def build_report(
                 "alignment_coverage": alignment_report["alignment_coverage"],
                 "aligned_clip_count": alignment_report["aligned_clip_count"],
                 "failed_clip_count": alignment_report["failed_clip_count"],
+                "unaligned_word_count": alignment_report["unaligned_word_count"],
+                "timestamp_validation_failure_count": alignment_report["timestamp_validation_failure_count"],
+                "missing_word_timestamp_count": alignment_report["missing_word_timestamp_count"],
                 "diarization_status": "not_evaluated_read_speech",
             }
         except (KeyError, TypeError, ValueError) as exc:
@@ -171,8 +218,9 @@ def build_report(
         "workflow_run_url": run_url,
         "read_speech": {
             "status": read_status,
-            "artifact_name": "persian-read-speech-evaluation" if read_speech_job_status == "success" else None,
+            "artifact_name": "persian-read-speech-evaluation" if qwen_report is not None else None,
             "metrics": read_metrics,
+            "failure_summary": read_failure_summary,
         },
         "synthetic_overlap": {
             "status": synthetic_status,
@@ -210,7 +258,23 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"- Alignment model: {metrics['alignment_model']['id']}@{metrics['alignment_model']['revision']} (WhisperX {metrics['alignment_model']['whisperx_version']}, {metrics['alignment_model']['model_dtype']}, batch {metrics['alignment_model']['batch_size']})",
             f"- Word alignment coverage: {metrics['alignment_coverage']:.6f}",
             f"- Aligned / failed clips: {metrics['aligned_clip_count']} / {metrics['failed_clip_count']}",
+            f"- Unaligned words: {metrics['unaligned_word_count']}",
+            f"- Timestamp validation failures / missing word timestamps: {metrics['timestamp_validation_failure_count']} / {metrics['missing_word_timestamp_count']}",
             f"- Diarization: {metrics['diarization_status']}",
+        ])
+    if read["failure_summary"]:
+        failure = read["failure_summary"]
+        lid_failures = ", ".join(f"{key}={value}" for key, value in sorted(failure["language_id_failures"].items()))
+        transcription_failures = ", ".join(f"{key}={value}" for key, value in sorted(failure["transcription_failures"].items()))
+        lines.extend([
+            f"- Accepted / requested Persian clips: {failure['sample_count']} / {failure['requested_sample_count']}",
+            f"- Selected / rejected clips: {failure['selected_sample_count']} / {failure['rejected_sample_count']}",
+            f"- Candidate rows scanned: {failure['candidate_rows_scanned']} / {failure['candidate_scan_limit']}",
+            f"- Duration rejects / probe failures / selection shortfall: {failure['duration_rejected_count']} / {failure['duration_probe_failures']} / {failure['selection_shortfall_count']}",
+            f"- LID rejection categories: {lid_failures}",
+            f"- Transcription failure categories: {transcription_failures}",
+            f"- Manifest digest available: {'yes' if failure['manifest_sha256_present'] else 'no'}",
+            "- WER / CER: not reported because the exact 50-clip ASR and same-manifest alignment gate did not pass",
         ])
     if synthetic["metrics"]:
         metrics = synthetic["metrics"]

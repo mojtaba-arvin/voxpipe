@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:evaluation:issue47:common-voice-failure:v1",
+  "title": "Sanitized Common Voice publisher failure provenance",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "dataset_id",
+    "failure_category",
+    "error_type"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "status": {
+      "const": "failed"
+    },
+    "dataset_id": {
+      "const": "cmu5xazgy00finq074vaqo1b3"
+    },
+    "failure_category": {
+      "enum": [
+        "publisher_rate_limited",
+        "publisher_access_denied",
+        "download_or_validation_failed"
+      ]
+    },
+    "error_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "retry_after_seconds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "attempt_count": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}
