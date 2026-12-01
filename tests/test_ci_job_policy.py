@@ -1,5 +1,7 @@
 """Regression tests for the required CI result aggregator."""
 
+import unittest
+
 from scripts.check_required_jobs import failed_jobs
 
 
@@ -18,32 +20,43 @@ def required_results(**overrides):
     return values
 
 
-def test_scoped_jobs_may_be_skipped_when_not_affected():
-    needs = required_results(
-        **{
-            "python-tests": "skipped",
-            "go": "skipped",
-            "observability": "skipped",
-            "postgres-backup-restore": "skipped",
-            "telemetry-stack": "skipped",
-        }
-    )
-    assert failed_jobs(needs, event_name="pull_request") == []
+class RequiredCIJobPolicyTests(unittest.TestCase):
+    def test_scoped_jobs_may_be_skipped_when_not_affected(self):
+        needs = required_results(
+            **{
+                "python-tests": "skipped",
+                "go": "skipped",
+                "observability": "skipped",
+                "postgres-backup-restore": "skipped",
+                "telemetry-stack": "skipped",
+            }
+        )
+        self.assertEqual(failed_jobs(needs, event_name="pull_request"), [])
+
+    def test_classifier_must_succeed(self):
+        self.assertIn(
+            "changes: failure",
+            failed_jobs(required_results(changes="failure"), event_name="pull_request"),
+        )
+
+    def test_selected_job_failure_still_fails_aggregate(self):
+        self.assertIn(
+            "python-tests: failure",
+            failed_jobs(
+                required_results(**{"python-tests": "failure"}),
+                event_name="pull_request",
+            ),
+        )
+
+    def test_commit_message_may_be_skipped_outside_pull_requests(self):
+        self.assertEqual(
+            failed_jobs(
+                required_results(**{"commit-message": "skipped"}),
+                event_name="push",
+            ),
+            [],
+        )
 
 
-def test_classifier_must_succeed():
-    assert "changes: failure" in failed_jobs(
-        required_results(changes="failure"), event_name="pull_request"
-    )
-
-
-def test_selected_job_failure_still_fails_aggregate():
-    assert "python-tests: failure" in failed_jobs(
-        required_results(**{"python-tests": "failure"}), event_name="pull_request"
-    )
-
-
-def test_commit_message_may_be_skipped_outside_pull_requests():
-    assert failed_jobs(
-        required_results(**{"commit-message": "skipped"}), event_name="push"
-    ) == []
+if __name__ == "__main__":
+    unittest.main()
