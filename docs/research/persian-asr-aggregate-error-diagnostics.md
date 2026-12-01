@@ -17,3 +17,10 @@ No per-clip IDs, audio, references, hypotheses, edit sequences, or per-example d
 ## Interpretation and next steps
 
 Use the counts to decide whether aggregate errors are predominantly insertions, deletions, or substitutions, then design controlled follow-up experiments. Do not infer the cause from these counters alone. Root-cause claims require additional independently controlled evidence. Any human-gold evaluation requires two independent Persian annotators and independent adjudication; model-generated labels and synthetic fixtures are not substitutes.
+
+
+## Aggregate stratification
+
+The Qwen report also includes reference-length buckets (1–5, 6–10, 11–20, and 21+ normalized reference words) and independent LID confidence bands (0.50–0.60, 0.60–0.70, 0.70–0.80, 0.80–0.90, and 0.90–1.00). Both are counts over the frozen LID-accepted sample, including when transcription is incomplete; the counters do not include per-clip scores or text. Confidence values outside the finite [0, 1] range are treated as classification failures and cannot enter the sample.
+
+These strata can reveal aggregate associations between reference length, gate confidence and error totals, but they do not prove causation or generalize beyond this bounded model-filtered read-speech sample. The actual counters still require a trusted exact-head Common Voice run.
