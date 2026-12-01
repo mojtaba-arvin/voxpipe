@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/speech-runtime-dependency-check.yml"
-      - ".github/workflows/qwen-cpu-smoke.yml"
       - ".github/workflows/common-voice-asr.yml"
       - "eval/issue47/qwen_transcription.py"
       - "eval/issue47/persian_alignment.py"
