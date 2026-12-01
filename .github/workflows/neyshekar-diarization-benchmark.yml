@@ -13,7 +13,7 @@ on:
 concurrency:
   # Each benchmark owns its concurrency group; unrelated workstreams never cancel one another.
   group: voxpipe-diarization-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
