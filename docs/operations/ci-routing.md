@@ -21,7 +21,8 @@ Dedicated benchmark and model-runtime workflows retain their own explicit path f
 ## Change-routing rules
 1. Keep path classification conservative: include every file that can affect the relevant runtime contract.
 2. Do not use a whole-workflow path filter for a required check unless an always-running aggregate status is guaranteed.
-3. Do not replace real model or dataset evidence with fixtures to make CI faster.
-4. Keep release and scheduled full-validation paths available.
-5. Concurrency cancellation is limited to superseded pull-request runs. Main-branch, scheduled, manual, and release evidence is not cancelled by newer runs in the same workflow group.
+3. Workflow-definition-only changes are validated by the lightweight workflow linter; they must not self-trigger expensive model/runtime benchmarks. Keep manual and scheduled entry points available for explicit end-to-end verification.
+4. Do not replace real model or dataset evidence with fixtures to make CI faster.
+5. Keep release and scheduled full-validation paths available.
+6. Concurrency cancellation is limited to superseded pull-request runs. Main-branch, scheduled, manual, and release evidence is not cancelled by newer runs in the same workflow group.
 6. When changing this matrix, validate at least docs-only, LID-only, S3-only, speech, dependency, workflow, and release/schedule scenarios.
