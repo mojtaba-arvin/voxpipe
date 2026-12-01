@@ -308,7 +308,7 @@ jobs:
 
   common-voice-asr:
     name: Group C — Persian Common Voice ASR (read-speech)
-    if: ${{ inputs.run_common_voice_asr }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_common_voice_asr }}
     uses: ./.github/workflows/common-voice-asr.yml
     secrets:
       MDC_API_KEY: ${{ secrets.MDC_API_KEY }}
