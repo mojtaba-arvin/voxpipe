@@ -18,7 +18,8 @@ from eval.issue47.persian_alignment import (
 
 class PersianAlignmentTests(unittest.TestCase):
     def test_isolated_alignment_runtime_declares_report_schema_dependency(self) -> None:
-        requirements = (Path(__file__).resolve().parents[1] / "requirements-eval-align.txt").read_text(encoding="utf-8")
+        requirements_path = Path(__file__).resolve().parents[1] / "requirements-eval-align.txt"
+        requirements = requirements_path.read_text(encoding="utf-8")
         self.assertIn("jsonschema==4.26.0", requirements)
 
     def test_pinned_model_revision_and_read_speech_boundary(self) -> None:
@@ -118,12 +119,12 @@ class PersianAlignmentTests(unittest.TestCase):
             audio.write_bytes(b"private-audio")
             manifest = root / "input.jsonl"
             manifest.write_text(
-                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64, "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest()}) + "\\n",
+                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64, "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest()}) + "\n",
                 encoding="utf-8",
             )
             self.assertEqual(len(_read_manifest(manifest, 1)), 1)
             manifest.write_text(
-                json.dumps({"audio_path": str(root / "missing.wav"), "transcript": "سلام", "manifest_id": "a" * 64, "audio_sha256": "0" * 64}) + "\\n",
+                json.dumps({"audio_path": str(root / "missing.wav"), "transcript": "سلام", "manifest_id": "a" * 64, "audio_sha256": "0" * 64}) + "\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "missing audio"):
@@ -141,7 +142,7 @@ class PersianAlignmentTests(unittest.TestCase):
                 {"audio_path": str(audio_a), "transcript": "سلام", "manifest_id": "a" * 64, "audio_sha256": hashlib.sha256(audio_a.read_bytes()).hexdigest()},
                 {"audio_path": str(audio_b), "transcript": "دنیا", "manifest_id": "b" * 64, "audio_sha256": hashlib.sha256(audio_b.read_bytes()).hexdigest()},
             ]
-            manifest.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
+            manifest.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "mixed manifest identities"):
                 _read_manifest(manifest, 2)
 
@@ -152,7 +153,7 @@ class PersianAlignmentTests(unittest.TestCase):
             audio.write_bytes(b"temporary-audio")
             manifest = root / "input.jsonl"
             manifest.write_text(
-                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64, "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest()}) + "\\n",
+                json.dumps({"audio_path": str(audio), "transcript": "سلام دنیا دوست", "manifest_id": "a" * 64, "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest()}) + "\n",
                 encoding="utf-8",
             )
 
@@ -202,7 +203,7 @@ class PersianAlignmentTests(unittest.TestCase):
                     "transcript": "سلام دنیا",
                     "manifest_id": "d" * 64,
                     "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest(),
-                }, ensure_ascii=False) + "\\n",
+                }, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
 
@@ -285,7 +286,7 @@ class PersianAlignmentTests(unittest.TestCase):
                 json.dumps(
                     {"audio_path": str(audio_path), "transcript": "سلام دنیا", "manifest_id": "c" * 64, "audio_sha256": hashlib.sha256(audio_path.read_bytes()).hexdigest()},
                     ensure_ascii=False,
-                ) + "\\n",
+                ) + "\n",
                 encoding="utf-8",
             )
             output = root / "alignment_cv.json"
