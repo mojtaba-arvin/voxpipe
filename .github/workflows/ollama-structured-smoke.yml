@@ -9,7 +9,6 @@ on:
       - "tests/test_structured_smoke_gates.py"
       - "src/voxpipe/structuring/**"
       - "contracts/schemas/structured-intelligence.v1.schema.json"
-      - ".github/workflows/ollama-structured-smoke.yml"
   push:
     branches: [feat/phase2-6-execution-foundation]
     paths:
