@@ -49,6 +49,32 @@ MAX_AUDIO_FILE_BYTES = 32 * 1024 * 1024
 MAX_CLIPS = 50
 MIN_AUDIO_DURATION_SECONDS = 1.0
 CANDIDATE_SCAN_LIMIT = 100
+REFERENCE_LENGTH_BUCKET_KEYS = ("1-5", "6-10", "11-20", "21+")
+LID_CONFIDENCE_BAND_KEYS = ("0.50-0.60", "0.60-0.70", "0.70-0.80", "0.80-0.90", "0.90-1.00")
+
+
+def _reference_length_bucket(word_count: int) -> str:
+    if word_count <= 5:
+        return "1-5"
+    if word_count <= 10:
+        return "6-10"
+    if word_count <= 20:
+        return "11-20"
+    return "21+"
+
+
+def _lid_confidence_band(confidence: float) -> str:
+    if not math.isfinite(confidence) or not 0.5 <= confidence <= 1.0:
+        raise ValueError("selected Persian LID confidence must be finite and between 0.5 and 1.0")
+    if confidence < 0.6:
+        return "0.50-0.60"
+    if confidence < 0.7:
+        return "0.60-0.70"
+    if confidence < 0.8:
+        return "0.70-0.80"
+    if confidence < 0.9:
+        return "0.80-0.90"
+    return "0.90-1.00"
 AUDIO_SUFFIXES = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
 _TRANSLATION = str.maketrans({
     "ي": "ی", "ى": "ی", "ك": "ک", "ۀ": "ه",
@@ -245,6 +271,8 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
                  language_id_failures: dict[str, int],
                  language_id_predicted_label_counts: dict[str, int] | None = None,
                  transcription_failures: dict[str, int],
+                 reference_length_buckets: dict[str, int],
+                 language_id_confidence_bands: dict[str, int],
                  language_id_confidence_threshold: float = LID_CONFIDENCE_THRESHOLD,
                  compute_type: str = "float32") -> dict[str, Any]:
     if not 0 <= sample_count <= MAX_CLIPS or not 1 <= requested_sample_count <= MAX_CLIPS:
@@ -255,6 +283,18 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
         raise ValueError("LID-accepted clips and selection shortfall must account for the requested sample")
     if sample_count + sum(transcription_failures.values()) != selected_sample_count:
         raise ValueError("accepted hypotheses and transcription failures must account for LID-accepted clips")
+    for label, counts in (
+        ("reference length buckets", reference_length_buckets),
+        ("language-ID confidence bands", language_id_confidence_bands),
+    ):
+        expected_keys = REFERENCE_LENGTH_BUCKET_KEYS if label == "reference length buckets" else LID_CONFIDENCE_BAND_KEYS
+        if (
+            not isinstance(counts, dict)
+            or set(counts) != set(expected_keys)
+            or any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in counts.values())
+            or sum(counts.values()) != selected_sample_count
+        ):
+            raise ValueError(f"{label} must be bounded aggregate counts for every LID-accepted selected clip")
     predicted_label_counts = language_id_predicted_label_counts or {}
     if (
         not isinstance(predicted_label_counts, dict)
@@ -338,6 +378,8 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
         },
         "language_id_failures": language_id_failures,
         "language_id_predicted_label_counts": predicted_label_counts,
+        "reference_length_buckets": reference_length_buckets,
+        "language_id_confidence_bands": language_id_confidence_bands,
         "transcription_failures": transcription_failures,
         "language_strategy": "independent_voxlingua107_gate_then_forced_persian",
         "forced_language": FORCED_LANGUAGE,
@@ -394,6 +436,7 @@ def build_report(*, metrics: dict[str, Any] | None, manifest_id: str, manifest_s
             "The FLEURS-calibrated confidence threshold is a positive 0.5 minimum floor; zero and tied top scores abstain and cannot pass the independent Persian gate.",
             "Qwen is conditioned with language=Persian only after the independent language gate; language forcing is not treated as evidence that the audio itself is Persian.",
             "Arabic and other/undetermined language-gate failures, plus empty transcription outputs, are counted separately.",
+            "Reference-length buckets and confidence bands are aggregate counts for the frozen LID-accepted sample only; no per-clip values are retained.",
             "If the bounded candidate scan cannot fill the requested sample with LID-accepted clips, or any frozen-sample hypothesis is empty, the experiment fails and WER/CER remain null; rejected preselection candidates are counted separately.",
             "Qwen3-ForcedAligner does not list Persian; this ASR report contains no timestamps or alignment claims.",
         ],
@@ -448,7 +491,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
         duration_rejected_count = 0
         duration_probe_failures = 0
         candidate_rows_scanned = 0
-        selected: list[tuple[str, Path, float]] = []
+        selected: list[tuple[str, Path, float, float]] = []
         with tarfile.open(archive_path, mode="r:gz") as archive:
             audio_by_basename, metadata_members = _read_archive_records(archive)
             candidates = _load_reference_rows(
@@ -490,6 +533,14 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                     audio_path.unlink(missing_ok=True)
                     continue
                 inference_seconds += time.perf_counter() - started_language_id
+                try:
+                    confidence = float(language_prediction.confidence)
+                except (TypeError, ValueError):
+                    confidence = float("nan")
+                if not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0:
+                    language_id_failures["classification_error"] += 1
+                    audio_path.unlink(missing_ok=True)
+                    continue
                 raw_language = str(
                     getattr(language_prediction, "raw_language", None) or language_prediction.language
                 ).casefold()
@@ -503,20 +554,20 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                 )
                 if (
                     language_prediction.language != "fa"
-                    or language_prediction.confidence < language_id_confidence_threshold
+                    or confidence < language_id_confidence_threshold
                 ):
                     abstention_reason = getattr(language_prediction, "abstention_reason", None)
                     if raw_language in {"ar", "arabic"}:
                         language_id_failures["arabic"] += 1
                     elif abstention_reason == "out_of_inventory":
                         language_id_failures["out_of_inventory"] += 1
-                    elif abstention_reason == "low_confidence" or language_prediction.confidence < language_id_confidence_threshold:
+                    elif abstention_reason == "low_confidence" or confidence < language_id_confidence_threshold:
                         language_id_failures["low_confidence"] += 1
                     else:
                         language_id_failures["other_or_undetermined"] += 1
                     audio_path.unlink(missing_ok=True)
                     continue
-                selected.append((reference, audio_path, duration))
+                selected.append((reference, audio_path, duration, confidence))
                 if len(selected) == max_clips:
                     break
 
@@ -531,7 +582,7 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
                 if processor is None:
                     raise ValueError("a native Transformers processor is required with an injected model")
 
-            for reference, audio_path, duration in selected:
+            for reference, audio_path, duration, _confidence in selected:
                 started_inference = time.perf_counter()
                 try:
                     parsed = _transcribe_audio(model, processor, audio_path, language=FORCED_LANGUAGE)
@@ -611,6 +662,16 @@ def run_evaluation(archive_path: Path, output_path: Path, cache_dir: Path,
             language_id_failures=language_id_failures,
             language_id_predicted_label_counts=language_id_predicted_label_counts,
             transcription_failures=transcription_failures,
+            reference_length_buckets={
+                key: sum(1 for reference, _path, _duration, _confidence in selected
+                         if _reference_length_bucket(len(normalize_text(reference).split())) == key)
+                for key in REFERENCE_LENGTH_BUCKET_KEYS
+            },
+            language_id_confidence_bands={
+                key: sum(1 for _reference, _path, _duration, confidence in selected
+                         if _lid_confidence_band(confidence) == key)
+                for key in LID_CONFIDENCE_BAND_KEYS
+            },
             language_id_confidence_threshold=language_id_confidence_threshold,
         )
     output_path.parent.mkdir(parents=True, exist_ok=True)
