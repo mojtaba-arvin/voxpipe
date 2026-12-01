@@ -119,13 +119,13 @@ class LanguageIdBenchmarkSplitTests(unittest.TestCase):
     def test_benchmark_uses_pinned_cpu_runtime(self):
         workflow = (SCRIPT.parents[1] / ".github" / "workflows" / "fleurs-lid-calibration.yml").read_text(encoding="utf-8")
         requirements = (SCRIPT.parents[1] / "requirements-lid-benchmark.txt").read_text(encoding="utf-8")
-        self.assertIn("torch==2.13.0+cpu", workflow)
-        self.assertIn("torchaudio==2.11.0+cpu", workflow)
+        self.assertIn("torch==2.15.0+cpu", workflow)
+        self.assertIn("torchaudio==2.11.1+cpu", workflow)
         self.assertIn("--minimum-confidence-floor 0.50", workflow)
         self.assertIn("minimum_threshold=minimum_confidence_floor", SCRIPT.read_text(encoding="utf-8"))
         self.assertNotIn("torch==", requirements)
         self.assertNotIn("torchaudio==", requirements)
-        self.assertIn("transformers==5.20.1", requirements)
+        self.assertIn("transformers==5.24.1", requirements)
         self.assertIn('MODEL_ID="openai/whisper-small"', SCRIPT.read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
