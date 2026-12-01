@@ -14,6 +14,7 @@ from jsonschema import Draft202012Validator
 from eval.issue47.qwen_transcription import (
     _parse_persian_transcription,
     corpus_error_rates,
+    edit_operation_counts,
     run_evaluation,
 )
 
@@ -40,6 +41,21 @@ class QwenPersianEvaluationTests(unittest.TestCase):
         self.assertEqual(metrics["reference_words"], 2)
         self.assertEqual(metrics["wer"], 0.5)
         self.assertGreater(metrics["cer"], 0)
+
+    def test_edit_operation_diagnostics_are_directional_and_reconcile(self) -> None:
+        forward = edit_operation_counts(["a", "b", "c"], ["a", "x", "c", "d"])
+        self.assertEqual(forward, {"insertions": 1, "deletions": 0, "substitutions": 1})
+        reverse = edit_operation_counts(["a", "x", "c", "d"], ["a", "b", "c"])
+        self.assertEqual(reverse, {"insertions": 0, "deletions": 1, "substitutions": 1})
+        metrics = corpus_error_rates(["سلام دنیا"], ["سلام جهان"])
+        self.assertEqual(
+            metrics["word_errors"],
+            metrics["word_insertions"] + metrics["word_deletions"] + metrics["word_substitutions"],
+        )
+        self.assertEqual(
+            metrics["character_errors"],
+            metrics["character_insertions"] + metrics["character_deletions"] + metrics["character_substitutions"],
+        )
 
     def test_empty_reference_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "non-whitespace"):
