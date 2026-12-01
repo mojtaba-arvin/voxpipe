@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
+from jsonschema import Draft202012Validator
 
 from eval.issue47.aggregate_speech import build_report, render_markdown
 
@@ -132,6 +136,14 @@ def overlap_manifest():
 
 
 class SpeechAggregateTests(unittest.TestCase):
+    def test_v1_qwen_schema_keeps_new_strata_optional_for_legacy_reports(self) -> None:
+        schema = json.loads(
+            (Path(__file__).resolve().parents[1] / "eval" / "issue47" / "qwen3_asr_persian.schema.json").read_text(encoding="utf-8")
+        )
+        self.assertNotIn("reference_length_buckets", schema["required"])
+        self.assertNotIn("language_id_confidence_bands", schema["required"])
+        Draft202012Validator(schema).validate(qwen_report())
+
     def test_complete_read_and_synthetic_branches_are_required_for_success(self) -> None:
         report = build_report(
             read_speech_job_status="success", synthetic_job_status="success",
