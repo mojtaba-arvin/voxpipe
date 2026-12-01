@@ -150,6 +150,30 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "word_insertions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "word_deletions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "word_substitutions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "character_insertions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "character_deletions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "character_substitutions": {
+      "type": "integer",
+      "minimum": 0
     }
   }
 }
