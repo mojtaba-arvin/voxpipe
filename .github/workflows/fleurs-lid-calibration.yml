@@ -47,6 +47,8 @@ jobs:
         with:
           path: ~/.cache/huggingface/hub
           key: speechbrain-0253049-whisper-small-973afd2-${{ runner.os }}
+      - name: Install pinned CPU-only PyTorch and torchaudio
+        run: python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torch==2.15.0+cpu torchaudio==2.11.1+cpu
       - name: Install local benchmark dependencies
         run: |
           python -m pip install --disable-pip-version-check -r requirements-speech.txt
@@ -75,7 +77,11 @@ jobs:
         with:
           name: fleurs-lid-calibration
           path: |
-            benchmark-results/fleurs-lid/
-            benchmark-results/fleurs-whisper-lid/
+            benchmark-results/fleurs-lid/calibration.json
+            benchmark-results/fleurs-lid/summary.json
+            benchmark-results/fleurs-lid/pip-freeze.txt
+            benchmark-results/fleurs-whisper-lid/calibration.json
+            benchmark-results/fleurs-whisper-lid/summary.json
+            benchmark-results/fleurs-whisper-lid/pip-freeze.txt
           if-no-files-found: warn
           retention-days: 30
