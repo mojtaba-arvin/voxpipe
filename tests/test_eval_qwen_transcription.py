@@ -211,6 +211,32 @@ class QwenPersianEvaluationTests(unittest.TestCase):
             transcribe.assert_called_once()
             self.assertEqual(report["wer"], 0.0)
 
+    def test_invalid_language_confidence_is_rejected_before_sample_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = self._archive(root)
+            prediction = SimpleNamespace(
+                language="fa", confidence=1.1, raw_language="fa", abstention_reason=None
+            )
+            with patch("eval.issue47.qwen_transcription._identify_audio_language", return_value=prediction), \
+                 patch("eval.issue47.qwen_transcription._transcribe_audio") as transcribe:
+                report = run_evaluation(
+                    archive_path, root / "invalid-confidence.json", root / "cache",
+                    max_clips=1, model=SimpleNamespace(dtype="float32"),
+                    processor=object(), language_identifier=object(),
+                )
+            transcribe.assert_not_called()
+            self.assertEqual(report["status"], "failed")
+            self.assertEqual(report["language_id_failures"]["classification_error"], 1)
+            self.assertEqual(report["selected_sample_count"], 0)
+            self.assertEqual(report["language_id_confidence_bands"], {
+                "0.50-0.60": 0, "0.60-0.70": 0, "0.70-0.80": 0, "0.80-0.90": 0, "0.90-1.00": 0,
+            })
+            schema = json.loads(
+                (Path(__file__).resolve().parents[1] / "eval" / "issue47" / "qwen3_asr_persian.schema.json").read_text(encoding="utf-8")
+            )
+            Draft202012Validator(schema).validate(report)
+
     def test_zero_confidence_threshold_is_rejected_below_calibrated_floor(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
