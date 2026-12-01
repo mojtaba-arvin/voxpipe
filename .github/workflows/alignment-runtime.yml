@@ -8,6 +8,13 @@ on:
       - ".github/workflows/common-voice-asr.yml"
       - "eval/issue47/persian_alignment.py"
       - "requirements-eval-align.txt"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/alignment-runtime.yml"
+      - ".github/workflows/common-voice-asr.yml"
+      - "eval/issue47/persian_alignment.py"
+      - "requirements-eval-align.txt"
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:
@@ -61,9 +68,8 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/voxpipe-align-venv/bin/python" pip-audit==2.9.0
           "$RUNNER_TEMP/voxpipe-align-venv/bin/python" -m pip freeze --all > "$RUNNER_TEMP/align-installed.txt"
           # Audit the installed graph; canonicalize CPU build suffixes for PyPI advisory matching.
-          sed -i \
-            -e 's/^torch==2\.13\.0+cpu$/torch==2.13.0/' \
-            -e 's/^torchaudio==2\.11\.1+cpu$/torchaudio==2.11.1/' \
+          sed -E -i \
+            -e 's/^(torch|torchaudio)==([^+]+)\+cpu$/\1==\2/' \
             "$RUNNER_TEMP/align-installed.txt"
           grep -v '^whisperx==' "$RUNNER_TEMP/align-installed.txt" > "$RUNNER_TEMP/align-installed-audit.txt"
           "$RUNNER_TEMP/voxpipe-align-venv/bin/pip-audit" --strict --no-deps -r "$RUNNER_TEMP/align-installed-audit.txt"
@@ -91,11 +97,21 @@ jobs:
           from whisperx.alignment import align, load_align_model
           from whisperx.audio import load_audio
 
+          from packaging.requirements import Requirement
+          from packaging.version import Version
+
+          requirement_path = Path("requirements-eval-align.txt")
+          for raw_line in requirement_path.read_text(encoding="utf-8").splitlines():
+              line = raw_line.strip()
+              if not line or line.startswith("#") or line.startswith("-"):
+                  continue
+              requirement = Requirement(line)
+              installed = version(requirement.name)
+              if requirement.specifier and Version(installed) not in requirement.specifier:
+                  raise AssertionError(
+                      f"{requirement.name} {installed} does not satisfy {requirement.specifier}"
+                  )
           assert version("whisperx") == "3.8.6"
-          assert torch.__version__.startswith("2.13.0+cpu"), torch.__version__
-          assert torchaudio.__version__.startswith("2.11.1"), torchaudio.__version__
-          assert transformers.__version__ == "5.20.1", transformers.__version__
-          assert huggingface_hub.__version__ == "1.31.0", huggingface_hub.__version__
           assert not torch.cuda.is_available()
           assert "model_name" in inspect.signature(load_align_model).parameters
           assert "model_cache_only" in inspect.signature(load_align_model).parameters
