@@ -1793,9 +1793,10 @@
       "evidence": [
         "Manual run #46613956538: 50/50 independently Persian-accepted clips and 50/50 non-empty Qwen hypotheses; 260 word errors / 351 reference words (WER 0.740741); 459 character errors / 1,343 whitespace-excluded reference characters (CER 0.341772).",
         "The deterministic sample is the first 50 accepted Persian candidates among 81 scanned metadata rows (54 Persian predictions); it is model-filtered read-speech, not a representative random sample.",
-        "PR #275 merged the aggregate-only baseline and scoring audit to main as 78e9017e56d0d6a37e843f24d1a66cddc59c50e4. No per-clip IDs, audio, references or hypotheses were published."
+        "PR #275 merged the aggregate-only baseline and scoring audit to main as 78e9017e56d0d6a37e843f24d1a66cddc59c50e4. No per-clip IDs, audio, references or hypotheses were published.",
+        "Integration update: aggregate-only word/character insertion, deletion and substitution counters, deterministic tie-breaking, reconciliation tests, null-safe report schema, and privacy/interpretation documentation are now present on Issue #236 integration merge head a345f326492677ab9b9c4501ba09ae9abf90b51e. Exact-head CI is running; real-data counters have not yet been generated on this head."
       ],
-      "blocked_reason": "Detailed diagnostics require the Qwen pipeline in VP-0060 to merge and a new approved manual Common Voice workflow dispatch on the current integration head. The connected GitHub tools do not expose workflow_dispatch. Human-gold claims additionally require two independent Persian annotators and independent adjudication."
+      "blocked_reason": "Await exact-head PR validation and trusted manual Common Voice workflow dispatch on a345f326492677ab9b9c4501ba09ae9abf90b51e to generate aggregate counters. Remaining scope also includes aggregate reference-length buckets and language-confidence bands, plus a defensible sampling/annotation protocol; human-gold claims require two independent Persian annotators and independent adjudication. The connected GitHub integration cannot dispatch workflow_dispatch or inspect repository secrets."
     }
   ]
 }
