@@ -2,6 +2,6 @@
 datasets>=5.0.1,<6
 fsspec>=2026.9.0,<2027
 huggingface_hub>=2.5.0,<3
-numpy>=1.26,<3
+numpy>=2.5.5,<3
 soundfile>=0.14.0,<1
 speechbrain>=1.0.3,<2
