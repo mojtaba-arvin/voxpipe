@@ -29,6 +29,7 @@ on:
       - "tests/test_s3_storage_integration.py"
       - ".github/workflows/runtime-integration.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
     paths:
       - "src/**"
@@ -67,7 +68,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect runtime integration scope
+    runs-on: ubuntu-latest
+    outputs:
+      quickstart: ${{ steps.detect.outputs.quickstart }}
+      s3: ${{ steps.detect.outputs.s3 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: detect
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            echo "quickstart=true" >> "$GITHUB_OUTPUT"
+            echo "s3=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags origin "$BASE_REF"
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, subprocess
+          paths = subprocess.check_output(["git", "diff", "--name-only", f"origin/{os.environ['BASE_REF']}...HEAD"], text=True).splitlines()
+          quickstart = False
+          s3 = False
+          for path in paths:
+              if (path.startswith(("src/", "cmd/", "internal/", "contracts/", "migrations/"))
+                  or path.startswith(("compose", "Dockerfile"))
+                  or path in {"scripts/bootstrap_local_postgres.py", "scripts/voxpipe_cli.py", "scripts/dev_quickstart.py", "requirements-dev.txt", "requirements-postgres.txt"}):
+                  quickstart = True
+              if (path.startswith(("src/voxpipe/storage/", "src/voxpipe/ingestion/", "internal/storage/", "deploy/s3/"))
+                  or path.startswith("scripts/verify_s3")
+                  or path in {"scripts/prepare_s3_e2e_bucket.py", "scripts/prepare_s3_e2e_env.py", "scripts/configure_s3_e2e_bucket.py", "scripts/validate_s3_lifecycle_policy.py", "scripts/reconcile_ingestion.py", "requirements-s3.txt", "compose.s3-e2e.yaml", "tests/test_s3_storage_integration.py", "Dockerfile.api", "Dockerfile.worker"}):
+                  s3 = True
+              if path.startswith("internal/httpapi/"):
+                  s3 = True
+          print(f"quickstart={str(quickstart).lower()}")
+          print(f"s3={str(s3).lower()}")
+          PY
+
   quickstart-e2e:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.quickstart == 'true' }}
     name: Guided local quickstart end-to-end
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -91,6 +137,8 @@ jobs:
           if [ -f .env ]; then docker compose -f compose.yaml down; fi
 
   s3-storage:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.s3 == 'true' }}
     name: S3-compatible storage integration
     runs-on: ubuntu-latest
     timeout-minutes: 25
