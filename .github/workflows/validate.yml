@@ -24,6 +24,7 @@ jobs:
       observability: ${{ steps.detect.outputs.observability }}
       postgres: ${{ steps.detect.outputs.postgres }}
       telemetry: ${{ steps.detect.outputs.telemetry }}
+      workflows: ${{ steps.detect.outputs.workflows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -43,12 +44,14 @@ jobs:
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import os, subprocess
           paths = subprocess.check_output(["git", "diff", "--name-only", f"origin/{os.environ['BASE_REF']}...HEAD"], text=True).splitlines()
-          flags = {"python": False, "go": False, "observability": False, "postgres": False, "telemetry": False}
+          flags = {"python": False, "go": False, "observability": False, "postgres": False, "telemetry": False, "workflows": False}
           for path in paths:
               if path.startswith(("src/", "tests/", "eval/", "scripts/")) or path in {"pyproject.toml", "Makefile"} or path.startswith("requirements"):
                   flags["python"] = True
-              if path.startswith(("cmd/", "internal/")) or path in {"go.mod", "go.sum"} or path.startswith(".github/workflows/"):
+              if path.startswith(("cmd/", "internal/")) or path in {"go.mod", "go.sum"}:
                   flags["go"] = True
+              if path.startswith(".github/workflows/"):
+                  flags["workflows"] = True
               if "telemetry" in path.lower() or "observability" in path.lower() or path == "requirements-observability.txt":
                   flags["observability"] = True
                   flags["telemetry"] = True
@@ -163,10 +166,23 @@ jobs:
           key: ${{ runner.os }}-voxpipe-go-build-${{ hashFiles('go.sum') }}
           restore-keys: |
             ${{ runner.os }}-voxpipe-go-build-
-      - name: Lint the evaluation workflow
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/*.yml
       - name: Validate Go API, formatting, vet, race safety, and PostgreSQL integration
         run: make go-check
+
+  workflow-lint:
+    if: ${{ needs.changes.outputs.workflows == 'true' }}
+    needs: [changes]
+    name: GitHub Actions workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Lint GitHub Actions workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/*.yml
 
   observability:
     if: ${{ needs.changes.outputs.observability == 'true' }}
@@ -359,6 +375,7 @@ jobs:
       - commit-message
       - python-tests
       - go
+      - workflow-lint
       - observability
       - postgres-backup-restore
       - telemetry-stack
