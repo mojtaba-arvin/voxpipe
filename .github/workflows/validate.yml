@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" != "pull_request" ]]; then
-            for area in python go observability postgres telemetry; do echo "$area=true" >> "$GITHUB_OUTPUT"; done
+            for area in python go observability postgres telemetry workflows; do echo "$area=true" >> "$GITHUB_OUTPUT"; done
             exit 0
           fi
           git fetch --no-tags origin "$BASE_REF"
