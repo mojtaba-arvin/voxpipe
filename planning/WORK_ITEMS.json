@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-11-30",
+  "updated_at": "2026-12-01",
   "items": [
     {
       "id": "VP-0001",
@@ -1530,9 +1530,11 @@
         "Follow-up PR #248 adds aggregate LID failure buckets (Arabic, low confidence, out-of-inventory, classifier error, other/undetermined), bounded candidate/duration diagnostics, exact manifest ID + SHA-256, per-row temporary audio-content hashes, and Group C failure summaries even when the ASR job fails.",
         "Temporary audio, transcripts, manifest rows and alignment intermediates are removed before artifact upload. Only aggregate reports and sanitized provenance are uploaded; no transcript, audio or per-clip output is published.",
         "Current acceptance remains blocked until an exact-head run accepts all 50 selected clips and produces 50 non-empty Persian hypotheses; same-manifest WhisperX alignment and Group C validation must then pass.",
-        "2026-11-30 execution rehydration: PR #248 branch `fix/issue-236-lid-diagnostics-manifest` at exact head `69ac5c1ccb12e5972b45cf290803cc481a057eb4` is 107 commits ahead and 0 behind current main `dadbe27dcadc17fa7ba4e244e885e4de4fccdeaf`. Exact-head repository validation #46391204082, dependency audit #46391204451, Silver PR checks #46391204404, runtime integration #46391204152, and FLEURS calibration #46391204222 all succeeded. These PR-triggered checks did not execute the real Common Voice ASR job; prior real run remains 32/50 and null WER/CER. The branch-specific push path in `.github/workflows/eval.yml` calls reusable `.github/workflows/common-voice-asr.yml`, forwarding `MDC_API_KEY`; a fresh push to this branch is the available non-dispatch route to execute the real bounded evaluation. No real ASR or alignment success is claimed pending that exact-head run."
+        "2026-11-30 execution rehydration: PR #248 branch `fix/issue-236-lid-diagnostics-manifest` at exact head `69ac5c1ccb12e5972b45cf290803cc481a057eb4` is 107 commits ahead and 0 behind current main `dadbe27dcadc17fa7ba4e244e885e4de4fccdeaf`. Exact-head repository validation #46391204082, dependency audit #46391204451, Silver PR checks #46391204404, runtime integration #46391204152, and FLEURS calibration #46391204222 all succeeded. These PR-triggered checks did not execute the real Common Voice ASR job; prior real run remains 32/50 and null WER/CER. The branch-specific push path in `.github/workflows/eval.yml` calls reusable `.github/workflows/common-voice-asr.yml`, forwarding `MDC_API_KEY`; a fresh push to this branch is the available non-dispatch route to execute the real bounded evaluation. No real ASR or alignment success is claimed pending that exact-head run.",
+        "Manual Common Voice run #46613956538 on integration head a96e71b97299e0fd2bfa8549f95cb9973349fc86 validated the official 27.0 Persian archive (11,236,660,956 bytes; SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d), accepted 50/50 independent Persian clips, and produced 50/50 non-empty Qwen hypotheses. Aggregate WER 0.740741 and whitespace-excluded CER 0.341772. This is bounded model-filtered read-speech evidence, not human-gold or production-quality evidence.",
+        "Stage 2 execution issue #257 is closed as completed. Implementation remains in Draft PR #248; no code has been merged to main yet. The earlier 32/50 result remains historical and is superseded for Stage 2 by run #46613956538."
       ],
-      "blocked_reason": "The full Common Voice run #46183216228 accepted only 32/50 through the calibrated 0.5 Persian LID gate; 18 were rejected. Do not lower the threshold or replace selected clips. PR #248 hardens diagnostics and exact-manifest/audio binding, but issue #236 remains open until 50/50 LID+Qwen and same-manifest 50/50 WhisperX evidence pass."
+      "blocked_reason": null
     },
     {
       "id": "VP-0061",
@@ -1556,9 +1558,12 @@
         "Read-speech diarization remains not_evaluated_read_speech with speaker_segments: []; no natural-conversation diarization or overlap claim is made.",
         "Full Common Voice run #46183216228 failed the upstream Persian LID/Qwen 50-clip gate at 32/50; WhisperX did not run. There is no real Common Voice alignment coverage result yet.",
         "PR #248 ports the synthetic manifest-to-alignment privacy test from PR #247 and adds exact audio/manifest digest checks. Synthetic fixtures validate the handoff contract only; they are not real Common Voice or WhisperX evidence.",
-        "2026-11-30 execution rehydration: PR #248's exact-head synthetic manifest and aggregate checks are green, but they do not execute WhisperX on real Common Voice audio. The branch's push-triggered Common Voice workflow is the next required upstream gate; WhisperX remains strictly dependent on 50/50 accepted Persian Qwen hypotheses from that same run."
+        "2026-11-30 execution rehydration: PR #248's exact-head synthetic manifest and aggregate checks are green, but they do not execute WhisperX on real Common Voice audio. The branch's push-triggered Common Voice workflow is the next required upstream gate; WhisperX remains strictly dependent on 50/50 accepted Persian Qwen hypotheses from that same run.",
+        "Run #46613956538 reached WhisperX after the successful 50/50 Qwen stage, but WhisperX did not load or process audio: ModuleNotFoundError for jsonschema in the isolated alignment venv. No real alignment evidence was produced.",
+        "Fix on the integration branch: requirements-eval-align.txt pins jsonschema==4.26.0; tests/test_persian_alignment.py asserts the isolated runtime dependency. Exact-head alignment runtime smoke #46638948722 passed on synchronized branch head 2d1d5f8044badd5711bc11cfa9937d12c3105918; the runtime audit confirms jsonschema 4.26.0, WhisperX 3.8.6 and no known vulnerabilities. This is still a runtime/API smoke, not real audio alignment.",
+        "Current integration branch includes main via two-parent merge commit 2d1d5f8044badd5711bc11cfa9937d12c3105918 and is 158 commits ahead / 0 behind. PR #248 remains Draft; exact-head CI is running."
       ],
-      "blocked_reason": "No real Common Voice alignment result exists because the upstream fixed sample passed LID/Qwen for only 32/50 clips in run #46183216228, so WhisperX was skipped. Keep issue #178 open until VP-0060 yields 50/50 Persian hypotheses and WhisperX reports alignment on the exact same manifest. Synthetic tests and model-load smoke are not real alignment evidence."
+      "blocked_reason": "The 50/50 Qwen prerequisite passed in run #46613956538, but the downstream WhisperX stage failed at import before audio processing because the isolated alignment environment lacked jsonschema. The dependency is now pinned and runtime smoke passes; a new explicit manual workflow_dispatch on the synchronized current integration head is still required to prove same-manifest real alignment. The connected GitHub tools expose run inspection/rerun but not workflow_dispatch."
     },
     {
       "id": "VP-0062",
@@ -1768,6 +1773,29 @@
         "Canonical policy, deterministic validator, unit tests including real git-hook and aggregate-failure behavior, executable .githooks/commit-msg (mode 100755), PR CI pagination, and contributor/agent docs are in place."
       ],
       "blocked_reason": null
+    },
+    {
+      "id": "VP-0072",
+      "title": "Investigate high Persian Qwen3-ASR error rate (issue #274)",
+      "phase": 11,
+      "priority": 72,
+      "status": "blocked",
+      "depends_on": [
+        "VP-0060"
+      ],
+      "acceptance_criteria": [
+        "Preserve and reproduce the exact 50-clip Common Voice 27.0 Qwen baseline with pinned archive/model/runtime provenance.",
+        "Audit reference normalization and corpus WER/CER calculations; distinguish whitespace-excluded normalized CER from raw CER.",
+        "Add privacy-preserving aggregate insertion/deletion/substitution counts, reference-length buckets and language-confidence bands without retaining or uploading per-clip IDs, audio, references or hypotheses.",
+        "Define representative sampling and quality thresholds only after the evaluation population and annotation protocol are fixed.",
+        "Require two independent Persian annotators and an independent adjudicator for any human-gold claim."
+      ],
+      "evidence": [
+        "Manual run #46613956538: 50/50 independently Persian-accepted clips and 50/50 non-empty Qwen hypotheses; 260 word errors / 351 reference words (WER 0.740741); 459 character errors / 1,343 whitespace-excluded reference characters (CER 0.341772).",
+        "The deterministic sample is the first 50 accepted Persian candidates among 81 scanned metadata rows (54 Persian predictions); it is model-filtered read-speech, not a representative random sample.",
+        "PR #275 merged the aggregate-only baseline and scoring audit to main as 78e9017e56d0d6a37e843f24d1a66cddc59c50e4. No per-clip IDs, audio, references or hypotheses were published."
+      ],
+      "blocked_reason": "Detailed diagnostics require the Qwen pipeline in VP-0060 to merge and a new approved manual Common Voice workflow dispatch on the current integration head. The connected GitHub tools do not expose workflow_dispatch. Human-gold claims additionally require two independent Persian annotators and independent adjudication."
     }
   ]
 }
