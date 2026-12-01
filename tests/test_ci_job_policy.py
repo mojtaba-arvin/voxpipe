@@ -11,6 +11,7 @@ def required_results(**overrides):
         "commit-message",
         "python-tests",
         "go",
+        "workflow-lint",
         "observability",
         "postgres-backup-restore",
         "telemetry-stack",
@@ -26,6 +27,7 @@ class RequiredCIJobPolicyTests(unittest.TestCase):
             **{
                 "python-tests": "skipped",
                 "go": "skipped",
+                "workflow-lint": "skipped",
                 "observability": "skipped",
                 "postgres-backup-restore": "skipped",
                 "telemetry-stack": "skipped",
