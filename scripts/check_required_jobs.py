@@ -14,6 +14,7 @@ REQUIRED_JOBS = {
     "commit-message",
     "python-tests",
     "go",
+    "workflow-lint",
     "observability",
     "postgres-backup-restore",
     "telemetry-stack",
@@ -41,7 +42,7 @@ def failed_jobs(needs: dict[str, Any], *, event_name: str) -> list[str]:
             continue
         if name == "commit-message" and event_name != "pull_request" and result == "skipped":
             continue
-        if name in {"python-tests", "go", "observability", "postgres-backup-restore", "telemetry-stack"} and result == "skipped":
+        if name in {"python-tests", "go", "workflow-lint", "observability", "postgres-backup-restore", "telemetry-stack"} and result == "skipped":
             continue
         if result != "success":
             failures.append(f"{name}: {result}")
