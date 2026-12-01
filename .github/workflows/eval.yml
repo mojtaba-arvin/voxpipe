@@ -111,7 +111,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
@@ -182,7 +182,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
@@ -252,7 +252,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
@@ -308,7 +308,7 @@ jobs:
 
   common-voice-asr:
     name: Group C — Persian Common Voice ASR (read-speech)
-    if: ${{ inputs.run_common_voice_asr }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_common_voice_asr }}
     uses: ./.github/workflows/common-voice-asr.yml
     secrets:
       MDC_API_KEY: ${{ secrets.MDC_API_KEY }}
@@ -326,7 +326,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
@@ -388,7 +388,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
@@ -459,7 +459,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
