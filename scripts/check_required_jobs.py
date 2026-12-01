@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail closed unless every required VoxPipe PR job succeeded."""
+"""Fail closed unless required VoxPipe checks pass or scoped work is intentionally skipped."""
 
 from __future__ import annotations
 
@@ -10,14 +10,17 @@ from pathlib import Path
 from typing import Any
 
 REQUIRED_JOBS = {
-    "commit-message",
-    "python-tests",
-    "go",
-    "observability",
-    "postgres-backup-restore",
-    "telemetry-stack",
+    "changes", "commit-message", "python-tests", "go", "workflow-lint",
+    "observability", "postgres-backup-restore", "telemetry-stack",
+    "go-required", "observability-required", "postgres-backup-restore-required",
+    "telemetry-stack-required",
 }
 VALID_RESULTS = {"success", "failure", "cancelled", "skipped"}
+SCOPED_AREAS = {
+    "python-tests": "python", "go": "go", "workflow-lint": "workflows",
+    "observability": "observability", "postgres-backup-restore": "postgres",
+    "telemetry-stack": "telemetry",
+}
 
 
 def failed_jobs(needs: dict[str, Any], *, event_name: str) -> list[str]:
@@ -29,6 +32,11 @@ def failed_jobs(needs: dict[str, Any], *, event_name: str) -> list[str]:
     unexpected = needs.keys() - REQUIRED_JOBS
     failures.extend(f"missing required job result: {name}" for name in sorted(missing))
     failures.extend(f"unexpected job result: {name}" for name in sorted(unexpected))
+    changes = needs.get("changes")
+    outputs = changes.get("outputs") if isinstance(changes, dict) else None
+    if not isinstance(outputs, dict):
+        failures.append("changes: missing classifier outputs")
+        outputs = {}
     for name in sorted(REQUIRED_JOBS & needs.keys()):
         value = needs[name]
         if not isinstance(value, dict):
@@ -39,6 +47,13 @@ def failed_jobs(needs: dict[str, Any], *, event_name: str) -> list[str]:
             failures.append(f"{name}: missing or invalid result state {result!r}")
             continue
         if name == "commit-message" and event_name != "pull_request" and result == "skipped":
+            continue
+        if name in SCOPED_AREAS and result == "skipped":
+            area = SCOPED_AREAS[name]
+            selected = outputs.get(area)
+            if selected == "false":
+                continue
+            failures.append(f"{name}: skipped although classifier selected {area}={selected!r}")
             continue
         if result != "success":
             failures.append(f"{name}: {result}")

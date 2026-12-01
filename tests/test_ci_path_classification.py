@@ -1,0 +1,53 @@
+"""Regression tests for targeted GitHub Actions path routing."""
+
+import unittest
+
+from scripts.classify_ci_paths import (
+    classify_runtime_paths,
+    classify_validate_paths,
+)
+
+
+class CIPathClassificationTests(unittest.TestCase):
+    def test_docs_only_change_skips_all_expensive_validation(self):
+        validate = classify_validate_paths(["docs/operations/ci-routing.md"])
+        runtime = classify_runtime_paths(["docs/operations/ci-routing.md"])
+        self.assertFalse(any(validate.values()))
+        self.assertFalse(any(runtime.values()))
+
+    def test_lid_only_change_does_not_run_s3_integration(self):
+        validate = classify_validate_paths(["src/voxpipe/speech/language_id.py"])
+        runtime = classify_runtime_paths(["src/voxpipe/speech/language_id.py"])
+        self.assertTrue(validate["python"])
+        self.assertFalse(validate["go"])
+        self.assertFalse(validate["postgres"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertFalse(runtime["s3"])
+
+    def test_s3_storage_change_selects_s3_integration(self):
+        runtime = classify_runtime_paths(["src/voxpipe/storage/s3.py"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertTrue(runtime["s3"])
+
+    def test_workflow_only_change_uses_workflow_lint_not_go_integration(self):
+        validate = classify_validate_paths([".github/workflows/validate.yml"])
+        self.assertTrue(validate["workflows"])
+        self.assertFalse(validate["go"])
+        self.assertFalse(validate["python"])
+
+    def test_backup_restore_script_does_not_run_go_integration(self):
+        validate = classify_validate_paths(["scripts/verify_postgres_backup_restore.py"])
+        self.assertTrue(validate["python"])
+        self.assertTrue(validate["postgres"])
+        self.assertFalse(validate["go"])
+
+    def test_telemetry_test_selects_only_python_and_telemetry_areas(self):
+        validate = classify_validate_paths(["tests/test_speech_telemetry_runtime.py"])
+        self.assertTrue(validate["python"])
+        self.assertTrue(validate["observability"])
+        self.assertTrue(validate["telemetry"])
+        self.assertFalse(validate["postgres"])
+
+
+if __name__ == "__main__":
+    unittest.main()

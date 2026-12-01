@@ -8,12 +8,11 @@ on:
       - "src/voxpipe/speech/language_id.py"
       - "tests/test_fleurs_lid_benchmark.py"
       - "requirements-lid-benchmark.txt"
-      - ".github/workflows/fleurs-lid-calibration.yml"
   workflow_dispatch:
 
 concurrency:
   group: fleurs-lid-calibration-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

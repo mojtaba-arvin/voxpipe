@@ -16,7 +16,15 @@ from check_required_jobs import REQUIRED_JOBS, failed_jobs  # noqa: E402
 
 
 def successful_needs() -> dict:
-    return {name: {"result": "success"} for name in REQUIRED_JOBS}
+    needs = {name: {"result": "success"} for name in REQUIRED_JOBS}
+    needs["changes"] = {
+        "result": "success",
+        "outputs": {
+            "python": "true", "go": "true", "workflows": "true",
+            "observability": "true", "postgres": "true", "telemetry": "true",
+        },
+    }
+    return needs
 
 
 class RequiredJobGateTests(unittest.TestCase):
@@ -37,6 +45,23 @@ class RequiredJobGateTests(unittest.TestCase):
         needs = successful_needs()
         needs["commit-message"] = {"result": "skipped"}
         self.assertEqual(failed_jobs(needs, event_name="push"), [])
+
+
+    def test_scoped_jobs_may_skip_only_when_classifier_excludes_area(self) -> None:
+        needs = successful_needs()
+        needs["go"] = {"result": "skipped"}
+        needs["changes"]["outputs"]["go"] = "false"
+        self.assertEqual(failed_jobs(needs, event_name="pull_request"), [])
+        needs["changes"]["outputs"]["go"] = "true"
+        self.assertIn(
+            "go: skipped although classifier selected go='true'",
+            failed_jobs(needs, event_name="pull_request"),
+        )
+
+    def test_required_wrapper_failure_propagates(self) -> None:
+        needs = successful_needs()
+        needs["observability-required"] = {"result": "failure"}
+        self.assertIn("observability-required: failure", failed_jobs(needs, event_name="pull_request"))
 
     def test_runtime_failure_and_missing_or_unexpected_jobs_fail(self) -> None:
         needs = successful_needs()

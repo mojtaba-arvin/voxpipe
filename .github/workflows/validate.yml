@@ -4,18 +4,49 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
   group: validate-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect affected CI areas
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.detect.outputs.python }}
+      go: ${{ steps.detect.outputs.go }}
+      observability: ${{ steps.detect.outputs.observability }}
+      postgres: ${{ steps.detect.outputs.postgres }}
+      telemetry: ${{ steps.detect.outputs.telemetry }}
+      workflows: ${{ steps.detect.outputs.workflows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: detect
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            for area in python go observability postgres telemetry; do echo "$area=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          git fetch --no-tags origin "$BASE_REF"
+          git diff --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed-files.txt"
+          python scripts/classify_ci_paths.py validate --paths-file "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
+
   python-tests:
+    if: ${{ needs.changes.outputs.python == 'true' }}
+    needs: [changes]
     name: Python runtime and PostgreSQL integration
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -69,7 +100,9 @@ jobs:
         run: make check
 
   go:
-    name: Go API and PostgreSQL integration
+    if: ${{ needs.changes.outputs.go == 'true' }}
+    needs: [changes]
+    name: Go API and PostgreSQL integration (scoped execution)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -117,13 +150,28 @@ jobs:
           key: ${{ runner.os }}-voxpipe-go-build-${{ hashFiles('go.sum') }}
           restore-keys: |
             ${{ runner.os }}-voxpipe-go-build-
-      - name: Lint the evaluation workflow
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/*.yml
       - name: Validate Go API, formatting, vet, race safety, and PostgreSQL integration
         run: make go-check
 
+  workflow-lint:
+    if: ${{ needs.changes.outputs.workflows == 'true' }}
+    needs: [changes]
+    name: GitHub Actions workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Lint GitHub Actions workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/*.yml
+
   observability:
-    name: OpenTelemetry runtime smoke
+    if: ${{ needs.changes.outputs.observability == 'true' }}
+    needs: [changes]
+    name: OpenTelemetry runtime smoke (scoped execution)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -148,7 +196,9 @@ jobs:
           python -c 'from voxpipe.speech.telemetry_runtime import configure_speech_otel; runtime = configure_speech_otel(service_name="voxpipe-ci", trace_sample_ratio=0.0); runtime.shutdown()'
 
   postgres-backup-restore:
-    name: PostgreSQL backup and restore rehearsal
+    if: ${{ needs.changes.outputs.postgres == 'true' }}
+    needs: [changes]
+    name: PostgreSQL backup and restore rehearsal (scoped execution)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -193,7 +243,9 @@ jobs:
         run: python scripts/verify_postgres_backup_restore.py
 
   telemetry-stack:
-    name: OpenTelemetry Collector and Prometheus integration
+    if: ${{ needs.changes.outputs.telemetry == 'true' }}
+    needs: [changes]
+    name: OpenTelemetry Collector and Prometheus integration (scoped execution)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -243,7 +295,7 @@ jobs:
           changed_files="$(git diff --name-only "origin/$BASE_REF...HEAD")"
           while IFS= read -r path; do
             case "$path" in
-              requirements*.txt|scripts/benchmark_uv_install.py|.github/workflows/validate.yml)
+              requirements*.txt|scripts/benchmark_uv_install.py)
                 echo "run=true" >> "$GITHUB_OUTPUT"
                 exit 0
                 ;;
@@ -299,16 +351,98 @@ jobs:
             --pr-title "$PR_TITLE" \
             --commits-json "$RUNNER_TEMP/pr-commits.json"
 
+  go-required:
+    name: Go API and PostgreSQL integration
+    if: ${{ always() }}
+    needs: [changes, go]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require selected Go integration or intentional scope skip
+        env:
+          AREA_SELECTED: ${{ needs.changes.outputs.go }}
+          CLASSIFIER_RESULT: ${{ needs.changes.result }}
+          SCOPED_RESULT: ${{ needs.go.result }}
+        run: |
+          set -euo pipefail
+          [[ "$CLASSIFIER_RESULT" == "success" ]] || { echo "CI path classifier did not succeed" >&2; exit 1; }
+          if [[ "$AREA_SELECTED" == "true" && "$SCOPED_RESULT" == "success" ]]; then exit 0; fi
+          if [[ "$AREA_SELECTED" == "false" && "$SCOPED_RESULT" == "skipped" ]]; then exit 0; fi
+          echo "Go integration scope/result mismatch: selected=$AREA_SELECTED result=$SCOPED_RESULT" >&2
+          exit 1
+
+  observability-required:
+    name: OpenTelemetry runtime smoke
+    if: ${{ always() }}
+    needs: [changes, observability]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require selected observability smoke or intentional scope skip
+        env:
+          AREA_SELECTED: ${{ needs.changes.outputs.observability }}
+          CLASSIFIER_RESULT: ${{ needs.changes.result }}
+          SCOPED_RESULT: ${{ needs.observability.result }}
+        run: |
+          set -euo pipefail
+          [[ "$CLASSIFIER_RESULT" == "success" ]] || { echo "CI path classifier did not succeed" >&2; exit 1; }
+          if [[ "$AREA_SELECTED" == "true" && "$SCOPED_RESULT" == "success" ]]; then exit 0; fi
+          if [[ "$AREA_SELECTED" == "false" && "$SCOPED_RESULT" == "skipped" ]]; then exit 0; fi
+          echo "Observability scope/result mismatch: selected=$AREA_SELECTED result=$SCOPED_RESULT" >&2
+          exit 1
+
+  postgres-backup-restore-required:
+    name: PostgreSQL backup and restore rehearsal
+    if: ${{ always() }}
+    needs: [changes, postgres-backup-restore]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require selected backup rehearsal or intentional scope skip
+        env:
+          AREA_SELECTED: ${{ needs.changes.outputs.postgres }}
+          CLASSIFIER_RESULT: ${{ needs.changes.result }}
+          SCOPED_RESULT: ${{ needs.postgres-backup-restore.result }}
+        run: |
+          set -euo pipefail
+          [[ "$CLASSIFIER_RESULT" == "success" ]] || { echo "CI path classifier did not succeed" >&2; exit 1; }
+          if [[ "$AREA_SELECTED" == "true" && "$SCOPED_RESULT" == "success" ]]; then exit 0; fi
+          if [[ "$AREA_SELECTED" == "false" && "$SCOPED_RESULT" == "skipped" ]]; then exit 0; fi
+          echo "PostgreSQL backup/restore scope/result mismatch: selected=$AREA_SELECTED result=$SCOPED_RESULT" >&2
+          exit 1
+
+  telemetry-stack-required:
+    name: OpenTelemetry Collector and Prometheus integration
+    if: ${{ always() }}
+    needs: [changes, telemetry-stack]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require selected telemetry stack or intentional scope skip
+        env:
+          AREA_SELECTED: ${{ needs.changes.outputs.telemetry }}
+          CLASSIFIER_RESULT: ${{ needs.changes.result }}
+          SCOPED_RESULT: ${{ needs.telemetry-stack.result }}
+        run: |
+          set -euo pipefail
+          [[ "$CLASSIFIER_RESULT" == "success" ]] || { echo "CI path classifier did not succeed" >&2; exit 1; }
+          if [[ "$AREA_SELECTED" == "true" && "$SCOPED_RESULT" == "success" ]]; then exit 0; fi
+          if [[ "$AREA_SELECTED" == "false" && "$SCOPED_RESULT" == "skipped" ]]; then exit 0; fi
+          echo "Telemetry stack scope/result mismatch: selected=$AREA_SELECTED result=$SCOPED_RESULT" >&2
+          exit 1
+
   python:
     name: Python and PostgreSQL integration
     if: ${{ always() }}
     needs:
+      - changes
       - commit-message
       - python-tests
       - go
+      - workflow-lint
       - observability
       - postgres-backup-restore
       - telemetry-stack
+      - go-required
+      - observability-required
+      - postgres-backup-restore-required
+      - telemetry-stack-required
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

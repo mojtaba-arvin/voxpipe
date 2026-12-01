@@ -29,6 +29,7 @@ on:
       - "tests/test_s3_storage_integration.py"
       - ".github/workflows/runtime-integration.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
     paths:
       - "src/**"
@@ -64,10 +65,38 @@ permissions:
 
 concurrency:
   group: runtime-integration-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect runtime integration scope
+    runs-on: ubuntu-latest
+    outputs:
+      quickstart: ${{ steps.detect.outputs.quickstart }}
+      s3: ${{ steps.detect.outputs.s3 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: detect
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            echo "quickstart=true" >> "$GITHUB_OUTPUT"
+            echo "s3=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags origin "$BASE_REF"
+          git diff --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed-files.txt"
+          python scripts/classify_ci_paths.py runtime --paths-file "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
+
   quickstart-e2e:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.quickstart == 'true' }}
     name: Guided local quickstart end-to-end
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -91,6 +120,8 @@ jobs:
           if [ -f .env ]; then docker compose -f compose.yaml down; fi
 
   s3-storage:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.s3 == 'true' }}
     name: S3-compatible storage integration
     runs-on: ubuntu-latest
     timeout-minutes: 25

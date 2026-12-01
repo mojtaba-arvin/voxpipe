@@ -8,7 +8,7 @@ permissions:
 
 concurrency:
   group: common-voice-sample-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   sample-download:
