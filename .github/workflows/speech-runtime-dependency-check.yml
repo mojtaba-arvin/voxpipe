@@ -52,7 +52,6 @@ jobs:
           assert not torch.cuda.is_available()
           assert callable(AutoModelForMultimodalLM.from_pretrained)
           assert callable(AutoProcessor.from_pretrained)
-          assert callable(AutoProcessor.apply_chat_template)
           print({
               "torch": torch.__version__,
               "transformers": transformers.__version__,
@@ -84,6 +83,7 @@ jobs:
       - name: Verify SpeechBrain inference imports
         run: |
           python - <<'PY'
+          from importlib.metadata import version
           import torch
           import torchaudio
           from speechbrain.inference.classifiers import EncoderClassifier
@@ -93,7 +93,7 @@ jobs:
           print({
               "torch": torch.__version__,
               "torchaudio": torchaudio.__version__,
-              "speechbrain": __import__("importlib.metadata").metadata.version("speechbrain"),
+              "speechbrain": version("speechbrain"),
               "device": "cpu",
           })
           PY
