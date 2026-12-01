@@ -319,11 +319,10 @@ jobs:
 
   common-voice-asr:
     name: Group C — Persian Common Voice ASR (read-speech)
-    # The approved same-repository PR branch is allowed to run the real
-    # evaluation when ASR/alignment implementation or this workflow changes.
-    # This avoids relying on a manual workflow_dispatch capability unavailable
-    # to the repository integration while keeping heavyweight runs branch-scoped.
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_common_voice_asr) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/issue-236-lid-diagnostics-manifest') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/issue-236-lid-diagnostics-manifest') }}
+    # Full archive download and model evaluation are secret-dependent and
+    # must be explicitly requested from a trusted manual workflow dispatch.
+    # Pull requests and pushes remain secret-free and never start this workload.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_common_voice_asr }}
     uses: ./.github/workflows/common-voice-asr.yml
     secrets:
       MDC_API_KEY: ${{ secrets.MDC_API_KEY }}
