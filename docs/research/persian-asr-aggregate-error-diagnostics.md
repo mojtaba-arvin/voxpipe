@@ -24,3 +24,6 @@ Use the counts to decide whether aggregate errors are predominantly insertions, 
 The Qwen report also includes reference-length buckets (1–5, 6–10, 11–20, and 21+ normalized reference words) and independent LID confidence bands (0.50–0.60, 0.60–0.70, 0.70–0.80, 0.80–0.90, and 0.90–1.00). Both are counts over the frozen LID-accepted sample, including when transcription is incomplete; the counters do not include per-clip scores or text. Confidence values outside the finite [0, 1] range are treated as classification failures and cannot enter the sample.
 
 These strata can reveal aggregate associations between reference length, gate confidence and error totals, but they do not prove causation or generalize beyond this bounded model-filtered read-speech sample. The actual counters still require a trusted exact-head Common Voice run.
+
+
+The new stratification properties are optional in schema version 1 so previously published aggregate-only Qwen reports remain valid. The current evaluator always emits both maps; the report builder validates their fixed keys and count totals before serialization.
