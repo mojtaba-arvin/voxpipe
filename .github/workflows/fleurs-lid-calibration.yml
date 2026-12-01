@@ -70,7 +70,7 @@ jobs:
       # Keep the strict thresholds; this experiment must not block the required SpeechBrain gate.
       - name: Optional Whisper-small calibration (Issue #252; infeasibility is non-blocking)
         continue-on-error: true
-        run: python scripts/run_fleurs_whisper_lid_benchmark.py --calibration-samples 100 --max-samples 100 --min-selective-accuracy 0.99 --min-coverage 0.50 --minimum-confidence-floor 0.50 --output-dir benchmark-results/fleurs-whisper-lid
+        run: timeout 20m python scripts/run_fleurs_whisper_lid_benchmark.py --calibration-samples 100 --max-samples 100 --min-selective-accuracy 0.99 --min-coverage 0.50 --minimum-confidence-floor 0.50 --output-dir benchmark-results/fleurs-whisper-lid
       - name: Upload calibration and evaluation evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
