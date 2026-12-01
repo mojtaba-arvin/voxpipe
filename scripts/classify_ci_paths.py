@@ -24,7 +24,7 @@ def classify_validate_paths(paths: Iterable[str]) -> dict[str, bool]:
             or path.startswith("requirements")
         ):
             flags["python"] = True
-        if path.startswith(("cmd/", "internal/")) or path in {"go.mod", "go.sum"}:
+        if path.startswith(("cmd/", "internal/", "migrations/")) or path in {"go.mod", "go.sum", "requirements-postgres.txt", "scripts/prepare_test_database.py"}:
             flags["go"] = True
         if path.startswith(".github/workflows/"):
             flags["workflows"] = True
