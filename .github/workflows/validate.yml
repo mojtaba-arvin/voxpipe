@@ -353,15 +353,15 @@ jobs:
 
   go-required:
     name: Go API and PostgreSQL integration
-    if: \${{ always() }}
+    if: ${{ always() }}
     needs: [changes, go]
     runs-on: ubuntu-latest
     steps:
       - name: Require selected Go integration or intentional scope skip
         env:
-          AREA_SELECTED: \${{ needs.changes.outputs.go }}
-          CLASSIFIER_RESULT: \${{ needs.changes.result }}
-          SCOPED_RESULT: \${{ needs.go.result }}
+          AREA_SELECTED: ${{ needs.changes.outputs.go }}
+          CLASSIFIER_RESULT: ${{ needs.changes.result }}
+          SCOPED_RESULT: ${{ needs.go.result }}
         run: |
           set -euo pipefail
           [[ "$CLASSIFIER_RESULT" == "success" ]] || { echo "CI path classifier did not succeed" >&2; exit 1; }
@@ -372,15 +372,15 @@ jobs:
 
   observability-required:
     name: OpenTelemetry runtime smoke
-    if: \${{ always() }}
+    if: ${{ always() }}
     needs: [changes, observability]
     runs-on: ubuntu-latest
     steps:
       - name: Require selected observability smoke or intentional scope skip
         env:
-          AREA_SELECTED: \${{ needs.changes.outputs.observability }}
-          CLASSIFIER_RESULT: \${{ needs.changes.result }}
-          SCOPED_RESULT: \${{ needs.observability.result }}
+          AREA_SELECTED: ${{ needs.changes.outputs.observability }}
+          CLASSIFIER_RESULT: ${{ needs.changes.result }}
+          SCOPED_RESULT: ${{ needs.observability.result }}
         run: |
           set -euo pipefail
           [[ "$CLASSIFIER_RESULT" == "success" ]] || { echo "CI path classifier did not succeed" >&2; exit 1; }
@@ -391,15 +391,15 @@ jobs:
 
   postgres-backup-restore-required:
     name: PostgreSQL backup and restore rehearsal
-    if: \${{ always() }}
+    if: ${{ always() }}
     needs: [changes, postgres-backup-restore]
     runs-on: ubuntu-latest
     steps:
       - name: Require selected backup rehearsal or intentional scope skip
         env:
-          AREA_SELECTED: \${{ needs.changes.outputs.postgres }}
-          CLASSIFIER_RESULT: \${{ needs.changes.result }}
-          SCOPED_RESULT: \${{ needs.postgres-backup-restore.result }}
+          AREA_SELECTED: ${{ needs.changes.outputs.postgres }}
+          CLASSIFIER_RESULT: ${{ needs.changes.result }}
+          SCOPED_RESULT: ${{ needs.postgres-backup-restore.result }}
         run: |
           set -euo pipefail
           [[ "$CLASSIFIER_RESULT" == "success" ]] || { echo "CI path classifier did not succeed" >&2; exit 1; }
@@ -410,15 +410,15 @@ jobs:
 
   telemetry-stack-required:
     name: OpenTelemetry Collector and Prometheus integration
-    if: \${{ always() }}
+    if: ${{ always() }}
     needs: [changes, telemetry-stack]
     runs-on: ubuntu-latest
     steps:
       - name: Require selected telemetry stack or intentional scope skip
         env:
-          AREA_SELECTED: \${{ needs.changes.outputs.telemetry }}
-          CLASSIFIER_RESULT: \${{ needs.changes.result }}
-          SCOPED_RESULT: \${{ needs.telemetry-stack.result }}
+          AREA_SELECTED: ${{ needs.changes.outputs.telemetry }}
+          CLASSIFIER_RESULT: ${{ needs.changes.result }}
+          SCOPED_RESULT: ${{ needs.telemetry-stack.result }}
         run: |
           set -euo pipefail
           [[ "$CLASSIFIER_RESULT" == "success" ]] || { echo "CI path classifier did not succeed" >&2; exit 1; }
