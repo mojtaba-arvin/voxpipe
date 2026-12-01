@@ -111,7 +111,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
@@ -308,7 +308,7 @@ jobs:
 
   common-voice-asr:
     name: Group C — Persian Common Voice ASR (read-speech)
-    if: ${{ inputs.run_common_voice_asr }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_common_voice_asr }}
     uses: ./.github/workflows/common-voice-asr.yml
     secrets:
       MDC_API_KEY: ${{ secrets.MDC_API_KEY }}
@@ -397,14 +397,14 @@ jobs:
       - name: Download Persian read-speech aggregate
         if: ${{ needs.common-voice-asr.result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: persian-read-speech-evaluation
           path: eval/artifacts/downloaded/read-speech
       - name: Download synthetic overlap annotations
         if: ${{ needs.tts-overlap.result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: synthetic-overlap-annotations
           path: eval/artifacts/downloaded/synthetic-overlap
@@ -468,21 +468,21 @@ jobs:
       - name: Download extraction silver artifact
         if: ${{ needs['eval-32'].result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: extraction-silver-baseline
           path: eval/artifacts/downloaded/issue32
       - name: Download retrieval silver artifact
         if: ${{ needs['eval-48'].result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: retrieval-silver-baseline
           path: eval/artifacts/downloaded/issue48
       - name: Download speech group artifact
         if: ${{ needs['eval-47'].result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: speech-evaluation-group
           path: eval/artifacts/downloaded/issue47
