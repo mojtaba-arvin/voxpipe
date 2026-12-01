@@ -596,6 +596,10 @@ class QwenPersianEvaluationTests(unittest.TestCase):
                 report["language_id_model_revision"],
                 "0253049ae131d6a4be1c4f0d8b0ff483a0f8c8e9",
             )
+            self.assertEqual(report["reference_length_buckets"], {"1-5": 1, "6-10": 0, "11-20": 0, "21+": 0})
+            self.assertEqual(report["language_id_confidence_bands"], {
+                "0.50-0.60": 0, "0.60-0.70": 0, "0.70-0.80": 0, "0.80-0.90": 0, "0.90-1.00": 1,
+            })
             self.assertEqual(report["language_id_confidence_threshold"], 0.5)
             self.assertEqual(
                 report["language_id_threshold_policy"],
