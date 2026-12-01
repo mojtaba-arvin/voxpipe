@@ -67,9 +67,7 @@
     "duration_rejected_count",
     "duration_probe_failures",
     "selection_policy",
-    "min_audio_duration_seconds",
-    "reference_length_buckets",
-    "language_id_confidence_bands"
+    "min_audio_duration_seconds"
   ],
   "properties": {
     "schema_version": {
