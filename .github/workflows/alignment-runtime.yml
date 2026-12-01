@@ -80,6 +80,7 @@ jobs:
           "$RUNNER_TEMP/voxpipe-align-venv/bin/python" - <<'PY'
           import inspect
           import os
+          from pathlib import Path
           from importlib.metadata import version
           from types import SimpleNamespace
 
