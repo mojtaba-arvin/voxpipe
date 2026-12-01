@@ -15,9 +15,25 @@ def required_results(**overrides):
         "observability",
         "postgres-backup-restore",
         "telemetry-stack",
+        "go-required",
+        "observability-required",
+        "postgres-backup-restore-required",
+        "telemetry-stack-required",
     }
     values = {name: {"result": "success"} for name in names}
-    values.update({name: {"result": result} for name, result in overrides.items()})
+    values["changes"] = {
+        "result": "success",
+        "outputs": {
+            "python": "true",
+            "go": "true",
+            "workflows": "true",
+            "observability": "true",
+            "postgres": "true",
+            "telemetry": "true",
+        },
+    }
+    for name, result in overrides.items():
+        values[name] = {**values.get(name, {}), "result": result}
     return values
 
 
@@ -33,6 +49,14 @@ class RequiredCIJobPolicyTests(unittest.TestCase):
                 "telemetry-stack": "skipped",
             }
         )
+        needs["changes"]["outputs"] = {
+            "python": "false",
+            "go": "false",
+            "workflows": "false",
+            "observability": "false",
+            "postgres": "false",
+            "telemetry": "false",
+        }
         self.assertEqual(failed_jobs(needs, event_name="pull_request"), [])
 
     def test_classifier_must_succeed(self):
