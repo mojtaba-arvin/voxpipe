@@ -82,9 +82,14 @@ jobs:
           report = json.loads(Path("eval/artifacts/issue47/common_voice_archive.json").read_text(encoding="utf-8"))
           if report["status"] != "downloaded":
               raise SystemExit(f"Full Common Voice archive download failed: {report['status']}")
-          archive_path = Path(os.environ["RUNNER_TEMP"]) / "voxpipe-common-voice-archive" / report["archive_name"]
-          if not archive_path.is_file():
-              raise SystemExit("Validated full Common Voice archive is missing from the job-local directory")
+          archive_root = Path(os.environ["RUNNER_TEMP"]) / "voxpipe-common-voice-archive"
+          matches = list(archive_root.glob(f"attempt-*/{report['archive_name']}"))
+          if len(matches) != 1 or not matches[0].is_file():
+              raise SystemExit(
+                  "Expected exactly one validated Common Voice archive in an isolated download attempt; "
+                  f"found {len(matches)}"
+              )
+          archive_path = matches[0]
           print(f"archive={archive_path.resolve()}")
           PY
       - name: Run bounded Persian Qwen3-ASR evaluation
