@@ -1,8 +1,9 @@
-# Non-Torch local benchmark dependencies; the workflow installs pinned CPU Torch/TorchAudio first.
+# Direct benchmark runtime versions. datasets 5.2.0 supports Hub 2.x and fsspec 2026.9.
 numpy==2.5.5
 soundfile==0.14.0
 datasets==5.2.0
 fsspec==2026.9.0
-huggingface-hub==2.4.0
+huggingface-hub==2.5.0
+transformers==5.24.1
 speechbrain==1.1.2
-transformers==5.20.1
+torch==2.15.0

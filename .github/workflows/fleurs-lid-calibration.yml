@@ -11,9 +11,6 @@ on:
       - "tests/test_fleurs_whisper_lid_benchmark.py"
       - "requirements-lid-benchmark.txt"
       - ".github/workflows/fleurs-lid-calibration.yml"
-  push:
-    branches:
-      - fix/issue-236-lid-diagnostics-manifest
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +22,7 @@ permissions:
 
 jobs:
   benchmark:
-    name: SpeechBrain and Whisper independent validation calibration and held-out tests
+    name: SpeechBrain and optional Whisper independent validation calibration and held-out tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -52,10 +49,9 @@ jobs:
           key: speechbrain-0253049-whisper-small-973afd2-${{ runner.os }}
       - name: Install local benchmark dependencies
         run: |
-          python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch==2.13.0+cpu torchaudio==2.11.0+cpu setuptools==84.2.1
+          python -m pip install --disable-pip-version-check -r requirements-speech.txt
           python -m pip install --disable-pip-version-check -r requirements-lid-benchmark.txt
           python -m pip check
-          python -c "import torch, torchaudio; assert torch.__version__ == '2.13.0+cpu'; assert torchaudio.__version__ == '2.11.0+cpu'; print(torch.__version__, torchaudio.__version__)"
           mkdir -p benchmark-results/fleurs-lid benchmark-results/fleurs-whisper-lid
           python -m pip freeze > benchmark-results/fleurs-lid/pip-freeze.txt
           cp benchmark-results/fleurs-lid/pip-freeze.txt benchmark-results/fleurs-whisper-lid/pip-freeze.txt
@@ -79,9 +75,7 @@ jobs:
         with:
           name: fleurs-lid-calibration
           path: |
-            benchmark-results/fleurs-lid/calibration.json
-            benchmark-results/fleurs-lid/summary.json
-            benchmark-results/fleurs-whisper-lid/calibration.json
-            benchmark-results/fleurs-whisper-lid/summary.json
+            benchmark-results/fleurs-lid/
+            benchmark-results/fleurs-whisper-lid/
           if-no-files-found: warn
           retention-days: 30

@@ -79,25 +79,32 @@ on:
         required: false
         type: string
 
-  push:
-    branches:
-      - fix/issue-236-lid-diagnostics-manifest
-
   pull_request:
     paths:
       - ".github/workflows/eval.yml"
+      - ".github/workflows/common-voice-asr.yml"
+      - ".github/workflows/fleurs-lid-calibration.yml"
+      - "eval/issue47/**"
+      - "eval/issue32/templates.py"
+      - "scripts/run_fleurs_lid_benchmark.py"
+      - "scripts/run_fleurs_whisper_lid_benchmark.py"
+      - "src/voxpipe/speech/language_id.py"
+      - "tests/test_common_voice_archive.py"
+      - "tests/test_common_voice_workflow_privacy.py"
+      - "tests/test_common_voice_dispatch_guard.py"
+      - "tests/test_eval_qwen_transcription.py"
+      - "tests/test_persian_alignment.py"
+      - "tests/test_fleurs_lid_benchmark.py"
+      - "tests/test_fleurs_whisper_lid_benchmark.py"
+      - "requirements-eval-asr.txt"
+      - "requirements-eval-align.txt"
+      - "requirements-eval-lid.txt"
+      - "requirements-lid-benchmark.txt"
       - "eval/issue47/synthetic_overlap.py"
       - "eval/issue47/overlap_manifest.schema.json"
       - "eval/issue47/overlap_annotation.schema.json"
-      - "eval/issue47/common_voice_archive.py"
-      - "eval/issue47/persian_alignment.py"
-      - "eval/issue47/qwen_transcription.py"
-      - "tests/test_common_voice_archive.py"
       - "requirements-eval-tts.txt"
       - "tests/test_eval_synthetic_overlap.py"
-      - "tests/test_persian_alignment.py"
-      - "tests/test_eval_qwen_transcription.py"
-      - "eval/issue32/templates.py"
 
 permissions:
   actions: read
@@ -122,7 +129,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
@@ -319,9 +326,6 @@ jobs:
 
   common-voice-asr:
     name: Group C — Persian Common Voice ASR (read-speech)
-    # Full archive download and model evaluation are secret-dependent and
-    # must be explicitly requested from a trusted manual workflow dispatch.
-    # Pull requests and pushes remain secret-free and never start this workload.
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_common_voice_asr }}
     uses: ./.github/workflows/common-voice-asr.yml
     secrets:
@@ -329,7 +333,7 @@ jobs:
 
   tts-overlap:
     name: Synthetic Persian TTS overlap fixtures
-    if: ${{ inputs.run_tts_overlap || (github.event_name == 'pull_request' && github.workflow == 'Evaluation baseline') || (github.event_name == 'push' && github.ref == 'refs/heads/fix/issue-236-lid-diagnostics-manifest') }}
+    if: ${{ inputs.run_tts_overlap || (github.event_name == 'pull_request' && github.workflow == 'Evaluation baseline') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -411,14 +415,14 @@ jobs:
       - name: Download Persian read-speech aggregate
         if: ${{ always() && needs.common-voice-asr.result != 'skipped' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: persian-read-speech-evaluation
           path: eval/artifacts/downloaded/read-speech
       - name: Download synthetic overlap annotations
         if: ${{ needs.tts-overlap.result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: synthetic-overlap-annotations
           path: eval/artifacts/downloaded/synthetic-overlap
@@ -482,21 +486,21 @@ jobs:
       - name: Download extraction silver artifact
         if: ${{ needs['eval-32'].result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: extraction-silver-baseline
           path: eval/artifacts/downloaded/issue32
       - name: Download retrieval silver artifact
         if: ${{ needs['eval-48'].result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: retrieval-silver-baseline
           path: eval/artifacts/downloaded/issue48
       - name: Download speech group artifact
         if: ${{ needs['eval-47'].result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: speech-evaluation-group
           path: eval/artifacts/downloaded/issue47
