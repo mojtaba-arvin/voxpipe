@@ -23,4 +23,5 @@ Dedicated benchmark and model-runtime workflows retain their own explicit path f
 2. Do not use a whole-workflow path filter for a required check unless an always-running aggregate status is guaranteed.
 3. Do not replace real model or dataset evidence with fixtures to make CI faster.
 4. Keep release and scheduled full-validation paths available.
-5. When changing this matrix, validate at least docs-only, LID-only, S3-only, speech, dependency, workflow, and release/schedule scenarios.
+5. Concurrency cancellation is limited to superseded pull-request runs. Main-branch, scheduled, manual, and release evidence is not cancelled by newer runs in the same workflow group.
+6. When changing this matrix, validate at least docs-only, LID-only, S3-only, speech, dependency, workflow, and release/schedule scenarios.
