@@ -12,17 +12,12 @@ class CommonVoiceWorkflowPrivacyTests(unittest.TestCase):
         )
         job = workflow.split("  common-voice-asr:", 1)[1].split("  tts-overlap:", 1)[0]
         condition = next(line for line in job.splitlines() if line.strip().startswith("if:"))
-        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.run_common_voice_asr", condition)
-        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/fix/issue-236-lid-diagnostics-manifest'", condition)
-        self.assertIn(
-            "github.event.pull_request.head.repo.full_name == github.repository",
-            condition,
+        self.assertEqual(
+            condition.strip(),
+            "if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_common_voice_asr }}",
         )
-        self.assertIn(
-            "github.event.pull_request.head.ref == 'fix/issue-236-lid-diagnostics-manifest'",
-            condition,
-        )
-        self.assertNotIn("inputs.run_common_voice_asr ||", condition)
+        self.assertNotIn("github.event_name == 'push'", condition)
+        self.assertNotIn("github.event_name == 'pull_request'", condition)
 
     def test_common_voice_artifact_contains_only_aggregate_reports(self):
         workflow = (ROOT / ".github" / "workflows" / "common-voice-asr.yml").read_text(
