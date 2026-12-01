@@ -5,7 +5,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/eval.yml"
-      - ".github/workflows/eval-silver-pr.yml"
       - "eval/post_results.py"
       - "eval/post_results.schema.json"
       - "requirements-eval-tts.txt"
