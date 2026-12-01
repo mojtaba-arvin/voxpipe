@@ -35,6 +35,12 @@ class CIPathClassificationTests(unittest.TestCase):
         self.assertFalse(validate["go"])
         self.assertFalse(validate["python"])
 
+    def test_backup_restore_script_does_not_run_go_integration(self):
+        validate = classify_validate_paths(["scripts/verify_postgres_backup_restore.py"])
+        self.assertTrue(validate["python"])
+        self.assertTrue(validate["postgres"])
+        self.assertFalse(validate["go"])
+
     def test_telemetry_test_selects_only_python_and_telemetry_areas(self):
         validate = classify_validate_paths(["tests/test_speech_telemetry_runtime.py"])
         self.assertTrue(validate["python"])
