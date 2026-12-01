@@ -1771,6 +1771,26 @@
         "Canonical policy, deterministic validator, unit tests including real git-hook and aggregate-failure behavior, executable .githooks/commit-msg (mode 100755), PR CI pagination, and contributor/agent docs are in place."
       ],
       "blocked_reason": null
+    },
+    {
+      "id": "VP-0073",
+      "title": "Define human-reviewed Persian read-speech benchmark (issue #279)",
+      "phase": 11,
+      "priority": 73,
+      "status": "in_progress",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "Define the target population, eligibility/exclusion rules, and model-independent frozen sampling design for official Persian scripted read speech.",
+        "Verify dataset license, contributor consent/notice, annotation-processing rights, and intended publication rights before annotation.",
+        "Version the normalization, transcription, independent annotation, agreement, and adjudication protocol before final labeling.",
+        "Recruit two qualified independent Persian annotators and one independent adjudicator; measure agreement and adjudication outcomes.",
+        "Freeze a test split independent of model/prompt tuning and report aggregate WER/CER with uncertainty and provenance.",
+        "Keep audio, transcripts, clip/speaker identifiers, annotator identities, and per-example records private; publish approved aggregate-only evidence."
+      ],
+      "evidence": [
+        "Draft protocol in docs/evaluation/persian-read-speech-gold-protocol.md on PR #280; covers population, model-independent sampling, pilot/final split, sample-size precision, annotation/adjudication, normalization, scoring, privacy, and leakage controls."
+      ],
+      "blocked_reason": "Protocol documentation is drafted, but annotation must not begin until the applicable official dataset terms/contributor consent and intended processing/publication rights are explicitly verified, an access-controlled annotation environment is approved, and two qualified independent Persian annotators plus an independent adjudicator are confirmed. No human labels or gold metrics are available."
     }
   ]
 }
