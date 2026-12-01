@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 REQUIRED_JOBS = {
+    "changes",
     "commit-message",
     "python-tests",
     "go",
@@ -39,6 +40,8 @@ def failed_jobs(needs: dict[str, Any], *, event_name: str) -> list[str]:
             failures.append(f"{name}: missing or invalid result state {result!r}")
             continue
         if name == "commit-message" and event_name != "pull_request" and result == "skipped":
+            continue
+        if name in {"python-tests", "go", "observability", "postgres-backup-restore", "telemetry-stack"} and result == "skipped":
             continue
         if result != "success":
             failures.append(f"{name}: {result}")
