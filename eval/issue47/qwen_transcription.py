@@ -73,23 +73,79 @@ def edit_distance(reference: list[str], hypothesis: list[str]) -> int:
     return previous[-1]
 
 
+def edit_operation_counts(reference: list[str], hypothesis: list[str]) -> dict[str, int]:
+    """Return directional Levenshtein operation counts without retaining text.
+
+    Ties are resolved deterministically: match, substitution, deletion, insertion.
+    The counts are aggregate diagnostics, not semantic error-cause attribution.
+    """
+    rows, columns = len(reference), len(hypothesis)
+    costs = [[0] * (columns + 1) for _ in range(rows + 1)]
+    for i in range(1, rows + 1):
+        costs[i][0] = i
+    for j in range(1, columns + 1):
+        costs[0][j] = j
+    for i in range(1, rows + 1):
+        for j in range(1, columns + 1):
+            substitution_cost = 0 if reference[i - 1] == hypothesis[j - 1] else 1
+            costs[i][j] = min(
+                costs[i - 1][j] + 1,
+                costs[i][j - 1] + 1,
+                costs[i - 1][j - 1] + substitution_cost,
+            )
+
+    counts = {"insertions": 0, "deletions": 0, "substitutions": 0}
+    i, j = rows, columns
+    while i or j:
+        if i and j and reference[i - 1] == hypothesis[j - 1] and costs[i][j] == costs[i - 1][j - 1]:
+            i -= 1
+            j -= 1
+        elif i and j and costs[i][j] == costs[i - 1][j - 1] + 1:
+            counts["substitutions"] += 1
+            i -= 1
+            j -= 1
+        elif i and costs[i][j] == costs[i - 1][j] + 1:
+            counts["deletions"] += 1
+            i -= 1
+        elif j and costs[i][j] == costs[i][j - 1] + 1:
+            counts["insertions"] += 1
+            j -= 1
+        else:  # Defensive invariant: every DP cell must have a predecessor.
+            raise RuntimeError("unable to reconstruct edit operations")
+    if sum(counts.values()) != costs[rows][columns]:
+        raise RuntimeError("edit operation counts do not equal Levenshtein distance")
+    return counts
+
+
 def corpus_error_rates(references: list[str], hypotheses: list[str]) -> dict[str, Any]:
     if not references or len(references) != len(hypotheses):
         raise ValueError("references and hypotheses must be non-empty and have equal length")
     word_errors = char_errors = reference_words = reference_chars = 0
+    operation_totals = {
+        f"{level}_{operation}": 0
+        for level in ("word", "character")
+        for operation in ("insertions", "deletions", "substitutions")
+    }
     for reference, hypothesis in zip(references, hypotheses, strict=True):
         ref = normalize_text(reference)
         hyp = normalize_text(hypothesis)
         ref_words, hyp_words = ref.split(), hyp.split()
         if not ref_words or not ref:
             raise ValueError("reference sentences must contain non-whitespace text")
-        word_errors += edit_distance(ref_words, hyp_words)
-        char_errors += edit_distance(list(ref.replace(" ", "")), list(hyp.replace(" ", "")))
+        word_ops = edit_operation_counts(ref_words, hyp_words)
+        character_ops = edit_operation_counts(list(ref.replace(" ", "")), list(hyp.replace(" ", "")))
+        word_errors += sum(word_ops.values())
+        char_errors += sum(character_ops.values())
+        for operation, count in word_ops.items():
+            operation_totals[f"word_{operation}"] += count
+        for operation, count in character_ops.items():
+            operation_totals[f"character_{operation}"] += count
         reference_words += len(ref_words)
         reference_chars += len(ref.replace(" ", ""))
     return {
         "word_errors": word_errors,
         "character_errors": char_errors,
+        **operation_totals,
         "reference_words": reference_words,
         "reference_characters": reference_chars,
         "wer": round(word_errors / reference_words, 6),
@@ -188,6 +244,12 @@ def build_report(*, metrics: dict[str, Any], sample_count: int, audio_seconds: f
         "real_time_factor": round(inference_seconds / audio_seconds, 6),
         "word_errors": metrics["word_errors"],
         "character_errors": metrics["character_errors"],
+        "word_insertions": metrics["word_insertions"],
+        "word_deletions": metrics["word_deletions"],
+        "word_substitutions": metrics["word_substitutions"],
+        "character_insertions": metrics["character_insertions"],
+        "character_deletions": metrics["character_deletions"],
+        "character_substitutions": metrics["character_substitutions"],
         "reference_words": metrics["reference_words"],
         "reference_characters": metrics["reference_characters"],
         "wer": metrics["wer"],
