@@ -16,7 +16,7 @@ The CI workflows are split by the evidence a change needs. A pull request should
 - Pushes to main, scheduled runs, and manual dispatch retain full runtime integration.
 
 ## Expensive model evaluation
-Dedicated benchmark and model-runtime workflows retain their own explicit path filters and manual/scheduled entry points. Do not broaden them to all source changes. When adding a workflow, document its input paths and evidence class here.
+Dedicated benchmark and model-runtime workflows retain their own explicit path filters and manual/scheduled entry points. The Silver extraction/retrieval PR workflow is scoped to Group A/Group B code, tests, and dependencies; Persian ASR/LID/alignment changes must not launch those unrelated evaluations. Do not broaden benchmark workflows to all source changes. When adding a workflow, document its input paths and evidence class here.
 
 ## Change-routing rules
 1. Keep path classification conservative: include every file that can affect the relevant runtime contract.
