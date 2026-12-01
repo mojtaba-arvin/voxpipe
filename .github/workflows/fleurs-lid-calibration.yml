@@ -8,7 +8,6 @@ on:
       - "src/voxpipe/speech/language_id.py"
       - "tests/test_fleurs_lid_benchmark.py"
       - "requirements-lid-benchmark.txt"
-      - ".github/workflows/fleurs-lid-calibration.yml"
   workflow_dispatch:
 
 concurrency:
