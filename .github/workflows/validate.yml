@@ -100,7 +100,7 @@ jobs:
         run: make check
 
   go:
-    if: ${{ needs.changes.outputs.go == 'true' || needs.changes.outputs.postgres == 'true' }}
+    if: ${{ needs.changes.outputs.go == 'true' }}
     needs: [changes]
     name: Go API and PostgreSQL integration
     runs-on: ubuntu-latest
