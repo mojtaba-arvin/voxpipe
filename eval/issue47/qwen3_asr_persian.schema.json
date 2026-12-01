@@ -84,7 +84,10 @@
       "pattern": "^[0-9a-f]{64}$"
     },
     "manifest_sha256": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "pattern": "^[0-9a-f]{64}$"
     },
     "dataset_id": {
@@ -257,8 +260,13 @@
     "language_id_predicted_label_counts": {
       "type": "object",
       "maxProperties": 107,
-      "propertyNames": {"pattern": "^[a-z0-9_-]{1,32}$"},
-      "additionalProperties": {"type": "integer", "minimum": 0}
+      "propertyNames": {
+        "pattern": "^[a-z0-9_-]{1,32}$"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
     },
     "language_strategy": {
       "const": "independent_voxlingua107_gate_then_forced_persian"
@@ -492,6 +500,30 @@
     },
     "min_audio_duration_seconds": {
       "const": 1
+    },
+    "word_insertions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "word_deletions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "word_substitutions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "character_insertions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "character_deletions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "character_substitutions": {
+      "type": "integer",
+      "minimum": 0
     }
   },
   "allOf": [
