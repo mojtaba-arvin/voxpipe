@@ -62,7 +62,6 @@ jobs:
 
   independent-lid-dependencies:
     name: Install and inspect independent SpeechBrain LID dependencies
-    if: hashFiles('requirements-eval-lid.txt') != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
