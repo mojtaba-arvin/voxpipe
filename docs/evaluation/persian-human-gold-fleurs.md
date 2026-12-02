@@ -57,6 +57,6 @@ Keep the two raw annotation CSVs and adjudicated transcript in a restricted loca
 
 ## Scope and limitations
 
-FLEURS is read speech. The resulting human-gold pilot can support a bounded read-speech ASR comparison only; it does not establish spontaneous/conversational Persian accuracy, dialect coverage or production quality. Fifty clips are a pilot acceptance sample, not a population-level estimate.
+FLEURS is read speech. The resulting human-gold pilot can support a bounded read-speech ASR comparison only; it does not establish spontaneous/conversational Persian accuracy, dialect coverage or production quality. Fifty clips are a pilot acceptance sample, not a population-level estimate. FLEURS is a public corpus and may overlap with training or development data used by evaluated models; this pilot must not be described as a leakage-free or unseen-corpus benchmark.
 
 The M1 Common Voice run #46841551923 remains a separate model-filtered scripted-read-speech baseline. It is not human gold and must not be relabeled as such.
