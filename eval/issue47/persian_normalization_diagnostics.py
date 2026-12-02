@@ -187,6 +187,8 @@ def build_report(
     rights_approved_local_input: bool = False,
 ) -> dict:
     if references is None and hypotheses is None:
+        if rights_approved_local_input:
+            raise ValueError("rights attestation requires local reference/hypothesis input")
         measured = False
         sample_count = 0
         policy_results: list[dict] = []
