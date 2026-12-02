@@ -236,6 +236,7 @@ def export_annotation_packs(
         "source_parquet_sha256": expected_parquet_sha,
         "sample_count": sample_count,
         "seed": seed,
+        "selection_algorithm": "sha256-sort-v1",
         "packs": packs,
         "contains_source_transcripts": False,
         "contains_speaker_ids": False,
