@@ -38,6 +38,27 @@ class OCIDistributionContractTests(unittest.TestCase):
                         "eval/artifacts", "*.wav", "*.mp3", "*.flac", "*.jsonl"):
             self.assertIn(pattern, ignored)
 
+    def test_publisher_smokes_the_digest_based_compose_overlay_before_promotion(self) -> None:
+        workflow = yaml.safe_load(
+            (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
+        )
+        steps = workflow["jobs"]["publish"]["steps"]
+        smoke = next(
+            step for step in steps
+            if step.get("name") == "Smoke-test digest-based Compose deployment before version-tag promotion"
+        )
+        self.assertIn("steps.api-build.outputs.digest", smoke["env"]["VOXPIPE_API_IMAGE"])
+        self.assertIn("steps.worker-build.outputs.digest", smoke["env"]["VOXPIPE_WORKER_IMAGE"])
+        self.assertIn("compose.yaml -f compose.images.yaml", smoke["run"])
+        self.assertIn("config --format json", smoke["run"])
+        self.assertIn("up -d --wait --wait-timeout 180", smoke["run"])
+        self.assertIn("/health/ready", smoke["run"])
+        self.assertIn("down --volumes --remove-orphans", smoke["run"])
+        self.assertLess(steps.index(smoke), next(
+            index for index, step in enumerate(steps)
+            if step.get("name") == "Promote scanned candidate indexes to immutable version and commit tags"
+        ))
+
     def test_published_compose_overlay_removes_application_builds(self) -> None:
         base = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
         overlay = yaml.safe_load((ROOT / "compose.images.yaml").read_text(encoding="utf-8"))
