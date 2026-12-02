@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:evaluation:persian-normalization-diagnostics:v1",
+  "title": "VoxPipe diagnostic-only Persian normalization sensitivity report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "sample_count",
+    "historical_m1_baseline",
+    "policies",
+    "local_rows_rights_approved_by_operator",
+    "privacy",
+    "warnings"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "measured",
+        "unmeasured"
+      ]
+    },
+    "sample_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "historical_m1_baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_run_id",
+        "evaluated_commit",
+        "sample_count",
+        "wer",
+        "cer",
+        "status",
+        "note"
+      ],
+      "properties": {
+        "source_run_id": {
+          "const": 46841551923
+        },
+        "evaluated_commit": {
+          "const": "4e28bdb5ce2db3b64adecd8fdfd5234debb023c0"
+        },
+        "sample_count": {
+          "const": 50
+        },
+        "wer": {
+          "const": 0.740741
+        },
+        "cer": {
+          "const": 0.341772
+        },
+        "status": {
+          "const": "immutable_reference_only"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "policies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "policy_id",
+          "version",
+          "wer",
+          "cer",
+          "word_errors",
+          "character_errors",
+          "word_insertions",
+          "word_deletions",
+          "word_substitutions",
+          "character_insertions",
+          "character_deletions",
+          "character_substitutions",
+          "reference_words",
+          "hypothesis_words",
+          "token_count_delta",
+          "reference_characters",
+          "cer_definition"
+        ],
+        "properties": {
+          "policy_id": {
+            "enum": [
+              "m1-nfkc-v1",
+              "fa-norm-v1",
+              "fa-nfc-zwnj-preserve-v1",
+              "fa-nfc-zwnj-boundary-v1",
+              "fa-nfc-zwnj-remove-v1",
+              "raw-nfc-whitespace-v1"
+            ]
+          },
+          "version": {
+            "const": "1"
+          },
+          "wer": {
+            "type": "number",
+            "minimum": 0
+          },
+          "cer": {
+            "type": "number",
+            "minimum": 0
+          },
+          "word_errors": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "character_errors": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "word_insertions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "word_deletions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "word_substitutions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "character_insertions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "character_deletions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "character_substitutions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reference_words": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hypothesis_words": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "token_count_delta": {
+            "type": "integer"
+          },
+          "reference_characters": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cer_definition": {
+            "enum": [
+              "character edit distance after removing ASCII spaces",
+              "character edit distance over space-joined normalized tokens",
+              "character edit distance over space-joined NFC whitespace tokens"
+            ]
+          }
+        }
+      }
+    },
+    "local_rows_rights_approved_by_operator": {
+      "type": "boolean"
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "raw_references_included",
+        "raw_hypotheses_included",
+        "audio_included",
+        "clip_or_speaker_ids_included",
+        "local_text_rows_uploaded"
+      ],
+      "properties": {
+        "raw_references_included": {
+          "const": false
+        },
+        "raw_hypotheses_included": {
+          "const": false
+        },
+        "audio_included": {
+          "const": false
+        },
+        "clip_or_speaker_ids_included": {
+          "const": false
+        },
+        "local_text_rows_uploaded": {
+          "const": false
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "unmeasured"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sample_count": {
+            "const": 0
+          },
+          "policies": {
+            "maxItems": 0
+          },
+          "local_rows_rights_approved_by_operator": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "measured"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sample_count": {
+            "minimum": 1
+          },
+          "policies": {
+            "minItems": 6,
+            "maxItems": 6
+          },
+          "local_rows_rights_approved_by_operator": {
+            "const": true
+          }
+        }
+      }
+    }
+  ]
+}
