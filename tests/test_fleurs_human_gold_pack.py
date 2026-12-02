@@ -97,6 +97,7 @@ class FleursHumanGoldPackTests(unittest.TestCase):
             output = Path(temporary) / "packs"
             index = self._export(output)
             self.assertEqual(index["sample_count"], 50)
+            self.assertEqual(index["selection_algorithm"], "sha256-sort-v1")
             self.assertFalse(index["contains_source_transcripts"])
             self.assertFalse(index["contains_speaker_ids"])
             self.assertEqual(len(index["packs"]), 2)
