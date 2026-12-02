@@ -936,3 +936,33 @@ func TestIngestionErasureIsTenantScopedAndIdempotent(t *testing.T) {
 		t.Fatalf("cross-tenant erasure lookup should be not found, got %v", err)
 	}
 }
+
+
+func TestIngestionErasureRequiresDedicatedScope(t *testing.T) {
+	tenantID := "11111111-1111-4111-8111-111111111111"
+	token := "voxpipe-read-only-token"
+	digest := sha256.Sum256([]byte(token))
+	auth, err := NewStaticTokenAuthenticator([]string{
+		hex.EncodeToString(digest[:]) + ":" + tenantID + ":ingestion:read",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stager, err := NewLocalStager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := NewServer(newMemoryStore(), auth, stager, 1024, time.Hour, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost,
+		"/v1/ingestions/22222222-2222-4222-8222-222222222222/erasure", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Idempotency-Key", "erasure-scope-test-key-0001")
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("read-only token must not request erasure: got %d: %s", recorder.Code, recorder.Body.String())
+	}
+}
