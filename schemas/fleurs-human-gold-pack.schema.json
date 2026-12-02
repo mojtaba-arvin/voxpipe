@@ -9,7 +9,9 @@
     "pack_id",
     "dataset",
     "sample_count",
-    "clips"
+    "clips",
+    "selection_seed",
+    "selection_algorithm"
   ],
   "properties": {
     "schema_version": {
@@ -105,6 +107,13 @@
           }
         }
       }
+    },
+    "selection_seed": {
+      "type": "string",
+      "minLength": 1
+    },
+    "selection_algorithm": {
+      "const": "sha256-sort-v1"
     }
   }
 }
