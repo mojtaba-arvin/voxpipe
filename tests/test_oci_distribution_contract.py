@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import yaml
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -140,7 +140,7 @@ class OCIDistributionContractTests(unittest.TestCase):
         }
         Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(manifest)
         manifest["retrieval"]["published"] = True
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             Draft202012Validator(schema).validate(manifest)
 
     def test_worker_s3_support_is_built_without_baking_credentials(self) -> None:
