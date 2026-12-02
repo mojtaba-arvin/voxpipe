@@ -12,7 +12,7 @@ The API and worker are built from the same protected version tag and commit. Ret
 1. Merge code to protected `main`; the release candidate workflow must pass Python/PostgreSQL and Go/PostgreSQL integration checks.
 2. Create a new semantic version tag `vMAJOR.MINOR.PATCH` pointing to a commit already on `main`.
 3. A successful `Release candidate artifacts` workflow triggers `.github/workflows/publish-oci.yml`. It rechecks the tag/commit relationship before building.
-4. The workflow builds linux/amd64 and linux/arm64 API and worker images, creates BuildKit SBOM/provenance attestations, scans both platform images for unfixed-excluded HIGH/CRITICAL vulnerabilities, and generates downloadable CycloneDX SBOMs.
+4. The workflow builds linux/amd64 and linux/arm64 API and worker images, creates BuildKit SBOM/provenance attestations, scans both platform images for fixable HIGH/CRITICAL vulnerabilities, and generates downloadable CycloneDX SBOMs. Unfixed findings remain visible in scan output; a passing gate is not a zero-vulnerability claim.
 5. Only after scans succeed does it promote the candidate index to immutable `vX.Y.Z` and `sha-<full-commit-sha>` tags. It refuses to overwrite an existing version or commit tag. There is deliberately no mutable `latest` tag.
 6. It verifies both architecture manifests and creates a GitHub Release containing the binary release-candidate artifacts, OCI release manifest and image SBOMs. Provenance attestations are pushed to GHCR and referenced by image digest.
 
