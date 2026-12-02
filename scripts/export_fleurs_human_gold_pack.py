@@ -83,6 +83,7 @@ def _write_zip(
     clips: list[dict],
     audio_by_clip: dict[str, bytes],
     guide: str,
+    seed: str,
 ) -> None:
     manifest = {
         "schema_version": 1,
@@ -96,6 +97,8 @@ def _write_zip(
             "source_parquet_sha256": CONFIGS[CONFIG]["sha256"],
             "attribution": ATTRIBUTION,
         },
+        "selection_seed": seed,
+        "selection_algorithm": "sha256-sort-v1",
         "sample_count": len(clips),
         "clips": [
             {
@@ -207,7 +210,7 @@ def export_annotation_packs(
     for pack_name, reverse in (("assignment-a", False), ("assignment-b", True)):
         ordered = list(reversed(clips)) if reverse else list(clips)
         zip_path = output_dir / f"fleurs-fa-ir-{pack_name}.zip"
-        _write_zip(zip_path, pack_name, ordered, audio_by_clip, guide)
+        _write_zip(zip_path, pack_name, ordered, audio_by_clip, guide, seed)
         packs.append(
             {
                 "pack_id": pack_name,
