@@ -311,12 +311,12 @@ jobs:
 
           API and worker OCI images are published for linux/amd64 and linux/arm64.
 
-          - API digest: `$API_DIGEST`
-          - Worker digest: `$WORKER_DIGEST`
-          - Source commit: `$SOURCE_SHA`
+          - API digest: $API_DIGEST
+          - Worker digest: $WORKER_DIGEST
+          - Source commit: $SOURCE_SHA
           - OCI manifest, CycloneDX SBOMs, binary release artifacts and SHA256SUMS are attached below.
-          - Verify image provenance with `gh attestation verify oci://...` before deployment.
-          - Published Compose mode: `docker compose -f compose.yaml -f compose.images.yaml up -d --no-build` using the image digests from the manifest.
+          - Verify image provenance with gh attestation verify oci://... before deployment.
+          - Published Compose mode: docker compose -f compose.yaml -f compose.images.yaml up -d --no-build using the image digests from the manifest.
 
           Retrieval remains source-build-only and is not included in this release.
           EOF
