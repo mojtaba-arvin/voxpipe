@@ -21,7 +21,7 @@ The audio is read speech. This small set is a pilot human-gold reference for rea
 3. Use conventional Persian spacing and ZWNJ where required by standard orthography.
 4. Do not add punctuation, speaker labels, inferred names or explanatory prose.
 5. Spell spoken numbers as words; do not convert them to digits.
-6. Do not silently guess clipped or unintelligible words. Put the best-effort transcript in the transcription field, set uncertainty to medium/high, and explain the uncertain span in notes. If no speech is audible, leave transcription empty and explain why.
+6. Do not silently guess clipped or unintelligible words. Put the best-effort transcript in the transcription field, set uncertainty to medium/high, and explain the uncertain span in notes. If no speech is audible or the clip is corrupt, leave transcription empty and explain why. The coordinator must replace that clip and obtain both independent annotations plus adjudication for the replacement before scoring; the aggregate scorer deliberately rejects empty human transcripts.
 7. Do not infer or annotate speaker identity, gender, age, ethnicity or other personal attributes.
 
 ## CSV fields
@@ -38,6 +38,37 @@ The audio is read speech. This small set is a pilot human-gold reference for rea
 - Record adjudication reason categories and uncertainty counts, but do not publish raw transcripts or clip-level disagreement details.
 - The final aggregate report may contain sample count, inter-annotator agreement, adjudicated WER/CER, uncertainty/adjudication counts, scorer versions and the pack-manifest digest only.
 - Synthetic fixtures, ASR outputs, LLM outputs and the dataset's pre-existing transcripts are not human-gold labels.
+
+
+## Operator attestation and aggregate report
+
+The coordinator creates a private local `attestations.json` containing only these anonymous role attestations (no names or contact details):
+
+```json
+{
+  "annotator_a": {"independent": true, "no_asr_or_llm_assistance": true},
+  "annotator_b": {"independent": true, "no_asr_or_llm_assistance": true},
+  "adjudicator": {"independent": true}
+}
+```
+
+After receiving all three completed CSVs, run the aggregate-only scorer:
+
+```bash
+python scripts/score_fleurs_human_gold.py \
+  --pack-index "$HOME/voxpipe-human-gold-fleurs-issue279/pack-index.json" \
+  --pack-a "$HOME/voxpipe-human-gold-fleurs-issue279/fleurs-fa-ir-assignment-a.zip" \
+  --pack-b "$HOME/voxpipe-human-gold-fleurs-issue279/fleurs-fa-ir-assignment-b.zip" \
+  --annotator-a /private/annotator-a.csv \
+  --annotator-b /private/annotator-b.csv \
+  --adjudication /private/adjudication.csv \
+  --attestations /private/attestations.json \
+  --output /private/persian-human-gold-aggregate.json
+```
+
+To score a model as well, add `--model-hypotheses /private/model-hypotheses.csv --model-id MODEL --model-revision REVISION`. The hypotheses CSV must contain `clip_id,hypothesis` for all 50 clips; empty hypotheses count as transcription failures.
+
+The scorer verifies both ZIP digests, the pinned dataset revision and Parquet SHA, the matching clip manifests, all 100 audio checksums, blank source templates, complete annotation coverage and explicit independence/no-ASR attestations. It computes both directions of inter-annotator WER/CER under all six frozen normalization policies and, when supplied, model WER/CER against adjudicated references. The JSON report contains aggregate metrics only and is schema-validated before writing. It refuses to overwrite an existing report.
 
 ## Dataset attribution and license
 
