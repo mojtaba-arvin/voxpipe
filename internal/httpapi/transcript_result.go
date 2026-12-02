@@ -2,8 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *PostgresStore) GetTranscriptByAsset(
@@ -59,7 +62,7 @@ func (s *PostgresStore) GetTranscriptByAsset(
 		&model, &modelVersion, &audioSHA256, &generatedAt,
 	)
 	if err != nil {
-		if err == pgx.ErrNoRows {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
