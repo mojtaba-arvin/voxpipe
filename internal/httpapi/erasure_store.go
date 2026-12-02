@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -67,29 +68,32 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 	}
 
 	state, _ := session["state"].(string)
+	session["erasure_id"] = erasureID
+	session["erasure_requested_at"] = time.Now().UTC().Format(time.RFC3339Nano)
+	session["updated_at"] = session["erasure_requested_at"]
 	if state != "completed" && state != "failed" && state != "cancelled" && state != "expired" {
 		session["state"] = "cancelled"
 		delete(session, "lease")
-		payload, marshalErr := json.Marshal(session)
-		if marshalErr != nil {
-			return nil, false, marshalErr
-		}
-		_, err = tx.Exec(ctx, `UPDATE ingestion_sessions SET state='cancelled', payload=$1::jsonb, updated_at=now()
-			WHERE tenant_id=$2::uuid AND session_id=$3::uuid`, payload, tenantID, sessionID)
-		if err != nil {
-			return nil, false, err
-		}
 		_, err = tx.Exec(ctx, `UPDATE ingestion_jobs SET state='cancelled', lease_owner=NULL,
 			lease_expires_at=NULL, updated_at=now()
 			WHERE tenant_id=$1::uuid AND session_id=$2::uuid AND state IN ('pending','leased')`, tenantID, sessionID)
 		if err != nil {
 			return nil, false, err
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM ingestion_upload_leases
-			WHERE tenant_id=$1::uuid AND session_id=$2::uuid`, tenantID, sessionID)
-		if err != nil {
-			return nil, false, err
-		}
+	}
+	payload, marshalErr := json.Marshal(session)
+	if marshalErr != nil {
+		return nil, false, marshalErr
+	}
+	_, err = tx.Exec(ctx, `UPDATE ingestion_sessions SET state=$1, payload=$2::jsonb, updated_at=now()
+		WHERE tenant_id=$3::uuid AND session_id=$4::uuid`, session["state"], payload, tenantID, sessionID)
+	if err != nil {
+		return nil, false, err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM ingestion_upload_leases
+		WHERE tenant_id=$1::uuid AND session_id=$2::uuid`, tenantID, sessionID)
+	if err != nil {
+		return nil, false, err
 	}
 	// The retention worker may race this request. Both paths use idempotent
 	// object deletion; the erasure ledger is the authoritative completion state.
@@ -110,11 +114,11 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, assetID, "asset.erasure_requested", "accepted", "", nil); err != nil {
 		return nil, false, err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, false, err
-	}
 	var requested string
 	if err := tx.QueryRow(ctx, "SELECT requested_at::text FROM ingestion_erasures WHERE tenant_id=$1::uuid AND erasure_id=$2::uuid", tenantID, erasureID).Scan(&requested); err != nil {
+		return nil, false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, false, err
 	}
 	return erasureResponse(erasureID, sessionID, "accepted", &requested, nil, 0, ""), true, nil
