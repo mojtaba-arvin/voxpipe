@@ -209,20 +209,36 @@ jobs:
           API_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-api"
           WORKER_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-worker"
           COMMIT_TAG="sha-${SOURCE_SHA}"
-          for image in "$API_IMAGE" "$WORKER_IMAGE"; do
-            for tag in "$RELEASE_TAG" "$COMMIT_TAG"; do
-              if docker buildx imagetools inspect "$image:$tag" >/dev/null 2>&1; then
-                echo "Refusing to overwrite immutable image tag $image:$tag" >&2
-                exit 1
+
+          image_digest() {
+            docker buildx imagetools inspect "$1" 2>/dev/null | awk '/^Digest:/ {print $2; exit}'
+          }
+
+          promote_tag() {
+            local image="$1" tag="$2" expected="$3" ref="$1:$2" actual=""
+            if actual="$(image_digest "$ref")" && [[ -n "$actual" ]]; then
+              if [[ "$actual" != "$expected" ]]; then
+                echo "Refusing to move immutable image tag $ref from $actual to $expected" >&2
+                return 1
               fi
-            done
-          done
-          docker buildx imagetools create --tag "$API_IMAGE:$RELEASE_TAG" "$API_IMAGE@$API_DIGEST"
-          docker buildx imagetools create --tag "$API_IMAGE:$COMMIT_TAG" "$API_IMAGE@$API_DIGEST"
-          docker buildx imagetools create --tag "$WORKER_IMAGE:$RELEASE_TAG" "$WORKER_IMAGE@$WORKER_DIGEST"
-          docker buildx imagetools create --tag "$WORKER_IMAGE:$COMMIT_TAG" "$WORKER_IMAGE@$WORKER_DIGEST"
-          api_final="$(docker buildx imagetools inspect "$API_IMAGE:$RELEASE_TAG" | awk '/^Digest:/ {print $2; exit}')"
-          worker_final="$(docker buildx imagetools inspect "$WORKER_IMAGE:$RELEASE_TAG" | awk '/^Digest:/ {print $2; exit}')"
+              echo "$ref already points to expected digest $expected"
+              return 0
+            fi
+            docker buildx imagetools create --tag "$ref" "$image@$expected"
+            actual="$(image_digest "$ref")"
+            [[ "$actual" == "$expected" ]] || {
+              echo "Digest mismatch after promoting $ref: expected $expected, got $actual" >&2
+              return 1
+            }
+          }
+
+          promote_tag "$API_IMAGE" "$RELEASE_TAG" "$API_DIGEST"
+          promote_tag "$API_IMAGE" "$COMMIT_TAG" "$API_DIGEST"
+          promote_tag "$WORKER_IMAGE" "$RELEASE_TAG" "$WORKER_DIGEST"
+          promote_tag "$WORKER_IMAGE" "$COMMIT_TAG" "$WORKER_DIGEST"
+
+          api_final="$(image_digest "$API_IMAGE:$RELEASE_TAG")"
+          worker_final="$(image_digest "$WORKER_IMAGE:$RELEASE_TAG")"
           [[ "$api_final" == "$API_DIGEST" ]] || { echo "API digest changed during promotion" >&2; exit 1; }
           [[ "$worker_final" == "$WORKER_DIGEST" ]] || { echo "Worker digest changed during promotion" >&2; exit 1; }
           for image in "$API_IMAGE:$RELEASE_TAG" "$WORKER_IMAGE:$RELEASE_TAG"; do
@@ -316,13 +332,14 @@ jobs:
           python -m pip install --disable-pip-version-check "jsonschema==4.26.0"
           python scripts/validate_oci_release_manifest.py --manifest dist/oci-release-manifest.json
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists; refusing to overwrite release assets." >&2
-            exit 1
+            gh release edit "$RELEASE_TAG" --title "VoxPipe $RELEASE_TAG" --notes-file dist/release-notes.md
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --title "VoxPipe $RELEASE_TAG" --notes-file dist/release-notes.md
           fi
-          gh release create "$RELEASE_TAG" \
+          gh release upload "$RELEASE_TAG" \
             dist/release-candidate/* \
             dist/oci-release-manifest.json \
             dist/voxpipe-api.sbom.cdx.json \
             dist/voxpipe-worker.sbom.cdx.json \
-            --title "VoxPipe $RELEASE_TAG" \
-            --notes-file dist/release-notes.md
+            dist/OCI-SHA256SUMS \
+            --clobber
