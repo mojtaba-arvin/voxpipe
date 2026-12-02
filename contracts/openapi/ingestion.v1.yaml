@@ -553,7 +553,7 @@ components:
             max_attempts:
               type: integer
             last_error_code:
-              type: string
+              type: [string, "null"]
         asset_id:
           type: string
           format: uuid
@@ -621,7 +621,7 @@ components:
         retention_policy_id:
           type: string
         retention_expires_at:
-          type: string
+          type: [string, "null"]
           format: date-time
     TranscriptSearchResponse:
       type: object
@@ -667,7 +667,7 @@ components:
         text:
           type: string
         speaker_id:
-          type: string
+          type: [string, "null"]
           format: uuid
         rank:
           type: number
@@ -744,7 +744,7 @@ components:
               language:
                 type: string
               speaker_id:
-                type: string
+                type: [string, "null"]
                 format: uuid
               fused_score:
                 type: number
