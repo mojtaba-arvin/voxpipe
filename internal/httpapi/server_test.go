@@ -23,6 +23,13 @@ type memoryStore struct {
 	keys     map[string]string
 	jobs     map[string]map[string]any
 	transcriptResults []map[string]any
+	transcriptResult map[string]any
+	lastResultAsset string
+	lastResultTranscriptID *string
+	lastResultRevision *int
+	lastResultLimit int
+	lastResultOffset int
+	auditEvents []map[string]any
 	lastTranscriptQuery string
 	lastTranscriptTenant string
 	lastTranscriptFilters TranscriptSearchFilters
@@ -87,6 +94,16 @@ func (m *memoryStore) GetAsset(_ context.Context, tenant, id string) (map[string
 func (m *memoryStore) SearchAssets(_ context.Context, tenant, query string, limit int) ([]map[string]any, error) {
 	return []map[string]any{}, nil
 }
+func (m *memoryStore) GetTranscriptByAsset(_ context.Context, tenant, asset string, transcriptID *string, revision *int, limit, offset int) (map[string]any, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastResultAsset, m.lastResultTranscriptID, m.lastResultRevision = asset, transcriptID, revision
+	m.lastResultLimit, m.lastResultOffset = limit, offset
+	if m.transcriptResult == nil {
+		return nil, ErrNotFound
+	}
+	return cloneMap(m.transcriptResult), nil
+}
 func (m *memoryStore) SearchTranscriptSegments(_ context.Context, tenant, query string, filters TranscriptSearchFilters, limit, offset int) ([]map[string]any, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -106,7 +123,12 @@ func (m *memoryStore) GetOperationalSummary(_ context.Context, _ string, windowH
 }
 func (m *memoryStore) BeginUpload(_ context.Context, tenant, session, owner string, leaseSeconds, maxConcurrent int) error { return nil }
 func (m *memoryStore) EndUpload(_ context.Context, tenant, session, owner, outcome, errorCode string) error { return nil }
-func (m *memoryStore) RecordAuditEvent(_ context.Context, tenant, session, asset, eventType, outcome, errorCode string, metadata map[string]any) error { return nil }
+func (m *memoryStore) RecordAuditEvent(_ context.Context, tenant, session, asset, eventType, outcome, errorCode string, metadata map[string]any) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.auditEvents = append(m.auditEvents, map[string]any{"tenant_id":tenant,"session_id":session,"asset_id":asset,"event_type":eventType,"outcome":outcome,"error_code":errorCode,"metadata":cloneMap(metadata)})
+	return nil
+}
 func (m *memoryStore) Cancel(_ context.Context,tenant,id string)(string,error){
 	m.mu.Lock(); defer m.mu.Unlock()
 	key:=sessionKey(tenant,id); session,ok:=m.sessions[key]; if !ok { return "",ErrNotFound }
@@ -122,7 +144,7 @@ func testServer(t *testing.T) (*Server,*memoryStore,string,string) {
 	tenant:="11111111-1111-4111-8111-111111111111"
 	token:="voxpipe-test-token"
 	digest:=sha256.Sum256([]byte(token))
-	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,operations:read"})
+	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,transcript:result:read,operations:read"})
 	if err!=nil { t.Fatal(err) }
 	stager,err:=NewLocalStager(t.TempDir()); if err!=nil { t.Fatal(err) }
 	store:=newMemoryStore()
@@ -706,5 +728,123 @@ func TestHealthEndpointsSeparateLivenessAndReadiness(t *testing.T) {
 	if notReady.Code != http.StatusServiceUnavailable { t.Fatalf("database outage must fail readiness: %d %s", notReady.Code, notReady.Body.String()) }
 	if strings.Contains(notReady.Body.String(), "private-password") || strings.Contains(notReady.Body.String(), "db.internal") {
 		t.Fatal("readiness response leaked dependency details")
+	}
+}
+
+
+func TestIngestionResultStatesRevisionPagingAndAudit(t *testing.T) {
+	server, store, tenant, token := testServer(t)
+	sessionID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	assetID := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	transcriptID := "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	store.sessions[sessionKey(tenant, sessionID)] = map[string]any{
+		"session_id": sessionID, "state": "created",
+	}
+
+	read := func(path string) *httptest.ResponseRecorder {
+		return request(server.Handler(), http.MethodGet, path, token, nil)
+	}
+	notReady := read("/v1/ingestions/" + sessionID + "/result")
+	if notReady.Code != http.StatusOK || decodeResponse(t, notReady)["state"] != "not_ready" {
+		t.Fatalf("created ingestion result state: %d %s", notReady.Code, notReady.Body.String())
+	}
+
+	store.sessions[sessionKey(tenant, sessionID)]["state"] = "processing"
+	pending := read("/v1/ingestions/" + sessionID + "/result")
+	if pending.Code != http.StatusOK || decodeResponse(t, pending)["state"] != "pending" {
+		t.Fatalf("processing ingestion result state: %d %s", pending.Code, pending.Body.String())
+	}
+
+	store.sessions[sessionKey(tenant, sessionID)]["state"] = "failed"
+	store.sessions[sessionKey(tenant, sessionID)]["failure"] = map[string]any{"code": "STT_FAILED"}
+	failed := read("/v1/ingestions/" + sessionID + "/result")
+	failedBody := decodeResponse(t, failed)
+	if failed.Code != http.StatusOK || failedBody["state"] != "failed" || failedBody["error_code"] != "STT_FAILED" {
+		t.Fatalf("failed ingestion result: %d %#v", failed.Code, failedBody)
+	}
+
+	store.sessions[sessionKey(tenant, sessionID)]["state"] = "completed"
+	store.sessions[sessionKey(tenant, sessionID)]["asset_id"] = assetID
+	store.transcriptResult = map[string]any{
+		"schema_version": "1.0.0", "transcript_id": transcriptID, "revision": 3,
+		"asset_id": assetID, "language": "fa-IR", "text": "",
+		"provider": "fixture-provider", "model": "fixture-model",
+		"generated_at": time.Now().UTC(), "speakers": []map[string]any{},
+		"segments": []map[string]any{}, "total_segments": 0, "offset": 0, "limit": 25,
+	}
+	completed := read("/v1/ingestions/" + sessionID + "/result?transcript_id=" + transcriptID + "&revision=3&limit=25&offset=0")
+	body := decodeResponse(t, completed)
+	if completed.Code != http.StatusOK || body["state"] != "completed" {
+		t.Fatalf("completed empty transcript: %d %#v", completed.Code, body)
+	}
+	result := body["result"].(map[string]any)
+	if result["text"] != "" || len(result["segments"].([]any)) != 0 || result["revision"] != float64(3) {
+		t.Fatalf("empty transcript result was not preserved: %#v", result)
+	}
+	if store.lastResultAsset != assetID || store.lastResultTranscriptID == nil ||
+		*store.lastResultTranscriptID != transcriptID || store.lastResultRevision == nil ||
+		*store.lastResultRevision != 3 || store.lastResultLimit != 25 || store.lastResultOffset != 0 {
+		t.Fatalf("result selector/pagination was not passed to storage")
+	}
+	replayed := read("/v1/ingestions/" + sessionID + "/result?transcript_id=" + transcriptID + "&revision=3&limit=25&offset=0")
+	if replayed.Code != http.StatusOK || replayed.Body.String() != completed.Body.String() {
+		t.Fatalf("read-only result retry changed: %d %s", replayed.Code, replayed.Body.String())
+	}
+	if len(store.auditEvents) != 5 {
+		t.Fatalf("expected one audit event for each read, got %d", len(store.auditEvents))
+	}
+	lastAudit := store.auditEvents[len(store.auditEvents)-1]
+	if lastAudit["event_type"] != "transcript.result.read" || lastAudit["tenant_id"] != tenant {
+		t.Fatalf("result read was not tenant-audited: %#v", lastAudit)
+	}
+}
+
+func TestIngestionResultRequiresDedicatedCapabilityAndHidesOtherTenants(t *testing.T) {
+	server, store, tenant, _ := testServer(t)
+	sessionID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	store.sessions[sessionKey(tenant, sessionID)] = map[string]any{"session_id": sessionID, "state": "created"}
+
+	readToken := "ingestion-read-only-result-test"
+	digest := sha256.Sum256([]byte(readToken))
+	auth, err := NewStaticTokenAuthenticator([]string{fmt.Sprintf("%x:%s:ingestion:read", digest, tenant)})
+	if err != nil { t.Fatal(err) }
+	readOnly, err := NewServer(store, auth, server.stager, 1024, time.Hour, 3)
+	if err != nil { t.Fatal(err) }
+	forbidden := request(readOnly.Handler(), http.MethodGet, "/v1/ingestions/"+sessionID+"/result", readToken, nil)
+	if forbidden.Code != http.StatusForbidden {
+		t.Fatalf("ingestion read must not imply transcript result access, got %d", forbidden.Code)
+	}
+
+	otherTenant := "33333333-3333-4333-8333-333333333333"
+	otherToken := "other-tenant-result-reader"
+	otherDigest := sha256.Sum256([]byte(otherToken))
+	otherAuth, err := NewStaticTokenAuthenticator([]string{fmt.Sprintf("%x:%s:transcript:result:read", otherDigest, otherTenant)})
+	if err != nil { t.Fatal(err) }
+	otherServer, err := NewServer(store, otherAuth, server.stager, 1024, time.Hour, 3)
+	if err != nil { t.Fatal(err) }
+	hidden := request(otherServer.Handler(), http.MethodGet, "/v1/ingestions/"+sessionID+"/result", otherToken, nil)
+	if hidden.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant result must be hidden as not found, got %d", hidden.Code)
+	}
+}
+
+func TestIngestionResultRejectsOversizedResponse(t *testing.T) {
+	server, store, tenant, token := testServer(t)
+	sessionID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	assetID := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	store.sessions[sessionKey(tenant, sessionID)] = map[string]any{
+		"session_id": sessionID, "state": "completed", "asset_id": assetID,
+	}
+	store.transcriptResult = map[string]any{
+		"schema_version": "1.0.0", "transcript_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+		"revision": 1, "asset_id": assetID, "text": strings.Repeat("x", maxTranscriptResultResponseBytes+1),
+		"segments": []map[string]any{}, "speakers": []map[string]any{},
+	}
+	response := request(server.Handler(), http.MethodGet, "/v1/ingestions/"+sessionID+"/result", token, nil)
+	if response.Code != http.StatusRequestEntityTooLarge || !strings.Contains(response.Body.String(), "RESULT_TOO_LARGE") {
+		t.Fatalf("oversized transcript result should be rejected, got %d: %s", response.Code, response.Body.String())
+	}
+	if len(store.auditEvents) != 1 || store.auditEvents[0]["error_code"] != "RESULT_TOO_LARGE" {
+		t.Fatalf("oversized result access was not audited: %#v", store.auditEvents)
 	}
 }
