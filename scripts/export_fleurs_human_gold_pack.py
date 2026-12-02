@@ -208,7 +208,12 @@ def export_annotation_packs(
                 "duration_ms": duration_ms,
             }
         )
-    if len(clips) != sample_count or set(audio_by_clip) != {_clip_id(item) for item in source_ids}:
+    if (
+        len(clips) != sample_count
+        or len(audio_by_clip) != sample_count
+        or len({clip["clip_id"] for clip in clips}) != sample_count
+        or set(audio_by_clip) != {_clip_id(item) for item in source_ids}
+    ):
         raise RuntimeError(f"selected FLEURS sample mismatch: expected {sample_count}, found {len(clips)}")
     clips.sort(key=lambda item: item["clip_id"])
 
