@@ -35,9 +35,9 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 		return nil, false, ErrConflict
 	}
 
-	var existing map[string]any
 	var existingID, existingSession, existingState string
-	var requestedAt, completedAt *string
+	var requestedAt string
+	var completedAt *string
 	var attempts int
 	err = tx.QueryRow(ctx, `SELECT erasure_id::text, session_id::text, state,
 		requested_at::text, completed_at::text, attempts
@@ -47,8 +47,7 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 		if err := tx.Commit(ctx); err != nil {
 			return nil, false, err
 		}
-		existing = erasureResponse(existingID, existingSession, existingState, requestedAt, completedAt, attempts, "")
-		return existing, false, nil
+		return erasureResponse(existingID, existingSession, existingState, &requestedAt, completedAt, attempts, ""), false, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, err
@@ -67,7 +66,6 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 		return nil, false, err
 	}
 
-	nowText := "now()"
 	state, _ := session["state"].(string)
 	if state != "completed" && state != "failed" && state != "cancelled" && state != "expired" {
 		session["state"] = "cancelled"
@@ -115,8 +113,11 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 	if err := tx.Commit(ctx); err != nil {
 		return nil, false, err
 	}
-	_ = nowText
-	return erasureResponse(erasureID, sessionID, "accepted", nil, nil, 0, ""), true, nil
+	var requested string
+	if err := tx.QueryRow(ctx, "SELECT requested_at::text FROM ingestion_erasures WHERE tenant_id=$1::uuid AND erasure_id=$2::uuid", tenantID, erasureID).Scan(&requested); err != nil {
+		return nil, false, err
+	}
+	return erasureResponse(erasureID, sessionID, "accepted", &requested, nil, 0, ""), true, nil
 }
 
 func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID string) (map[string]any, error) {
