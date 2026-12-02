@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 )
 
 const maxTranscriptResultResponseBytes = 1 << 20
@@ -156,6 +155,3 @@ func (s *Server) getIngestionResult(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
-func isTerminalIngestionFailure(state string) bool {
-	return strings.EqualFold(state, "failed") || strings.EqualFold(state, "cancelled") || strings.EqualFold(state, "expired")
-}
