@@ -24,6 +24,12 @@ class CIPathClassificationTests(unittest.TestCase):
         self.assertTrue(runtime["quickstart"])
         self.assertFalse(runtime["s3"])
 
+    def test_openapi_contract_change_selects_go_integration(self):
+        validate = classify_validate_paths(["contracts/openapi/ingestion.v1.yaml"])
+        self.assertTrue(validate["python"])
+        self.assertTrue(validate["go"])
+        self.assertFalse(validate["postgres"])
+
     def test_s3_storage_change_selects_s3_integration(self):
         runtime = classify_runtime_paths(["src/voxpipe/storage/s3.py"])
         self.assertTrue(runtime["quickstart"])
