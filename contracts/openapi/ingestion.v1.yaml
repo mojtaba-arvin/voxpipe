@@ -277,6 +277,67 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /v1/ingestions/{session_id}/result:
+    get:
+      operationId: getIngestionResult
+      x-required-scope: transcript:result:read
+      summary: Retrieve a completed ingestion transcript revision without search
+      description: Tenant identity is derived from the verified principal. Pending and not-ready states are returned without transcript content. Completed results are immutable and can be paged; pin transcript_id and revision from the first response for subsequent pages. Response bodies are limited to 1 MiB.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
+            default: 0
+        - name: transcript_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: revision
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Result lifecycle state or a bounded transcript result page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestionResultResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Caller lacks transcript:result:read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: Result page exceeds the one MiB response limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v1/retrieval/hybrid-search:
     post:
       operationId: searchHybridTranscripts
@@ -570,6 +631,73 @@ components:
         updated_at:
           type: string
           format: date-time
+    IngestionResultResponse:
+      type: object
+      additionalProperties: false
+      required: [session_id, state]
+      properties:
+        session_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [not_ready, pending, completed, failed]
+        error_code:
+          type: string
+        result:
+          $ref: '#/components/schemas/TranscriptResult'
+    TranscriptResult:
+      type: object
+      additionalProperties: false
+      required: [schema_version, transcript_id, revision, asset_id, language, text, provider, model, audio_sha256, generated_at, speakers, segments, total_segments, offset, limit]
+      properties:
+        schema_version: {type: string, const: "1.0.0"}
+        transcript_id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        asset_id: {type: string, format: uuid}
+        language: {type: string}
+        text: {type: string}
+        provider: {type: string}
+        model: {type: string}
+        model_version: {type: string}
+        audio_sha256: {type: string, pattern: "^[a-f0-9]{64}$"}
+        generated_at: {type: string, format: date-time}
+        speakers:
+          type: array
+          items:
+            type: object
+            required: [speaker_id]
+            properties:
+              speaker_id: {type: string, format: uuid}
+              label: {type: string}
+              confidence: {type: number, minimum: 0, maximum: 1}
+        segments:
+          type: array
+          items:
+            type: object
+            required: [segment_id, start_ms, end_ms, text, words]
+            properties:
+              segment_id: {type: string, format: uuid}
+              start_ms: {type: integer, minimum: 0}
+              end_ms: {type: integer, minimum: 1}
+              text: {type: string}
+              confidence: {type: number, minimum: 0, maximum: 1}
+              speaker_id: {type: string, format: uuid}
+              words:
+                type: array
+                items:
+                  type: object
+                  required: [word_index, start_ms, end_ms, text]
+                  properties:
+                    word_index: {type: integer, minimum: 0}
+                    start_ms: {type: integer, minimum: 0}
+                    end_ms: {type: integer, minimum: 1}
+                    text: {type: string}
+                    confidence: {type: number, minimum: 0, maximum: 1}
+        total_segments: {type: integer, minimum: 0}
+        offset: {type: integer, minimum: 0}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        next_offset: {type: integer, minimum: 0}
     AssetMetadata:
       type: object
       additionalProperties: false
