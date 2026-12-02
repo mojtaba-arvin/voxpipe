@@ -319,7 +319,7 @@ jobs:
                 worker: {name: $worker_image, version_tag: ($worker_image + ":" + $version), commit_tag: ($worker_image + ":sha-" + $commit), digest: $worker_digest, sbom: $worker_sbom, provenance_attestation: $worker_attestation}
               },
               retrieval: {published: false, reason: "Optional embedding dependency and multi-architecture runtime contract not yet accepted."},
-              security: {trivy_high_critical_scan: "passed", buildkit_sbom_attestation: true, buildkit_provenance: true, github_provenance_attestation: true, non_root_uid_gid: "10001:10001"},
+              security: {trivy_fixable_high_critical_scan: "passed", buildkit_sbom_attestation: true, buildkit_provenance: true, github_provenance_attestation: true, non_root_uid_gid: "10001:10001"},
               base_images: {
                 api_builder: "golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3",
                 api_runtime: "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
