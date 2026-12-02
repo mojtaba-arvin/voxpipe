@@ -142,8 +142,12 @@ class FleursHumanGoldPackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             first = Path(temporary) / "first"
             second = Path(temporary) / "second"
-            self._export(first)
-            self._export(second)
+            first_index = self._export(first)
+            second_index = self._export(second)
+            self.assertEqual(
+                [item["sha256"] for item in first_index["packs"]],
+                [item["sha256"] for item in second_index["packs"]],
+            )
             manifests = []
             for output in (first, second):
                 with zipfile.ZipFile(output / "fleurs-fa-ir-assignment-a.zip") as archive:
