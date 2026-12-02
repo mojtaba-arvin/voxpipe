@@ -77,6 +77,14 @@ def _select_source_ids(dataset: Iterable[dict], sample_count: int, seed: str) ->
     )[:sample_count]
 
 
+def _write_zip_member(archive: zipfile.ZipFile, name: str, data: bytes) -> None:
+    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = 3
+    info.external_attr = 0o100644 << 16
+    archive.writestr(info, data)
+
+
 def _write_zip(
     output_path: Path,
     pack_name: str,
@@ -115,15 +123,15 @@ def _write_zip(
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
         archive.writestr("ATTRIBUTION.txt", ATTRIBUTION + "\n")
-        archive.writestr("ANNOTATION_GUIDE.md", guide)
+        _write_zip_member(archive, "ANNOTATION_GUIDE.md", guide.encode("utf-8"))
         template = io.StringIO(newline="")
         writer = csv.writer(template)
         writer.writerow(CSV_COLUMNS)
         for clip in clips:
             writer.writerow((clip["clip_id"], "", "", ""))
-        archive.writestr("annotations.csv", template.getvalue())
+        _write_zip_member(archive, "annotations.csv", template.getvalue().encode("utf-8"))
         for clip in clips:
-            archive.writestr(clip["audio_file"], audio_by_clip[clip["clip_id"]])
+            _write_zip_member(archive, clip["audio_file"], audio_by_clip[clip["clip_id"]])
 
 
 def export_annotation_packs(
