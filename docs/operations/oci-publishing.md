@@ -52,6 +52,14 @@ Verify the ruleset with:
 gh api repos/mojtaba-arvin/voxpipe/rulesets
 ```
 
+After verifying the ruleset is active and includes creation, update and deletion rules for refs/tags/v*, set the workflow's explicit owner confirmation variable:
+
+```bash
+gh variable set OCI_TAG_RULESET_CONFIRMED --body true --repo mojtaba-arvin/voxpipe
+```
+
+The publishing workflow fails closed unless this repository variable is exactly true. This variable is an owner attestation that the ruleset was configured; it does not replace the GitHub ruleset itself.
+
 After the first successful push, set both GHCR packages to Public in GitHub Packages if they did not inherit public visibility from the repository. Do not make a package public before confirming it contains only the intended application image.
 
 ## Pinned base images
