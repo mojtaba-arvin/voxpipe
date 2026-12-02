@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import struct
 import tempfile
 import unittest
 import wave
@@ -52,6 +53,22 @@ def make_wav() -> bytes:
     return buffer.getvalue()
 
 
+def make_float_wav(*, extensible: bool = False, format_tag: int = 3, frames: int = 1600) -> bytes:
+    if extensible:
+        guid = bytes((format_tag, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113))
+        fmt = (
+            struct.pack("<HHIIHHH", 0xFFFE, 1, 16000, 64000, 4, 32, 22)
+            + struct.pack("<HI", 32, 4)
+            + guid
+        )
+    else:
+        fmt = struct.pack("<HHIIHH", format_tag, 1, 16000, 64000, 4, 32)
+    data = b"\\x00" * (frames * 4)
+    chunks = b"fmt " + struct.pack("<I", len(fmt)) + fmt
+    chunks += b"data" + struct.pack("<I", len(data)) + data
+    return b"RIFF" + struct.pack("<I", 4 + len(chunks)) + b"WAVE" + chunks
+
+
 class FleursHumanGoldPackTests(unittest.TestCase):
     def setUp(self):
         self.rows = [
@@ -92,6 +109,16 @@ class FleursHumanGoldPackTests(unittest.TestCase):
             audio_type=FakeAudio,
             file_hasher=file_hash or (lambda path: PACK.CONFIGS["fa_ir"]["sha256"]),
         )
+
+    def test_audio_metadata_accepts_ieee_float_wav_without_reencoding(self):
+        self.assertEqual(PACK._audio_metadata(make_float_wav()), (16000, 1, 100))
+
+    def test_audio_metadata_accepts_extensible_ieee_float_wav(self):
+        self.assertEqual(PACK._audio_metadata(make_float_wav(extensible=True)), (16000, 1, 100))
+
+    def test_audio_metadata_rejects_unsupported_wav_encoding(self):
+        with self.assertRaisesRegex(ValueError, "unsupported FLEURS WAV encoding"):
+            PACK._audio_metadata(make_float_wav(format_tag=6))
 
     def test_exports_two_independent_transcript_blind_packs(self):
         with tempfile.TemporaryDirectory() as temporary:
