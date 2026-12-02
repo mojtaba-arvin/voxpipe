@@ -214,9 +214,13 @@ func sanitizeAuditMetadata(metadata map[string]any) map[string]any {
 	safe := make(map[string]any)
 	for key, value := range metadata {
 		switch key {
-		case "from", "to", "prior_state", "retention_expires_at":
+		case "from", "to", "prior_state", "retention_expires_at", "result_state":
 			if text, ok := value.(string); ok && len(text) <= 64 {
 				safe[key] = text
+			}
+		case "limit", "offset", "revision":
+			if number, ok := value.(int); ok && number >= 0 && number <= 10000 {
+				safe[key] = number
 			}
 		case "staging_deleted", "asset_deleted", "object_deleted":
 			if flag, ok := value.(bool); ok {
