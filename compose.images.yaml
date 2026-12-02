@@ -2,12 +2,12 @@
 # Pin VOXPIPE_API_IMAGE and VOXPIPE_WORKER_IMAGE to GHCR @sha256 digests.
 services:
   bootstrap:
-    image: ${VOXPIPE_WORKER_IMAGE:?set VOXPIPE_WORKER_IMAGE to a verified GHCR digest}
+    image: ${VOXPIPE_WORKER_IMAGE:?set VOXPIPE_WORKER_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-worker@sha256:<manifest-digest>}
     build: null
     pull_policy: always
 
   api:
-    image: ${VOXPIPE_API_IMAGE:?set VOXPIPE_API_IMAGE to a verified GHCR digest}
+    image: ${VOXPIPE_API_IMAGE:?set VOXPIPE_API_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-api@sha256:<manifest-digest>}
     build: null
     pull_policy: always
 
