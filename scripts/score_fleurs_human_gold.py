@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from eval.issue47.persian_normalization_diagnostics import POLICIES, score_rows  # noqa: E402
-from scripts.export_fleurs_human_gold_pack import CONFIG, DATASET_ID, LICENSE, REVISION  # noqa: E402
+from scripts.export_fleurs_human_gold_pack import CONFIG, CONFIGS, DATASET_ID, LICENSE, REVISION  # noqa: E402
 
 REPORT_SCHEMA = ROOT / "schemas" / "persian-human-gold-report.schema.json"
 UNCERTAINTY_VALUES = {"none", "low", "medium", "high"}
@@ -43,6 +43,27 @@ def _read_manifest(zip_path: Path) -> dict:
         raise ValueError(f"invalid annotation pack ZIP: {zip_path}") from exc
 
 
+def _verify_zip_contents(path: Path, manifest: dict) -> None:
+    expected_names = {
+        "manifest.json", "ATTRIBUTION.txt", "ANNOTATION_GUIDE.md", "annotations.csv",
+        *(clip["audio_file"] for clip in manifest["clips"]),
+    }
+    try:
+        with zipfile.ZipFile(path) as archive:
+            if set(archive.namelist()) != expected_names:
+                raise ValueError(f"{path} contains unexpected or missing members")
+            template_rows = list(csv.DictReader(archive.read("annotations.csv").decode("utf-8").splitlines()))
+            if len(template_rows) != 50 or any(row["transcription"] for row in template_rows):
+                raise ValueError(f"{path} annotation template is not blank and complete")
+            if {row["clip_id"] for row in template_rows} != {clip["clip_id"] for clip in manifest["clips"]}:
+                raise ValueError(f"{path} annotation template clip IDs do not match its manifest")
+            for clip in manifest["clips"]:
+                if _sha256(archive.read(clip["audio_file"])) != clip["audio_sha256"]:
+                    raise ValueError(f"{path} audio checksum mismatch for {clip['clip_id']}")
+    except (OSError, KeyError, zipfile.BadZipFile) as exc:
+        raise ValueError(f"unable to verify annotation pack ZIP: {path}") from exc
+
+
 def _canonical_manifest(manifest: dict) -> dict:
     return {
         "schema_version": manifest["schema_version"],
@@ -60,6 +81,10 @@ def _load_pack_provenance(pack_index_path: Path, pack_a_path: Path, pack_b_path:
         raise ValueError("pack index does not match the pinned FLEURS dataset revision")
     if index.get("config") != CONFIG or index.get("split") != "test" or index.get("sample_count") != 50:
         raise ValueError("pack index does not match the fixed fa_ir test-split 50-clip contract")
+    if index.get("source_parquet_sha256") != CONFIGS[CONFIG]["sha256"]:
+        raise ValueError("pack index source Parquet digest does not match the pinned FLEURS file")
+    if index.get("selection_algorithm") != "sha256-sort-v1" or not index.get("seed"):
+        raise ValueError("pack index selection provenance is incomplete")
     pack_paths = {"assignment-a": Path(pack_a_path), "assignment-b": Path(pack_b_path)}
     manifests = {}
     for pack_id, path in pack_paths.items():
@@ -81,6 +106,11 @@ def _load_pack_provenance(pack_index_path: Path, pack_a_path: Path, pack_b_path:
             raise ValueError("annotation pack license mismatch")
         if manifest.get("sample_count") != 50 or len(manifest.get("clips", [])) != 50:
             raise ValueError("annotation pack must contain exactly 50 clips")
+        if manifest.get("selection_seed") != index.get("seed") or manifest.get("selection_algorithm") != index.get("selection_algorithm"):
+            raise ValueError("annotation pack selection provenance does not match pack-index.json")
+        if manifest.get("dataset", {}).get("source_parquet_sha256") != index.get("source_parquet_sha256"):
+            raise ValueError("annotation pack source Parquet digest does not match pack-index.json")
+        _verify_zip_contents(path, manifest)
         manifests[pack_id] = manifest
 
     canonical_a = _canonical_manifest(manifests["assignment-a"])
@@ -120,6 +150,27 @@ def _read_annotation_csv(path: Path, expected_ids: set[str], *, transcript_colum
         extra = len(set(transcripts) - expected_ids)
         raise ValueError(f"{path} clip coverage mismatch: {missing} missing, {extra} unexpected")
     return transcripts, {level: uncertainty.get(level, 0) for level in sorted(UNCERTAINTY_VALUES)}
+
+
+def _read_model_hypotheses(path: Path, expected_ids: set[str]) -> dict[str, str]:
+    hypotheses: dict[str, str] = {}
+    with Path(path).open("r", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if not reader.fieldnames or not {"clip_id", "hypothesis"}.issubset(set(reader.fieldnames)):
+            raise ValueError(f"{path} must contain clip_id and hypothesis columns")
+        for row in reader:
+            clip_id = (row.get("clip_id") or "").strip()
+            if not clip_id or clip_id in hypotheses:
+                raise ValueError(f"{path} contains an empty or duplicate clip_id")
+            hypothesis = row.get("hypothesis")
+            if not isinstance(hypothesis, str):
+                raise ValueError(f"{path} has a missing hypothesis value for {clip_id}")
+            hypotheses[clip_id] = hypothesis
+    if set(hypotheses) != expected_ids:
+        missing = len(expected_ids - set(hypotheses))
+        extra = len(set(hypotheses) - expected_ids)
+        raise ValueError(f"{path} clip coverage mismatch: {missing} missing, {extra} unexpected")
+    return hypotheses
 
 
 def _load_attestations(path: Path) -> dict:
@@ -184,9 +235,7 @@ def build_report(
     if model_hypotheses_path is not None:
         if not model_id or not model_revision:
             raise ValueError("model_id and model_revision are required with model hypotheses")
-        hypotheses, _ = _read_annotation_csv(
-            model_hypotheses_path, clip_ids, transcript_column="hypothesis"
-        )
+        hypotheses = _read_model_hypotheses(model_hypotheses_path, clip_ids)
         model_scored_clip_count = len(hypotheses)
         model_transcription_failure_count = sum(not text.strip() for text in hypotheses.values())
         model_metrics = _compact_metrics(
