@@ -464,29 +464,6 @@ components:
         type: string
         format: uuid
   schemas:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-  parameters:
-    IdempotencyKey:
-      name: Idempotency-Key
-      in: header
-      required: true
-      schema:
-        type: string
-        minLength: 16
-        maxLength: 128
-        pattern: '^[A-Za-z0-9._:-]+$'
-    SessionId:
-      name: session_id
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-  schemas:
     CreateIngestionRequest:
       type: object
       additionalProperties: false
@@ -896,7 +873,6 @@ components:
         message:
           type: string
 
-  responses:
   responses:
     InvalidRequest:
       description: Request validation failed
