@@ -196,7 +196,6 @@ func (s *PostgresStore) GetTranscriptByAsset(
 		"revision": selectedRevision,
 		"asset_id": assetID,
 		"language": language,
-		"text": text,
 		"provider": provider,
 		"model": model,
 		"audio_sha256": audioSHA256,
@@ -206,6 +205,9 @@ func (s *PostgresStore) GetTranscriptByAsset(
 		"total_segments": totalSegments,
 		"offset": offset,
 		"limit": limit,
+	}
+	if offset == 0 {
+		result["text"] = text
 	}
 	if modelVersion != nil {
 		result["model_version"] = *modelVersion
