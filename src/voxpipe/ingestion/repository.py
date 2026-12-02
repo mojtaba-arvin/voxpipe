@@ -32,6 +32,8 @@ class IngestionRepositoryPort(Protocol):
     def list_expired_sessions(self, now: str, limit: int = 100, tenant_id: str | None = None) -> list[dict[str, Any]]: ...
     def record_audit_event(self, tenant_id: str, session_id: str | None, asset_id: str | None, event_type: str, outcome: str, error_code: str | None = None, metadata: dict[str, Any] | None = None) -> None: ...
     def list_expired_assets(self, now: str, limit: int = 100, tenant_id: str | None = None) -> list[dict[str, Any]]: ...
+    def claim_pending_erasures(self, tenant_id: str, worker_id: str, now: str, lease_expires_at: str, limit: int = 100) -> list[dict[str, Any]]: ...
+    def finish_erasure(self, tenant_id: str, erasure_id: str, worker_id: str, *, completed: bool, error_code: str | None, now: str, retry_at: str) -> bool: ...
 
 
 class TranscriptRepositoryPort(Protocol):
@@ -356,6 +358,68 @@ class SQLiteIngestionRepository:
             ).fetchall()
         return [json.loads(row["payload_json"]) for row in rows]
 
+    def claim_pending_erasures(
+        self, tenant_id: str, worker_id: str, now: str, lease_expires_at: str, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        if limit < 1:
+            raise ValueError("limit must be greater than zero")
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                """SELECT * FROM ingestion_erasures
+                WHERE tenant_id = ? AND (
+                    (state = 'accepted' AND available_at <= ?)
+                    OR (state = 'processing' AND lease_expires_at <= ?)
+                )
+                ORDER BY requested_at ASC LIMIT ?""",
+                (tenant_id, now, now, limit),
+            ).fetchall()
+            claimed = []
+            for row in rows:
+                cursor = connection.execute(
+                    """UPDATE ingestion_erasures
+                    SET state='processing', attempts=attempts+1, lease_owner=?,
+                        lease_expires_at=?, updated_at=?
+                    WHERE tenant_id=? AND erasure_id=? AND (
+                        (state='accepted' AND available_at<=?)
+                        OR (state='processing' AND lease_expires_at<=?)
+                    )""",
+                    (worker_id, lease_expires_at, now, tenant_id, row["erasure_id"], now, now),
+                )
+                if cursor.rowcount == 1:
+                    item = dict(row)
+                    item["state"] = "processing"
+                    item["attempts"] = int(row["attempts"]) + 1
+                    item["lease_owner"] = worker_id
+                    item["lease_expires_at"] = lease_expires_at
+                    claimed.append(item)
+            connection.commit()
+        return claimed
+
+    def finish_erasure(
+        self, tenant_id: str, erasure_id: str, worker_id: str, *,
+        completed: bool, error_code: str | None, now: str, retry_at: str,
+    ) -> bool:
+        with closing(self._connect()) as connection:
+            if completed:
+                cursor = connection.execute(
+                    """UPDATE ingestion_erasures
+                    SET state='completed', lease_owner=NULL, lease_expires_at=NULL,
+                        last_error_code=NULL, completed_at=?, updated_at=?
+                    WHERE tenant_id=? AND erasure_id=? AND state='processing' AND lease_owner=?""",
+                    (now, now, tenant_id, erasure_id, worker_id),
+                )
+            else:
+                cursor = connection.execute(
+                    """UPDATE ingestion_erasures
+                    SET state='accepted', lease_owner=NULL, lease_expires_at=NULL,
+                        last_error_code=?, available_at=?, updated_at=?
+                    WHERE tenant_id=? AND erasure_id=? AND state='processing' AND lease_owner=?""",
+                    (error_code or "ERASURE_CLEANUP_FAILED", retry_at, now, tenant_id, erasure_id, worker_id),
+                )
+            connection.commit()
+        return cursor.rowcount == 1
+
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self._path, timeout=30, isolation_level=None)
         connection.row_factory = sqlite3.Row
@@ -386,6 +450,26 @@ class SQLiteIngestionRepository:
                     payload_json TEXT NOT NULL,
                     UNIQUE (tenant_id, asset_id)
                 );
+                CREATE TABLE IF NOT EXISTS ingestion_erasures (
+                    erasure_id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    asset_id TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    lease_owner TEXT,
+                    lease_expires_at TEXT,
+                    last_error_code TEXT,
+                    requested_at TEXT NOT NULL,
+                    available_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    completed_at TEXT,
+                    UNIQUE (tenant_id, session_id),
+                    UNIQUE (tenant_id, idempotency_key)
+                );
+                CREATE INDEX IF NOT EXISTS idx_ingestion_erasures_claim
+                    ON ingestion_erasures (tenant_id, state, available_at, requested_at);
                 CREATE TABLE IF NOT EXISTS ingestion_audit_events (
                     event_id TEXT PRIMARY KEY,
                     tenant_id TEXT NOT NULL,
