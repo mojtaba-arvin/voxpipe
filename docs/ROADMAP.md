@@ -66,6 +66,7 @@ This roadmap is an executable sequence of phase gates, not a promise of dates. S
 
 - [x] Implement tenant-isolated transcript persistence and lifecycle (VP-0029; schema, forced RLS, append-only grants, source-asset deletion cascade, atomic revision create/read APIs, identical-retry idempotency, conflicting-content rejection, concurrent-writer and cross-tenant write/read tests; GitHub Actions run 44805144386 passed).
 - [x] Expose tenant-scoped lexical transcript search through Go HTTP API and MCP with a separate `transcript:read` scope, Persian query normalization, bounded pagination, transcript/asset/revision/language/speaker/time filters, PostgreSQL RLS and safe provenance (PR #111).
+- [ ] Expose complete ingestion result retrieval by session ID with a dedicated `transcript:result:read` scope, immutable revision pinning, bounded pagination, audit events and cross-tenant denial (VP-0032; PR pending).
 - [x] Complete tenant-scoped lexical transcript search and deterministic query-normalization regression coverage (VP-0030; see work ledger and CI evidence).
 - [x] Implement tenant-scoped hybrid/semantic retrieval foundations (VP-0031; PostgreSQL FTS + pgvector, deterministic RRF, Persian normalization, provenance, RLS, deletion and evaluator tests. Human-judged relevance metrics and production model selection are non-gating quality follow-ups).
 - PostgreSQL/pgvector was selected and implemented; evaluating dedicated vector engines is an optional future architecture exercise, not a milestone gate.
