@@ -11,12 +11,16 @@ The API does not apply database migrations at startup. Apply migrations with the
 
 ## Authentication
 
-Every route requires a bearer token and an explicit capability:
+Every authenticated route requires a bearer token and an explicit capability:
 - ingestion:write: create, upload, finalize, cancel.
 - ingestion:read: read ingestion status and public asset metadata.
-- transcript:read: search transcript segment text and provenance.
+- transcript:read: search transcript segment text and provenance, and run optional hybrid search.
+- transcript:index: index an immutable transcript revision for the configured local embedding model.
+- operations:read: read tenant-safe ingestion, job, queue, and worker aggregates.
 
-The initial authenticator accepts SHA-256 token digests mapped to tenant UUIDs and scopes. Configure VOXPIPE_API_TOKEN_HASHES as semicolon-separated entries:
+Production mode requires `VOXPIPE_AUTH_MODE=oidc`: the API validates RS256 JWT signatures against trusted JWKS, exact issuer and audience, expiry/not-before, UUID tenant mapping, and scopes, then performs per-request token introspection. Unknown key IDs trigger a JWKS refresh; inactive/revoked tokens and identity-provider failures fail closed. Configure the OIDC issuer, audience, JWKS URL, introspection URL, client ID and client secret as described below.
+
+`VOXPIPE_AUTH_MODE=static` is limited to controlled development/bootstrap use. It accepts SHA-256 token digests mapped to tenant UUIDs and scopes. Configure `VOXPIPE_API_TOKEN_HASHES` as semicolon-separated entries:
 
     <sha256-token-digest>:<tenant-uuid>:ingestion:read,ingestion:write,transcript:read
 
@@ -24,7 +28,7 @@ Generate the digest without writing the raw token to a file:
 
     printf %s "$VOXPIPE_API_TOKEN" | sha256sum
 
-Only the digest belongs in this mapping. The raw bearer token is supplied by the caller. Do not commit tokens or digests to the repository. The static digest map is a bootstrap adapter, not a full identity platform; production deployments should replace it with an OIDC/JWT authenticator that implements the same Authenticator interface and derives tenant/scopes from verified claims. Retention policy is deliberately not client-selectable until a policy registry and enforcement path are implemented.
+Only the digest belongs in this mapping. Never commit tokens or digests. Tenant identity and capabilities are derived from the verified bearer principal; consumers must not submit a tenant ID as an authorization decision. Retention policy remains server-controlled and is not client-selectable.
 
 ## Upload lifecycle
 
@@ -36,7 +40,7 @@ Only the digest belongs in this mapping. The raw bearer token is supplied by the
 
 The API returns after durable job submission. It never holds the upload HTTP request open while FFmpeg or model processing runs. Interrupted transfers remove their temporary file; the client retries the complete upload from byte zero. Byte-range/resumable chunk uploads are deliberately deferred.
 
-## MCP agent interface\n\nThe MCP stdio adapter is a thin client of the authenticated Go API. Configure `VOXPIPE_MCP_API_URL` and `VOXPIPE_MCP_API_TOKEN`; the token's tenant and scopes are authoritative. The adapter exposes session creation, status, asset metadata lookup, asset metadata search and transcript-segment lexical search. It does not transfer audio bytes or access PostgreSQL directly. Asset and transcript search responses omit tenant IDs and private storage references. Semantic/vector hybrid search is not yet exposed through this API. See [MCP capability contract](mcp-capabilities.md).\n\n## First deployment topology
+## MCP agent interface\n\nThe MCP stdio adapter is a thin client of the authenticated Go API. Configure `VOXPIPE_MCP_API_URL` and `VOXPIPE_MCP_API_TOKEN`; the token's tenant and scopes are authoritative. The adapter exposes session creation, status, asset metadata lookup/search, transcript-segment lexical search, optional hybrid search (`transcript:read`), and explicit immutable-revision indexing (`transcript:index`). It does not transfer audio bytes or access PostgreSQL directly. Asset and transcript responses omit tenant IDs and private storage references. Hybrid search fails closed unless a local embedding model is explicitly provisioned and the tenant has an index for its exact model version. See [MCP capability contract](mcp-capabilities.md).\n\n## First deployment topology
 
 The first staging adapter is a local filesystem. The Go API and Python worker must run on the same host and use the exact same VOXPIPE_STAGING_ROOT. This is a single-node topology; do not run API and workers on separate hosts or claim horizontal scalability until a shared object-storage staging adapter is implemented.
 

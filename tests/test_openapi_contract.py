@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+import json
+import re
+import unittest
+from pathlib import Path
+
+import yaml
+from openapi_spec_validator import validate
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC_PATH = ROOT / "contracts" / "openapi" / "ingestion.v1.yaml"
+ROUTES_PATH = ROOT / "internal" / "httpapi" / "server.go"
+
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    """Safe YAML loader that rejects duplicate mapping keys instead of silently overriding them."""
+
+
+def _construct_unique_mapping(loader: UniqueKeyLoader, node: yaml.MappingNode, deep: bool = False):
+    loader.flatten_mapping(node)
+    result = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in result:
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping",
+                node.start_mark,
+                f"duplicate key {key!r}",
+                key_node.start_mark,
+            )
+        result[key] = loader.construct_object(value_node, deep=deep)
+    return result
+
+
+UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
+)
+
+
+class OpenAPIConsumerContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        with SPEC_PATH.open(encoding="utf-8") as stream:
+            cls.spec = yaml.load(stream, Loader=UniqueKeyLoader)
+
+    def test_openapi_document_is_valid_and_all_references_resolve(self) -> None:
+        validate(self.spec)
+
+    def test_every_registered_http_route_is_documented_once(self) -> None:
+        source = ROUTES_PATH.read_text(encoding="utf-8")
+        registered = set(
+            re.findall(r'mux\.HandleFunc\("(GET|POST|PUT|DELETE) ([^"]+)"', source)
+        )
+        documented = {
+            (method.upper(), path)
+            for path, path_item in self.spec["paths"].items()
+            for method in ("get", "post", "put", "delete")
+            if method in path_item
+        }
+        self.assertEqual(documented, registered)
+
+    def test_operation_ids_are_unique_and_every_operation_has_one(self) -> None:
+        operation_ids = [
+            operation["operationId"]
+            for path_item in self.spec["paths"].values()
+            for method, operation in path_item.items()
+            if method in {"get", "post", "put", "delete"}
+        ]
+        self.assertEqual(len(operation_ids), len(set(operation_ids)))
+        self.assertTrue(operation_ids)
+
+    def test_consumer_contract_version_and_authentication_boundaries(self) -> None:
+        self.assertEqual(self.spec["openapi"], "3.1.0")
+        self.assertEqual(self.spec["info"]["version"], "1.2.0")
+        self.assertEqual(self.spec["security"], [{"bearerAuth": []}])
+        self.assertEqual(
+            self.spec["paths"]["/health/live"]["get"]["security"], []
+        )
+        self.assertEqual(
+            self.spec["paths"]["/v1/ingestions"]["post"]["x-required-scope"],
+            "ingestion:write",
+        )
+        expected_scopes = {
+            ("/v1/ingestions", "post"): "ingestion:write",
+            ("/v1/ingestions/{session_id}/content", "put"): "ingestion:write",
+            ("/v1/ingestions/{session_id}/finalize", "post"): "ingestion:write",
+            ("/v1/ingestions/{session_id}", "get"): "ingestion:read",
+            ("/v1/ingestions/{session_id}", "delete"): "ingestion:write",
+            ("/v1/assets/{asset_id}", "get"): "ingestion:read",
+            ("/v1/assets/search", "get"): "ingestion:read",
+            ("/v1/transcripts/search", "get"): "transcript:read",
+            ("/v1/retrieval/hybrid-search", "post"): "transcript:read",
+            ("/v1/transcripts/{transcript_id}/index", "post"): "transcript:index",
+            ("/v1/operations/ingestion/summary", "get"): "operations:read",
+        }
+        for (path, method), scope in expected_scopes.items():
+            self.assertEqual(self.spec["paths"][path][method]["x-required-scope"], scope)
+
+    def test_job_status_is_reachable_through_tenant_scoped_ingestion_status(self) -> None:
+        status = self.spec["paths"]["/v1/ingestions/{session_id}"]["get"]
+        schema = self.spec["components"]["schemas"]["IngestionStatus"]
+        self.assertEqual(status["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+                         "#/components/schemas/IngestionStatus")
+        self.assertIn("job", schema["properties"])
+        self.assertIn("last_error_code", schema["properties"]["job"]["properties"])
+        self.assertIn("failure", schema["properties"])
+        self.assertEqual(schema["properties"]["state"]["enum"],
+                         ["created", "receiving", "finalizing", "queued", "processing", "completed", "failed", "cancelled", "expired"])
+
+    def test_nullable_response_fields_match_runtime_payloads(self) -> None:
+        schemas = self.spec["components"]["schemas"]
+        self.assertEqual(
+            schemas["IngestionStatus"]["properties"]["job"]["properties"]["last_error_code"]["type"],
+            ["string", "null"],
+        )
+        self.assertEqual(
+            schemas["TranscriptSearchItem"]["properties"]["speaker_id"]["type"],
+            ["string", "null"],
+        )
+        self.assertEqual(
+            schemas["HybridSearchResponse"]["properties"]["items"]["items"]["properties"]["speaker_id"]["type"],
+            ["string", "null"],
+        )
+        self.assertEqual(
+            schemas["AssetMetadata"]["properties"]["retention_expires_at"]["type"],
+            ["string", "null"],
+        )
+
+    def test_public_response_schemas_do_not_expose_tenant_or_storage_internals(self) -> None:
+        schemas = json.dumps(self.spec["components"]["schemas"])
+        for forbidden in ('"tenant_id"', '"object_key"', '"staging_reference"', '"storage_path"', '"storage_key"'):
+            self.assertNotIn(forbidden, schemas)
+        self.assertIn("recorded_at", self.spec["components"]["schemas"]["AssetMetadata"]["properties"]["source"]["properties"])
+
+
+if __name__ == "__main__":
+    unittest.main()

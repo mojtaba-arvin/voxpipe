@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: VoxPipe Ingestion API
+  title: VoxPipe Consumer API
   version: 1.2.0
-  description: Authenticated, tenant-scoped batch media ingestion. Production uses OIDC JWTs with introspection; audio bytes are streamed separately from JSON metadata.
+  description: Versioned, authenticated API for independent audio ingestion, durable processing status, asset metadata, transcript search, and optional local hybrid retrieval. Tenant identity is derived from the verified bearer principal. VoxPipe does not own end-user accounts, devices, billing, or product recording-library workflows.
 servers:
   - url: https://api.example.invalid
 security:
@@ -11,6 +11,7 @@ paths:
   /v1/ingestions:
     post:
       operationId: createIngestion
+      x-required-scope: ingestion:write
       summary: Create or retrieve an idempotent upload session
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -44,6 +45,7 @@ paths:
   /v1/ingestions/{session_id}/content:
     put:
       operationId: uploadIngestionContent
+      x-required-scope: ingestion:write
       summary: Stream media bytes into the private staging area
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -72,6 +74,7 @@ paths:
   /v1/ingestions/{session_id}/finalize:
     post:
       operationId: finalizeIngestion
+      x-required-scope: ingestion:write
       summary: Validate upload completeness and enqueue durable processing
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -89,6 +92,7 @@ paths:
   /v1/assets/{asset_id}:
     get:
       operationId: getAsset
+      x-required-scope: ingestion:read
       summary: Get tenant-scoped public asset metadata
       parameters:
         - name: asset_id
@@ -111,6 +115,7 @@ paths:
   /v1/assets/search:
     get:
       operationId: searchAssets
+      x-required-scope: ingestion:read
       summary: Search tenant-scoped asset metadata
       description: Searches asset ID, source kind, MIME type, container format, and codec. This is not transcript or semantic search.
       parameters:
@@ -151,6 +156,7 @@ paths:
   /v1/transcripts/search:
     get:
       operationId: searchTranscriptSegments
+      x-required-scope: transcript:read
       summary: Search tenant-scoped transcript segments
       description: Requires the separate transcript:read capability. Uses Persian-normalized PostgreSQL lexical full-text search; does not expose tenant IDs, audio hashes or storage references.
       parameters:
@@ -202,7 +208,50 @@ paths:
             type: string
             minLength: 2
             maxLength: 35
-            pattern: '^[A-Za-z0-9][A-Za-z0-9-]{1,34}      operationId: getIngestion
+            pattern: '^[A-Za-z0-9][A-Za-z0-9-]{1,34}$'
+        - name: speaker_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: start_ms
+          in: query
+          required: false
+          description: Return segments whose end_ms is at or after this value.
+          schema:
+            type: integer
+            minimum: 0
+        - name: end_ms
+          in: query
+          required: false
+          description: Return segments whose start_ms is before this value.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Matching transcript segments and safe provenance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscriptSearchResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: Search backend failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/ingestions/{session_id}:
+    get:
+      operationId: getIngestion
+      x-required-scope: ingestion:read
       summary: Read the caller tenant's ingestion status
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -217,6 +266,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     delete:
       operationId: cancelIngestion
+      x-required-scope: ingestion:write
       summary: Cancel a non-terminal ingestion session and its job
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -230,6 +280,7 @@ paths:
   /v1/retrieval/hybrid-search:
     post:
       operationId: searchHybridTranscripts
+      x-required-scope: transcript:read
       summary: Search transcript segments using lexical and local-vector retrieval
       description: Requires transcript:read. Tenant identity is derived from the bearer principal. Local model configuration is mandatory; the endpoint fails closed when no pre-provisioned model is configured.
       requestBody:
@@ -264,6 +315,7 @@ paths:
   /v1/transcripts/{transcript_id}/index:
     post:
       operationId: indexTranscriptRevision
+      x-required-scope: transcript:index
       summary: Idempotently index one immutable transcript revision
       description: Requires transcript:index. Uses only the deployment-configured local embedding model; vectors are bound to immutable source text and model version.
       parameters:
@@ -304,6 +356,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /v1/operations/ingestion/summary:
+    get:
+      operationId: getIngestionOperationsSummary
+      x-required-scope: operations:read
+      summary: Get tenant-scoped aggregate ingestion and worker health
+      description: Returns bounded aggregate counts and ages only; no audio, transcript text, tenant identifiers, worker identifiers, or storage references.
+      parameters:
+        - name: window_hours
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 168
+            default: 24
+      responses:
+        '200':
+          description: Tenant-scoped operational aggregates
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationsSummary'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: Operational summary is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health/live:
+    get:
+      operationId: getLiveness
+      summary: Check process liveness
+      security: []
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+  /health/ready:
+    get:
+      operationId: getReadiness
+      summary: Check database and object-storage readiness
+      security: []
+      responses:
+        '200':
+          description: Required dependencies are ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+        '503':
+          description: One or more required dependencies are not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+  /health/dependencies:
+    get:
+      operationId: getDependencyReadiness
+      summary: Get content-free dependency readiness
+      security: []
+      responses:
+        '200':
+          description: Dependency readiness states
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DependencyHealth'
+        '503':
+          description: One or more required dependencies are not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DependencyHealth'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -402,6 +538,7 @@ components:
           format: uuid
         state:
           type: string
+          enum: [created, receiving, finalizing, queued, processing, completed, failed, cancelled, expired]
         job:
           type: object
           properties:
@@ -416,7 +553,7 @@ components:
             max_attempts:
               type: integer
             last_error_code:
-              type: string
+              type: [string, "null"]
         asset_id:
           type: string
           format: uuid
@@ -446,6 +583,9 @@ components:
           properties:
             kind:
               type: string
+            recorded_at:
+              type: string
+              format: date-time
         media:
           type: object
           properties:
@@ -481,7 +621,7 @@ components:
         retention_policy_id:
           type: string
         retention_expires_at:
-          type: string
+          type: [string, "null"]
           format: date-time
     TranscriptSearchResponse:
       type: object
@@ -527,7 +667,7 @@ components:
         text:
           type: string
         speaker_id:
-          type: string
+          type: [string, "null"]
           format: uuid
         rank:
           type: number
@@ -558,372 +698,7 @@ components:
           type: string
           minLength: 2
           maxLength: 35
-          pattern: '^[A-Za-z0-9][A-Za-z0-9-]{1,34}      type: object
-      additionalProperties: false
-      required: [code, message]
-      properties:
-        code:
-          type: string
-        message:
-          type: string
-  responses:
-    InvalidRequest:
-      description: Request validation failed
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Unauthorized:
-      description: Missing or invalid credentials
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Forbidden:
-      description: Authenticated principal lacks the required capability
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    NotFound:
-      description: Resource does not exist in the authenticated tenant
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Conflict:
-      description: Idempotency, lifecycle, or concurrent update conflict
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    PayloadTooLarge:
-      description: Upload exceeds configured or declared byte limit
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-
-    UploadTimeout:
-      description: Upload exceeded the configured inactivity or total duration deadline
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    RateLimited:
-      description: Tenant upload quota or ingestion rate limit was exceeded
-      headers:
-        Retry-After:
-          schema:
-            type: integer
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-
-        - name: speaker_id
-          in: query
-          required: false
-          schema:
-            type: string
-            format: uuid
-        - name: start_ms
-          in: query
-          required: false
-          description: Return segments whose end_ms is at or after this value.
-          schema:
-            type: integer
-            minimum: 0
-        - name: end_ms
-          in: query
-          required: false
-          description: Return segments whose start_ms is before this value.
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        '200':
-          description: Matching transcript segments and safe provenance
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TranscriptSearchResponse'
-        '400':
-          $ref: '#/components/responses/InvalidRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          description: Search backend failed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /v1/ingestions/{session_id}:
-    get:
-      operationId: getIngestion
-      summary: Read the caller tenant's ingestion status
-      parameters:
-        - $ref: '#/components/parameters/SessionId'
-      responses:
-        '200':
-          description: Current session and optional job status
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/IngestionStatus'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    delete:
-      operationId: cancelIngestion
-      summary: Cancel a non-terminal ingestion session and its job
-      parameters:
-        - $ref: '#/components/parameters/SessionId'
-      responses:
-        '202':
-          description: Cancellation accepted
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-  parameters:
-    IdempotencyKey:
-      name: Idempotency-Key
-      in: header
-      required: true
-      schema:
-        type: string
-        minLength: 16
-        maxLength: 128
-        pattern: '^[A-Za-z0-9._:-]+$'
-    SessionId:
-      name: session_id
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-  schemas:
-    CreateIngestionRequest:
-      type: object
-      additionalProperties: false
-      required: [expected_size_bytes, expected_sha256, source]
-      properties:
-        expected_size_bytes:
-          type: integer
-          minimum: 1
-        expected_sha256:
-          type: string
-          pattern: '^[a-f0-9]{64}$'
-        content_type_hint:
-          type: string
-          maxLength: 128
-        source:
-          type: object
-          additionalProperties: false
-          required: [kind]
-          properties:
-            kind:
-              type: string
-              enum: [file_upload, device_capture, telephony, live_stream, import]
-            external_reference:
-              type: string
-              minLength: 1
-              maxLength: 2048
-            recorded_at:
-              type: string
-              format: date-time
-            declared_by:
-              type: string
-              maxLength: 256
-    IngestionSession:
-      type: object
-      additionalProperties: false
-      required: [session_id, state, expected_size_bytes, expected_sha256, upload_url]
-      properties:
-        session_id:
-          type: string
-          format: uuid
-        state:
-          type: string
-          enum: [created, receiving, finalizing, queued, processing, completed, failed, cancelled, expired]
-        expected_size_bytes:
-          type: integer
-        expected_sha256:
-          type: string
-        upload_url:
-          type: string
-          format: uri-reference
-    AcceptedJob:
-      type: object
-      additionalProperties: false
-      required: [session_id, job_id, state]
-      properties:
-        session_id:
-          type: string
-          format: uuid
-        job_id:
-          type: string
-          format: uuid
-        state:
-          type: string
-          enum: [pending, leased, completed, dead, cancelled]
-    IngestionStatus:
-      type: object
-      additionalProperties: false
-      required: [session_id, state, created_at, updated_at]
-      properties:
-        session_id:
-          type: string
-          format: uuid
-        state:
-          type: string
-        job:
-          type: object
-          properties:
-            job_id:
-              type: string
-              format: uuid
-            state:
-              type: string
-              enum: [pending, leased, completed, dead, cancelled]
-            attempts:
-              type: integer
-            max_attempts:
-              type: integer
-            last_error_code:
-              type: string
-        asset_id:
-          type: string
-          format: uuid
-        failure:
-          type: object
-          properties:
-            code:
-              type: string
-            retryable:
-              type: boolean
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    AssetMetadata:
-      type: object
-      additionalProperties: false
-      required: [asset_id, source, media, integrity, state, created_at, updated_at]
-      properties:
-        asset_id:
-          type: string
-          format: uuid
-        source:
-          type: object
-          properties:
-            kind:
-              type: string
-        media:
-          type: object
-          properties:
-            mime_type:
-              type: string
-            container_format:
-              type: string
-            codec:
-              type: string
-            duration_ms:
-              type: integer
-            size_bytes:
-              type: integer
-            sample_rate_hz:
-              type: integer
-            channels:
-              type: integer
-        integrity:
-          type: object
-          properties:
-            algorithm:
-              type: string
-            digest:
-              type: string
-        state:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-        retention_policy_id:
-          type: string
-        retention_expires_at:
-          type: string
-          format: date-time
-    Error:
-      type: object
-      additionalProperties: false
-      required: [code, message]
-      properties:
-        code:
-          type: string
-        message:
-          type: string
-  responses:
-    InvalidRequest:
-      description: Request validation failed
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Unauthorized:
-      description: Missing or invalid credentials
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    NotFound:
-      description: Resource does not exist in the authenticated tenant
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Conflict:
-      description: Idempotency, lifecycle, or concurrent update conflict
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    PayloadTooLarge:
-      description: Upload exceeds configured or declared byte limit
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-
-    UploadTimeout:
-      description: Upload exceeded the configured inactivity or total duration deadline
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    RateLimited:
-      description: Tenant upload quota or ingestion rate limit was exceeded
-      headers:
-        Retry-After:
-          schema:
-            type: integer
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-
+          pattern: '^[A-Za-z0-9][A-Za-z0-9-]{1,34}$'
         speaker_id:
           type: string
           format: uuid
@@ -969,7 +744,7 @@ components:
               language:
                 type: string
               speaker_id:
-                type: string
+                type: [string, "null"]
                 format: uuid
               fused_score:
                 type: number
@@ -994,6 +769,104 @@ components:
           type: string
         model_version:
           type: string
+
+    OperationsSummary:
+      type: object
+      additionalProperties: false
+      required: [window_hours, observed_at, ingestions, jobs, queue, workers]
+      properties:
+        window_hours:
+          type: integer
+        observed_at:
+          type: string
+          format: date-time
+        ingestions:
+          type: object
+          required: [total, by_state]
+          properties:
+            total:
+              type: integer
+            by_state:
+              type: object
+              additionalProperties:
+                type: integer
+        jobs:
+          type: object
+          required: [total, by_state, retry_count, processing_failure_count, completed_processing_seconds_avg]
+          properties:
+            total:
+              type: integer
+            by_state:
+              type: object
+              additionalProperties:
+                type: integer
+            retry_count:
+              type: integer
+            processing_failure_count:
+              type: integer
+            completed_processing_seconds_avg:
+              type: number
+        queue:
+          type: object
+          required: [pending_depth, oldest_pending_age_seconds, active_leases, expired_leases, dead_letter_count]
+          properties:
+            pending_depth:
+              type: integer
+            oldest_pending_age_seconds:
+              type: number
+            active_leases:
+              type: integer
+            expired_leases:
+              type: integer
+            dead_letter_count:
+              type: integer
+        workers:
+          type: object
+          required: [active, stale, idle, busy, stale_busy, oldest_busy_seconds, heartbeat_interval_seconds, stale_after_seconds]
+          properties:
+            active:
+              type: integer
+            stale:
+              type: integer
+            idle:
+              type: integer
+            busy:
+              type: integer
+            stale_busy:
+              type: integer
+            oldest_busy_seconds:
+              type: number
+            heartbeat_interval_seconds:
+              type: integer
+            stale_after_seconds:
+              type: integer
+    HealthStatus:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, ready, not_ready]
+    DependencyHealth:
+      type: object
+      additionalProperties: false
+      required: [status, dependencies]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        dependencies:
+          type: object
+          additionalProperties: false
+          required: [database, object_storage]
+          properties:
+            database:
+              type: string
+              enum: [ready, not_ready]
+            object_storage:
+              type: string
+              enum: [ready, not_ready]
     Error:
       type: object
       additionalProperties: false
@@ -1003,6 +876,7 @@ components:
           type: string
         message:
           type: string
+
   responses:
     InvalidRequest:
       description: Request validation failed
@@ -1058,305 +932,3 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
 
-        - name: speaker_id
-          in: query
-          required: false
-          schema:
-            type: string
-            format: uuid
-        - name: start_ms
-          in: query
-          required: false
-          description: Return segments whose end_ms is at or after this value.
-          schema:
-            type: integer
-            minimum: 0
-        - name: end_ms
-          in: query
-          required: false
-          description: Return segments whose start_ms is before this value.
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        '200':
-          description: Matching transcript segments and safe provenance
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TranscriptSearchResponse'
-        '400':
-          $ref: '#/components/responses/InvalidRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          description: Search backend failed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /v1/ingestions/{session_id}:
-    get:
-      operationId: getIngestion
-      summary: Read the caller tenant's ingestion status
-      parameters:
-        - $ref: '#/components/parameters/SessionId'
-      responses:
-        '200':
-          description: Current session and optional job status
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/IngestionStatus'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    delete:
-      operationId: cancelIngestion
-      summary: Cancel a non-terminal ingestion session and its job
-      parameters:
-        - $ref: '#/components/parameters/SessionId'
-      responses:
-        '202':
-          description: Cancellation accepted
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-  parameters:
-    IdempotencyKey:
-      name: Idempotency-Key
-      in: header
-      required: true
-      schema:
-        type: string
-        minLength: 16
-        maxLength: 128
-        pattern: '^[A-Za-z0-9._:-]+$'
-    SessionId:
-      name: session_id
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-  schemas:
-    CreateIngestionRequest:
-      type: object
-      additionalProperties: false
-      required: [expected_size_bytes, expected_sha256, source]
-      properties:
-        expected_size_bytes:
-          type: integer
-          minimum: 1
-        expected_sha256:
-          type: string
-          pattern: '^[a-f0-9]{64}$'
-        content_type_hint:
-          type: string
-          maxLength: 128
-        source:
-          type: object
-          additionalProperties: false
-          required: [kind]
-          properties:
-            kind:
-              type: string
-              enum: [file_upload, device_capture, telephony, live_stream, import]
-            external_reference:
-              type: string
-              minLength: 1
-              maxLength: 2048
-            recorded_at:
-              type: string
-              format: date-time
-            declared_by:
-              type: string
-              maxLength: 256
-    IngestionSession:
-      type: object
-      additionalProperties: false
-      required: [session_id, state, expected_size_bytes, expected_sha256, upload_url]
-      properties:
-        session_id:
-          type: string
-          format: uuid
-        state:
-          type: string
-          enum: [created, receiving, finalizing, queued, processing, completed, failed, cancelled, expired]
-        expected_size_bytes:
-          type: integer
-        expected_sha256:
-          type: string
-        upload_url:
-          type: string
-          format: uri-reference
-    AcceptedJob:
-      type: object
-      additionalProperties: false
-      required: [session_id, job_id, state]
-      properties:
-        session_id:
-          type: string
-          format: uuid
-        job_id:
-          type: string
-          format: uuid
-        state:
-          type: string
-          enum: [pending, leased, completed, dead, cancelled]
-    IngestionStatus:
-      type: object
-      additionalProperties: false
-      required: [session_id, state, created_at, updated_at]
-      properties:
-        session_id:
-          type: string
-          format: uuid
-        state:
-          type: string
-        job:
-          type: object
-          properties:
-            job_id:
-              type: string
-              format: uuid
-            state:
-              type: string
-              enum: [pending, leased, completed, dead, cancelled]
-            attempts:
-              type: integer
-            max_attempts:
-              type: integer
-            last_error_code:
-              type: string
-        asset_id:
-          type: string
-          format: uuid
-        failure:
-          type: object
-          properties:
-            code:
-              type: string
-            retryable:
-              type: boolean
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    AssetMetadata:
-      type: object
-      additionalProperties: false
-      required: [asset_id, source, media, integrity, state, created_at, updated_at]
-      properties:
-        asset_id:
-          type: string
-          format: uuid
-        source:
-          type: object
-          properties:
-            kind:
-              type: string
-        media:
-          type: object
-          properties:
-            mime_type:
-              type: string
-            container_format:
-              type: string
-            codec:
-              type: string
-            duration_ms:
-              type: integer
-            size_bytes:
-              type: integer
-            sample_rate_hz:
-              type: integer
-            channels:
-              type: integer
-        integrity:
-          type: object
-          properties:
-            algorithm:
-              type: string
-            digest:
-              type: string
-        state:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-        retention_policy_id:
-          type: string
-        retention_expires_at:
-          type: string
-          format: date-time
-    Error:
-      type: object
-      additionalProperties: false
-      required: [code, message]
-      properties:
-        code:
-          type: string
-        message:
-          type: string
-  responses:
-    InvalidRequest:
-      description: Request validation failed
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Unauthorized:
-      description: Missing or invalid credentials
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    NotFound:
-      description: Resource does not exist in the authenticated tenant
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Conflict:
-      description: Idempotency, lifecycle, or concurrent update conflict
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    PayloadTooLarge:
-      description: Upload exceeds configured or declared byte limit
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-
-    UploadTimeout:
-      description: Upload exceeded the configured inactivity or total duration deadline
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    RateLimited:
-      description: Tenant upload quota or ingestion rate limit was exceeded
-      headers:
-        Retry-After:
-          schema:
-            type: integer
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'

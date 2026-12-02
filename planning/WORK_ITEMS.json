@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-01",
+  "updated_at": "2026-12-02",
   "items": [
     {
       "id": "VP-0001",
@@ -1800,6 +1800,26 @@
         "Latest active PR #248 head b939e7efc70f4a27aa2db59adcb752d4cc0f3630 includes aggregate insertion/deletion/substitution counters, normalized reference-length buckets (1–5, 6–10, 11–20, 21+ words), and selected-sample independent-LID confidence bands (0.50–0.60 through 0.90–1.00), with null-safe schema handling and validation. All eight exact-head PR workflows passed (#46673567985, #46673568012, #46673568024, #46673568072, #46673568081, #46673568111, #46673568287, #46673568355). They skipped the secret-dependent real Common Voice run; no current-head aggregate strata values or causal diagnosis are available."
       ],
       "blocked_reason": "The aggregate diagnostic implementation is present and PR checks pass, but the exact-head trusted manual Common Voice workflow must run to generate the new aggregate counters/strata from the approved 50-clip sample. The connected GitHub integration cannot dispatch workflow_dispatch or inspect repository secrets. Do not infer a root cause from the existing 50-clip baseline or synthetic fixtures. Representative sampling, quality thresholds and any human-gold claim remain separately gated by #279 and require lawful data access, two independent Persian annotators and independent adjudication."
+    },
+    {
+      "id": "VP-0073",
+      "title": "Define human-reviewed Persian read-speech benchmark (issue #279)",
+      "phase": 11,
+      "priority": 73,
+      "status": "in_progress",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "Define the target population, eligibility/exclusion rules, and model-independent frozen sampling design for official Persian scripted read speech.",
+        "Verify dataset license, contributor consent/notice, annotation-processing rights, and intended publication rights before annotation.",
+        "Version the normalization, transcription, independent annotation, agreement, and adjudication protocol before final labeling.",
+        "Recruit two qualified independent Persian annotators and one independent adjudicator; measure agreement and adjudication outcomes.",
+        "Freeze a test split independent of model/prompt tuning and report aggregate WER/CER with uncertainty and provenance.",
+        "Keep audio, transcripts, clip/speaker identifiers, annotator identities, and per-example records private; publish approved aggregate-only evidence."
+      ],
+      "evidence": [
+        "Draft protocol in docs/evaluation/persian-read-speech-gold-protocol.md on PR #280; covers population, model-independent sampling, pilot/final split, sample-size precision, annotation/adjudication, normalization, scoring, privacy, and leakage controls."
+      ],
+      "blocked_reason": "Protocol documentation is drafted, but annotation must not begin until the applicable official dataset terms/contributor consent and intended processing/publication rights are explicitly verified, an access-controlled annotation environment is approved, and two qualified independent Persian annotators plus an independent adjudicator are confirmed. No human labels or gold metrics are available."
     }
   ]
 }

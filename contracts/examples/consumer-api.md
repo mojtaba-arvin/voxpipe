@@ -1,0 +1,83 @@
+# Independent Consumer API example
+
+This example uses only VoxPipe's public HTTP API. The caller's identity provider issues a bearer token that VoxPipe validates and maps to a tenant and capability set. The consumer must not send a tenant ID, storage key, object path, or product account/device identifier as an authorization decision.
+
+## Configure
+
+```bash
+export VOXPIPE_API_URL="http://127.0.0.1:8080"
+export VOXPIPE_API_TOKEN="<token-issued-for-a-tenant-with-ingestion-read-and-write>"
+export AUDIO_FILE="./sample.wav"
+export IDEMPOTENCY_KEY="$(python -c 'import uuid; print(uuid.uuid4())')"
+export AUDIO_SIZE="$(wc -c < "$AUDIO_FILE" | tr -d ' ')"
+export AUDIO_SHA256="$(sha256sum "$AUDIO_FILE" | cut -d ' ' -f 1)"
+```
+
+Use HTTPS outside a local development environment. The token must have `ingestion:write` for creation/upload/finalization and `ingestion:read` for status and asset lookup.
+
+## 1. Create an ingestion session
+
+```bash
+curl --fail-with-body --silent --show-error \
+  -X POST "$VOXPIPE_API_URL/v1/ingestions" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \
+  -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
+  -H "Content-Type: application/json" \
+  --data "$(python -c 'import json,os; print(json.dumps({"expected_size_bytes":int(os.environ["AUDIO_SIZE"]),"expected_sha256":os.environ["AUDIO_SHA256"],"source":{"kind":"file_upload"}}))')" \
+  > ingestion.json
+
+export SESSION_ID="$(python -c 'import json; print(json.load(open("ingestion.json"))["session_id"])')"
+export UPLOAD_URL="$(python -c 'import json; print(json.load(open("ingestion.json"))["upload_url"])')"
+```
+
+The response contains a session ID and an upload URL. The server owns the tenant association, asset ID, staging reference, and storage lifecycle.
+
+## 2. Upload the audio bytes
+
+```bash
+curl --fail-with-body --silent --show-error \
+  -X PUT "$VOXPIPE_API_URL$UPLOAD_URL" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary "@$AUDIO_FILE"
+```
+
+VoxPipe verifies the actual byte count and SHA-256 against the session declaration. Upload retry is whole-file and idempotent; byte-range resumable upload is not part of this API version.
+
+## 3. Finalize and create the durable processing job
+
+```bash
+curl --fail-with-body --silent --show-error \
+  -X POST "$VOXPIPE_API_URL/v1/ingestions/$SESSION_ID/finalize" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN"
+```
+
+The `202 Accepted` response includes `session_id`, `job_id`, and the initial job state. Processing continues asynchronously after the HTTP request returns.
+
+## 4. Poll session and job status
+
+```bash
+curl --fail-with-body --silent --show-error \
+  "$VOXPIPE_API_URL/v1/ingestions/$SESSION_ID" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN"
+```
+
+The tenant-scoped status response includes the session state and, when a job exists, its ID, state, attempt counts, and last stable error code. It may also include the accepted asset ID or a sanitized failure code/retryability flag. There is no separate public `/jobs/{id}` route in v1; the ingestion session is the status resource for its processing job.
+
+Session states: `created`, `receiving`, `finalizing`, `queued`, `processing`, `completed`, `failed`, `cancelled`, `expired`.
+
+Job states: `pending`, `leased`, `completed`, `dead`, `cancelled`.
+
+## Capabilities and boundaries
+
+| Capability | Scope |
+|---|---|
+| Create, upload, finalize, cancel | `ingestion:write` |
+| Read ingestion status and asset metadata | `ingestion:read` |
+| Search transcript segments | `transcript:read` |
+| Index an immutable transcript revision | `transcript:index` |
+| Tenant-safe queue/worker aggregates | `operations:read` |
+
+Asset and transcript responses intentionally omit tenant IDs and private storage references. Hybrid retrieval is optional and fails closed unless a local embedding model is explicitly provisioned and the tenant has an index for that model version.
+
+Stable URL major version: `/v1`. The OpenAPI document's `info.version` is the current contract revision, not a promise that the service has published a stable production release. Breaking changes require a new URL major version and migration guidance.

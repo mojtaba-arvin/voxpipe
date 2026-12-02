@@ -46,3 +46,9 @@ Terminal states are `completed`, `failed`, `cancelled`, and `expired`. A termina
 - `schemas/structured-intelligence.v1.schema.json` — typed entity, event, topic, relation, and action-item claims with exact segment character evidence and extractor provenance.
 
 Structured claims are not accepted on schema validity alone. The application must load the referenced immutable transcript revision under authenticated tenant scope and run the evidence validator; quotes must match the exact character offsets. Model output is untrusted data, never executable instructions. The schema intentionally carries no tenant identifier; tenant isolation belongs to the persistence/query boundary.
+
+## HTTP Consumer API
+
+- `openapi/ingestion.v1.yaml`: canonical OpenAPI 3.1 contract for the versioned authenticated Consumer API (including ingestion, durable job status, tenant-safe metadata/search, optional hybrid retrieval, operational aggregates, and health probes).
+- `examples/consumer-api.md`: end-to-end independent-consumer example for create, upload, finalize, and status polling.
+- The API derives tenant identity from the verified bearer principal. Public response schemas do not expose private storage references or tenant IDs.

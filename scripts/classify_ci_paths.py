@@ -19,12 +19,12 @@ def classify_validate_paths(paths: Iterable[str]) -> dict[str, bool]:
     }
     for path in paths:
         if (
-            path.startswith(("src/", "tests/", "eval/", "scripts/"))
+            path.startswith(("src/", "tests/", "eval/", "scripts/", "contracts/openapi/"))
             or path in {"pyproject.toml", "Makefile"}
             or path.startswith("requirements")
         ):
             flags["python"] = True
-        if path.startswith(("cmd/", "internal/", "migrations/")) or path in {"go.mod", "go.sum", "requirements-postgres.txt", "scripts/prepare_test_database.py"}:
+        if path.startswith(("cmd/", "internal/", "migrations/", "contracts/openapi/")) or path in {"go.mod", "go.sum", "requirements-postgres.txt", "scripts/prepare_test_database.py"}:
             flags["go"] = True
         if path.startswith(".github/workflows/"):
             flags["workflows"] = True
