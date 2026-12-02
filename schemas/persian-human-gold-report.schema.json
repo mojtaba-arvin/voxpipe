@@ -1,0 +1,403 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:persian-human-gold-report:v1",
+  "title": "VoxPipe aggregate-only Persian human-gold report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "dataset",
+    "pack_manifest_sha256",
+    "sample_count",
+    "annotation",
+    "inter_annotator_a_reference_b_hypothesis",
+    "inter_annotator_b_reference_a_hypothesis",
+    "model",
+    "warnings"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "human_gold_adjudicated",
+        "model_scored"
+      ]
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision",
+        "config",
+        "split",
+        "license",
+        "source_parquet_sha256"
+      ],
+      "properties": {
+        "id": {
+          "const": "google/fleurs"
+        },
+        "revision": {
+          "const": "6989e5bd2dc37546a93ae5d857bc04325e6a3738"
+        },
+        "config": {
+          "const": "fa_ir"
+        },
+        "split": {
+          "const": "test"
+        },
+        "license": {
+          "const": "CC-BY-4.0"
+        },
+        "source_parquet_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "pack_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "sample_count": {
+      "const": 50
+    },
+    "annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "annotator_a_completed",
+        "annotator_b_completed",
+        "adjudicated_completed",
+        "inter_annotator_scored_clip_count",
+        "adjudicator_reviewed_clip_count",
+        "uncertainty_counts",
+        "attestation"
+      ],
+      "properties": {
+        "annotator_a_completed": {
+          "const": 50
+        },
+        "annotator_b_completed": {
+          "const": 50
+        },
+        "adjudicated_completed": {
+          "const": 50
+        },
+        "inter_annotator_scored_clip_count": {
+          "const": 50
+        },
+        "adjudicator_reviewed_clip_count": {
+          "const": 50
+        },
+        "uncertainty_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "annotator_a",
+            "annotator_b",
+            "adjudication"
+          ],
+          "properties": {
+            "annotator_a": {
+              "$ref": "#/$defs/uncertainty"
+            },
+            "annotator_b": {
+              "$ref": "#/$defs/uncertainty"
+            },
+            "adjudication": {
+              "$ref": "#/$defs/uncertainty"
+            }
+          }
+        },
+        "attestation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "two_independent_annotators",
+            "no_asr_or_llm_assistance",
+            "independent_adjudicator"
+          ],
+          "properties": {
+            "two_independent_annotators": {
+              "const": true
+            },
+            "no_asr_or_llm_assistance": {
+              "const": true
+            },
+            "independent_adjudicator": {
+              "const": true
+            }
+          }
+        }
+      }
+    },
+    "inter_annotator_a_reference_b_hypothesis": {
+      "$ref": "#/$defs/metrics"
+    },
+    "inter_annotator_b_reference_a_hypothesis": {
+      "$ref": "#/$defs/metrics"
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision",
+        "scored_clip_count",
+        "transcription_failure_count",
+        "metrics"
+      ],
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scored_clip_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "transcription_failure_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "metrics": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/metric"
+          }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "uncertainty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "none",
+        "low",
+        "medium",
+        "high"
+      ],
+      "properties": {
+        "none": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "low": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "medium": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "high": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "version",
+        "wer",
+        "cer",
+        "word_errors",
+        "character_errors",
+        "word_insertions",
+        "word_deletions",
+        "word_substitutions",
+        "character_insertions",
+        "character_deletions",
+        "character_substitutions",
+        "reference_words",
+        "hypothesis_words",
+        "token_count_delta",
+        "reference_characters",
+        "cer_definition"
+      ],
+      "properties": {
+        "policy_id": {
+          "enum": [
+            "m1-nfkc-v1",
+            "fa-norm-v1",
+            "fa-nfc-zwnj-preserve-v1",
+            "fa-nfc-zwnj-boundary-v1",
+            "fa-nfc-zwnj-remove-v1",
+            "raw-nfc-whitespace-v1"
+          ]
+        },
+        "version": {
+          "const": "1"
+        },
+        "wer": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cer": {
+          "type": "number",
+          "minimum": 0
+        },
+        "word_errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "character_errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "word_insertions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "word_deletions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "word_substitutions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "character_insertions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "character_deletions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "character_substitutions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reference_words": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "hypothesis_words": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "token_count_delta": {
+          "type": "integer"
+        },
+        "reference_characters": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cer_definition": {
+          "enum": [
+            "character edit distance after removing ASCII spaces",
+            "character edit distance over space-joined normalized tokens",
+            "character edit distance over space-joined NFC whitespace tokens"
+          ]
+        }
+      }
+    },
+    "metrics": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {
+        "$ref": "#/$defs/metric"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "human_gold_adjudicated"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "model": {
+            "properties": {
+              "id": {
+                "type": "null"
+              },
+              "revision": {
+                "type": "null"
+              },
+              "scored_clip_count": {
+                "const": 0
+              },
+              "transcription_failure_count": {
+                "const": 0
+              },
+              "metrics": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "model_scored"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "model": {
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "revision": {
+                "type": "string",
+                "minLength": 1
+              },
+              "scored_clip_count": {
+                "const": 50
+              },
+              "metrics": {
+                "minItems": 6
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
