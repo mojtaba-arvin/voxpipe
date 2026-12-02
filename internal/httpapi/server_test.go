@@ -23,6 +23,13 @@ type memoryStore struct {
 	keys     map[string]string
 	jobs     map[string]map[string]any
 	transcriptResults []map[string]any
+	transcriptResult map[string]any
+	lastResultAsset string
+	lastResultTranscriptID *string
+	lastResultRevision *int
+	lastResultLimit int
+	lastResultOffset int
+	auditEvents []map[string]any
 	lastTranscriptQuery string
 	lastTranscriptTenant string
 	lastTranscriptFilters TranscriptSearchFilters
@@ -87,6 +94,16 @@ func (m *memoryStore) GetAsset(_ context.Context, tenant, id string) (map[string
 func (m *memoryStore) SearchAssets(_ context.Context, tenant, query string, limit int) ([]map[string]any, error) {
 	return []map[string]any{}, nil
 }
+func (m *memoryStore) GetTranscriptByAsset(_ context.Context, tenant, asset string, transcriptID *string, revision *int, limit, offset int) (map[string]any, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastResultAsset, m.lastResultTranscriptID, m.lastResultRevision = asset, transcriptID, revision
+	m.lastResultLimit, m.lastResultOffset = limit, offset
+	if m.transcriptResult == nil {
+		return nil, ErrNotFound
+	}
+	return cloneMap(m.transcriptResult), nil
+}
 func (m *memoryStore) SearchTranscriptSegments(_ context.Context, tenant, query string, filters TranscriptSearchFilters, limit, offset int) ([]map[string]any, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -106,7 +123,12 @@ func (m *memoryStore) GetOperationalSummary(_ context.Context, _ string, windowH
 }
 func (m *memoryStore) BeginUpload(_ context.Context, tenant, session, owner string, leaseSeconds, maxConcurrent int) error { return nil }
 func (m *memoryStore) EndUpload(_ context.Context, tenant, session, owner, outcome, errorCode string) error { return nil }
-func (m *memoryStore) RecordAuditEvent(_ context.Context, tenant, session, asset, eventType, outcome, errorCode string, metadata map[string]any) error { return nil }
+func (m *memoryStore) RecordAuditEvent(_ context.Context, tenant, session, asset, eventType, outcome, errorCode string, metadata map[string]any) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.auditEvents = append(m.auditEvents, map[string]any{"tenant_id":tenant,"session_id":session,"asset_id":asset,"event_type":eventType,"outcome":outcome,"error_code":errorCode,"metadata":cloneMap(metadata)})
+	return nil
+}
 func (m *memoryStore) Cancel(_ context.Context,tenant,id string)(string,error){
 	m.mu.Lock(); defer m.mu.Unlock()
 	key:=sessionKey(tenant,id); session,ok:=m.sessions[key]; if !ok { return "",ErrNotFound }
@@ -122,7 +144,7 @@ func testServer(t *testing.T) (*Server,*memoryStore,string,string) {
 	tenant:="11111111-1111-4111-8111-111111111111"
 	token:="voxpipe-test-token"
 	digest:=sha256.Sum256([]byte(token))
-	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,operations:read"})
+	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,transcript:result:read,operations:read"})
 	if err!=nil { t.Fatal(err) }
 	stager,err:=NewLocalStager(t.TempDir()); if err!=nil { t.Fatal(err) }
 	store:=newMemoryStore()
