@@ -10,6 +10,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from jsonschema import Draft202012Validator
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -17,6 +19,7 @@ from eval.issue47.persian_normalization_diagnostics import score_rows  # noqa: E
 from scripts.export_fleurs_human_gold_pack import CONFIG, CONFIGS, DATASET_ID, LICENSE, REVISION  # noqa: E402
 
 REPORT_SCHEMA = ROOT / "schemas" / "persian-human-gold-report.schema.json"
+PACK_SCHEMA = ROOT / "schemas" / "fleurs-human-gold-pack.schema.json"
 UNCERTAINTY_VALUES = {"none", "low", "medium", "high"}
 METRIC_FIELDS = (
     "wer", "cer", "word_errors", "character_errors",
@@ -94,6 +97,9 @@ def _load_pack_provenance(pack_index_path: Path, pack_a_path: Path, pack_b_path:
     if not isinstance(pack_entries, list) or len(pack_entries) != 2 or {item.get("pack_id") for item in pack_entries} != {"assignment-a", "assignment-b"}:
         raise ValueError("pack index must identify exactly assignment-a and assignment-b")
     pack_paths = {"assignment-a": Path(pack_a_path), "assignment-b": Path(pack_b_path)}
+    pack_schema = json.loads(PACK_SCHEMA.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(pack_schema)
+    pack_validator = Draft202012Validator(pack_schema)
     manifests = {}
     for pack_id, path in pack_paths.items():
         entry = next((item for item in index.get("packs", []) if item.get("pack_id") == pack_id), None)
@@ -102,6 +108,7 @@ def _load_pack_provenance(pack_index_path: Path, pack_a_path: Path, pack_b_path:
         if _file_sha256(path) != entry.get("sha256"):
             raise ValueError(f"{pack_id} ZIP digest does not match pack-index.json")
         manifest = _read_manifest(path)
+        pack_validator.validate(manifest)
         if manifest.get("pack_id") != pack_id:
             raise ValueError(f"ZIP manifest is not {pack_id}")
         if manifest.get("dataset", {}).get("id") != DATASET_ID:
@@ -330,8 +337,6 @@ def main() -> int:
         model_id=args.model_id,
         model_revision=args.model_revision,
     )
-    from jsonschema import Draft202012Validator
-
     schema = json.loads(REPORT_SCHEMA.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema).validate(report)
