@@ -1,0 +1,4 @@
+# Minimal CPU-only dependencies to export the pinned FLEURS audio-only annotation packs.
+datasets==5.2.0
+fsspec==2026.9.0
+huggingface-hub==2.5.0
