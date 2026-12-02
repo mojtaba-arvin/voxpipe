@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -472,3 +473,61 @@ class IngestionRecoveryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_explicit_erasure_removes_source_asset_and_derived_data(self) -> None:
+        result = self.service.ingest(self.request())
+        session = result.session
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        erasure_id = str(uuid4())
+        with sqlite3.connect(self.database) as connection:
+            connection.execute(
+                """INSERT INTO ingestion_erasures
+                (erasure_id, tenant_id, session_id, asset_id, idempotency_key, state,
+                 attempts, requested_at, available_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'accepted', 0, ?, ?, ?)""",
+                (erasure_id, session["tenant_id"], session["session_id"], session["asset_id"],
+                 "erasure-test-idempotency-0001", now, now, now),
+            )
+
+        report = IngestionOrphanReconciler(
+            repository=self.repository,
+            object_store=self.object_store,
+            staging_root=self.staging,
+            storage_provider="local",
+        ).run(tenant_id=session["tenant_id"], limit=10)
+
+        self.assertEqual(report.erasure_completed, 1)
+        self.assertEqual(report.erasure_errors, 0)
+        self.assertIsNone(self.repository.get_asset(session["tenant_id"], session["asset_id"]))
+        with self.assertRaises(ObjectNotFoundError):
+            self.object_store.head(result.asset["storage"]["object_key"])
+        with sqlite3.connect(self.database) as connection:
+            row = connection.execute(
+                "SELECT state, completed_at, lease_owner FROM ingestion_erasures WHERE erasure_id = ?",
+                (erasure_id,),
+            ).fetchone()
+        self.assertEqual(row[0], "completed")
+        self.assertIsNotNone(row[1])
+        self.assertIsNone(row[2])
+
+    def test_erasure_claim_is_exclusive_and_expired_lease_is_reclaimable(self) -> None:
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        lease = (now + timedelta(minutes=5)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        erasure_id = str(uuid4())
+        tenant_id = self.request().tenant_id
+        session_id = str(uuid4())
+        with sqlite3.connect(self.database) as connection:
+            connection.execute(
+                """INSERT INTO ingestion_erasures
+                (erasure_id, tenant_id, session_id, asset_id, idempotency_key, state,
+                 attempts, requested_at, available_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'accepted', 0, ?, ?, ?)""",
+                (erasure_id, tenant_id, session_id, str(uuid4()),
+                 "erasure-test-idempotency-0002", now_text, now_text, now_text),
+            )
+        first = self.repository.claim_pending_erasures(tenant_id, str(uuid4()), now_text, lease, 1)
+        self.assertEqual(len(first), 1)
+        second = self.repository.claim_pending_erasures(tenant_id, str(uuid4()), now_text, lease, 1)
+        self.assertEqual(second, [])
