@@ -155,6 +155,53 @@ jobs:
           trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
           trivy image --platform linux/arm64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
 
+      - name: Smoke-test digest-based Compose deployment before version-tag promotion
+        shell: bash
+        env:
+          VOXPIPE_API_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-api@${{ steps.api-build.outputs.digest }}
+          VOXPIPE_WORKER_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@${{ steps.worker-build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          export APP_DB_PASSWORD="$(openssl rand -hex 24)"
+          export TENANT_ID="11111111-1111-4111-8111-111111111111"
+          api_token="$(openssl rand -hex 32)"
+          token_digest="$(printf '%s' "$api_token" | sha256sum | awk '{print $1}')"
+          export API_TOKEN_HASHES="$token_digest:$TENANT_ID:ingestion:read,ingestion:write,transcript:read,transcript:index,operations:read"
+          export COMPOSE_PROJECT_NAME="voxpipe-oci-smoke-$GITHUB_RUN_ID"
+          compose=(docker compose -f compose.yaml -f compose.images.yaml)
+          cleanup() {
+            "${compose[@]}" down --volumes --remove-orphans || true
+          }
+          trap cleanup EXIT
+
+          "${compose[@]}" config --format json > "$RUNNER_TEMP/voxpipe-compose-images.json"
+          python - "$RUNNER_TEMP/voxpipe-compose-images.json" "$VOXPIPE_API_IMAGE" "$VOXPIPE_WORKER_IMAGE" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          expected = {
+              "bootstrap": sys.argv[3],
+              "api": sys.argv[2],
+              "worker": sys.argv[3],
+          }
+          for name, image in expected.items():
+              service = config["services"][name]
+              if service.get("build") is not None:
+                  raise SystemExit(f"{name} unexpectedly retains a build context")
+              if service.get("image") != image:
+                  raise SystemExit(f"{name} is not pinned to its candidate image digest")
+          print("Published Compose overlay resolves only digest-pinned application images.")
+          PY
+
+          if ! "${compose[@]}" up -d --wait --wait-timeout 180; then
+            "${compose[@]}" logs --no-color --tail=100
+            exit 1
+          fi
+          curl --fail --silent --show-error http://127.0.0.1:8080/health/ready
+          "${compose[@]}" ps
       - name: Generate downloadable CycloneDX SBOMs
         id: sbom
         shell: bash
