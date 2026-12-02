@@ -16,7 +16,7 @@ from typing import Callable
 
 from jsonschema import Draft202012Validator
 
-from eval.issue47.qwen_transcription import edit_operation_counts, normalize_text
+from eval.issue47.qwen_transcription import normalize_text
 from scripts.benchmark_stt import normalize as normalize_fa_norm_v1
 from scripts.benchmark_stt import normalize_raw
 
@@ -82,6 +82,45 @@ POLICIES: tuple[tuple[str, str, str, Callable[[str], list[str]], bool], ...] = (
 )
 
 
+def _directional_edit_operation_counts(reference: list[str], hypothesis: list[str]) -> dict[str, int]:
+    """Count insertions/deletions from reference to hypothesis without swapping inputs."""
+    rows, columns = len(reference), len(hypothesis)
+    costs = [[0] * (columns + 1) for _ in range(rows + 1)]
+    for i in range(1, rows + 1):
+        costs[i][0] = i
+    for j in range(1, columns + 1):
+        costs[0][j] = j
+    for i in range(1, rows + 1):
+        for j in range(1, columns + 1):
+            substitution_cost = 0 if reference[i - 1] == hypothesis[j - 1] else 1
+            costs[i][j] = min(
+                costs[i - 1][j] + 1,
+                costs[i][j - 1] + 1,
+                costs[i - 1][j - 1] + substitution_cost,
+            )
+    counts = {"insertions": 0, "deletions": 0, "substitutions": 0}
+    i, j = rows, columns
+    while i or j:
+        if i and j and reference[i - 1] == hypothesis[j - 1] and costs[i][j] == costs[i - 1][j - 1]:
+            i -= 1
+            j -= 1
+        elif i and j and costs[i][j] == costs[i - 1][j - 1] + 1:
+            counts["substitutions"] += 1
+            i -= 1
+            j -= 1
+        elif i and costs[i][j] == costs[i - 1][j] + 1:
+            counts["deletions"] += 1
+            i -= 1
+        elif j and costs[i][j] == costs[i][j - 1] + 1:
+            counts["insertions"] += 1
+            j -= 1
+        else:
+            raise RuntimeError("unable to reconstruct directional edit operations")
+    if sum(counts.values()) != costs[rows][columns]:
+        raise RuntimeError("directional edit operations do not reconcile with edit distance")
+    return counts
+
+
 def _score_policy(
     references: list[str], hypotheses: list[str],
     tokenizer: Callable[[str], list[str]], *, cer_includes_spaces: bool,
@@ -98,10 +137,10 @@ def _score_policy(
         hyp_tokens = tokenizer(hypothesis)
         if not ref_tokens:
             raise ValueError("reference sentences must contain non-whitespace text under every policy")
-        word_ops = edit_operation_counts(ref_tokens, hyp_tokens)
+        word_ops = _directional_edit_operation_counts(ref_tokens, hyp_tokens)
         ref_text = " ".join(ref_tokens) if cer_includes_spaces else "".join(ref_tokens)
         hyp_text = " ".join(hyp_tokens) if cer_includes_spaces else "".join(hyp_tokens)
-        character_ops = edit_operation_counts(list(ref_text), list(hyp_text))
+        character_ops = _directional_edit_operation_counts(list(ref_text), list(hyp_text))
         for operation, count in word_ops.items():
             operation_totals[f"word_{operation}"] += count
         for operation, count in character_ops.items():
