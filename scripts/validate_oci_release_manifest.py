@@ -15,7 +15,7 @@ def validate_manifest(manifest_path: Path, schema_path: Path = DEFAULT_SCHEMA) -
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
-    Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(manifest)
+    Draft202012Validator(schema, format_checker=FormatChecker()).validate(manifest)
     return manifest
 
 
