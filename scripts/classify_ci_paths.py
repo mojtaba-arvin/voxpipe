@@ -19,7 +19,7 @@ def classify_validate_paths(paths: Iterable[str]) -> dict[str, bool]:
     }
     for path in paths:
         if (
-            path.startswith(("src/", "tests/", "eval/", "scripts/"))
+            path.startswith(("src/", "tests/", "eval/", "scripts/", "contracts/openapi/"))
             or path in {"pyproject.toml", "Makefile"}
             or path.startswith("requirements")
         ):
