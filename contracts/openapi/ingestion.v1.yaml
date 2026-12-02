@@ -8,19 +8,10 @@ servers:
 security:
   - bearerAuth: []
 paths:
-openapi: 3.1.0
-info:
-  title: VoxPipe Ingestion API
-  version: 1.1.0
-  description: Authenticated, tenant-scoped batch media ingestion. Production uses OIDC JWTs with introspection; audio bytes are streamed separately from JSON metadata.
-servers:
-  - url: https://api.example.invalid
-security:
-  - bearerAuth: []
-paths:
   /v1/ingestions:
     post:
       operationId: createIngestion
+      x-required-scope: ingestion:write
       summary: Create or retrieve an idempotent upload session
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -54,6 +45,7 @@ paths:
   /v1/ingestions/{session_id}/content:
     put:
       operationId: uploadIngestionContent
+      x-required-scope: ingestion:write
       summary: Stream media bytes into the private staging area
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -82,6 +74,7 @@ paths:
   /v1/ingestions/{session_id}/finalize:
     post:
       operationId: finalizeIngestion
+      x-required-scope: ingestion:write
       summary: Validate upload completeness and enqueue durable processing
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -99,6 +92,7 @@ paths:
   /v1/assets/{asset_id}:
     get:
       operationId: getAsset
+      x-required-scope: ingestion:read
       summary: Get tenant-scoped public asset metadata
       parameters:
         - name: asset_id
@@ -121,6 +115,7 @@ paths:
   /v1/assets/search:
     get:
       operationId: searchAssets
+      x-required-scope: ingestion:read
       summary: Search tenant-scoped asset metadata
       description: Searches asset ID, source kind, MIME type, container format, and codec. This is not transcript or semantic search.
       parameters:
@@ -161,6 +156,7 @@ paths:
   /v1/transcripts/search:
     get:
       operationId: searchTranscriptSegments
+      x-required-scope: transcript:read
       summary: Search tenant-scoped transcript segments
       description: Requires the separate transcript:read capability. Uses Persian-normalized PostgreSQL lexical full-text search; does not expose tenant IDs, audio hashes or storage references.
       parameters:
@@ -255,6 +251,7 @@ paths:
   /v1/ingestions/{session_id}:
     get:
       operationId: getIngestion
+      x-required-scope: ingestion:read
       summary: Read the caller tenant's ingestion status
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -269,6 +266,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     delete:
       operationId: cancelIngestion
+      x-required-scope: ingestion:write
       summary: Cancel a non-terminal ingestion session and its job
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -282,6 +280,7 @@ paths:
   /v1/retrieval/hybrid-search:
     post:
       operationId: searchHybridTranscripts
+      x-required-scope: transcript:read
       summary: Search transcript segments using lexical and local-vector retrieval
       description: Requires transcript:read. Tenant identity is derived from the bearer principal. Local model configuration is mandatory; the endpoint fails closed when no pre-provisioned model is configured.
       requestBody:
@@ -316,6 +315,7 @@ paths:
   /v1/transcripts/{transcript_id}/index:
     post:
       operationId: indexTranscriptRevision
+      x-required-scope: transcript:index
       summary: Idempotently index one immutable transcript revision
       description: Requires transcript:index. Uses only the deployment-configured local embedding model; vectors are bound to immutable source text and model version.
       parameters:
@@ -360,9 +360,9 @@ paths:
   /v1/operations/ingestion/summary:
     get:
       operationId: getIngestionOperationsSummary
-      summary: Get tenant-scoped aggregate ingestion and worker health
-      description: Requires operations:read. Returns bounded aggregate counts and ages only; no audio, transcript text, tenant identifiers, worker identifiers, or storage references.
       x-required-scope: operations:read
+      summary: Get tenant-scoped aggregate ingestion and worker health
+      description: Returns bounded aggregate counts and ages only; no audio, transcript text, tenant identifiers, worker identifiers, or storage references.
       parameters:
         - name: window_hours
           in: query
@@ -464,7 +464,6 @@ components:
         type: string
         format: uuid
   schemas:
-components:
   securitySchemes:
     bearerAuth:
       type: http
