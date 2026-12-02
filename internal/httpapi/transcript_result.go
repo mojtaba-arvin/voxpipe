@@ -106,6 +106,12 @@ func (s *PostgresStore) GetTranscriptByAsset(
 	}
 	speakerRows.Close()
 
+	type segmentRow struct {
+		id, text string
+		startMS, endMS int64
+		confidence *float64
+		speakerID *string
+	}
 	segmentRows, err := tx.Query(ctx, `SELECT segment_id::text,start_ms,end_ms,text,confidence,speaker_id::text
 		FROM transcript_segments
 		WHERE tenant_id=$1::uuid AND transcript_id=$2::uuid AND revision=$3
@@ -114,35 +120,41 @@ func (s *PostgresStore) GetTranscriptByAsset(
 	if err != nil {
 		return nil, err
 	}
-	segments := make([]map[string]any, 0, limit)
+	selectedSegments := make([]segmentRow, 0, limit)
 	for segmentRows.Next() {
-		var segmentID, segmentText string
-		var startMS, endMS int64
-		var confidence *float64
-		var speakerID *string
-		if err = segmentRows.Scan(&segmentID, &startMS, &endMS, &segmentText, &confidence, &speakerID); err != nil {
+		var segment segmentRow
+		if err = segmentRows.Scan(&segment.id, &segment.startMS, &segment.endMS, &segment.text, &segment.confidence, &segment.speakerID); err != nil {
 			segmentRows.Close()
 			return nil, err
 		}
+		selectedSegments = append(selectedSegments, segment)
+	}
+	if err = segmentRows.Err(); err != nil {
+		segmentRows.Close()
+		return nil, err
+	}
+	segmentRows.Close()
+
+	segments := make([]map[string]any, 0, len(selectedSegments))
+	for _, selected := range selectedSegments {
 		segment := map[string]any{
-			"segment_id": segmentID,
-			"start_ms": startMS,
-			"end_ms": endMS,
-			"text": segmentText,
+			"segment_id": selected.id,
+			"start_ms": selected.startMS,
+			"end_ms": selected.endMS,
+			"text": selected.text,
 			"words": make([]map[string]any, 0),
 		}
-		if confidence != nil {
-			segment["confidence"] = *confidence
+		if selected.confidence != nil {
+			segment["confidence"] = *selected.confidence
 		}
-		if speakerID != nil {
-			segment["speaker_id"] = *speakerID
+		if selected.speakerID != nil {
+			segment["speaker_id"] = *selected.speakerID
 		}
 		wordRows, queryErr := tx.Query(ctx, `SELECT word_index,start_ms,end_ms,text,confidence
 			FROM transcript_words
 			WHERE tenant_id=$1::uuid AND transcript_id=$2::uuid AND revision=$3 AND segment_id=$4::uuid
-			ORDER BY word_index LIMIT 1000`, tenantID, selectedTranscriptID, selectedRevision, segmentID)
+			ORDER BY word_index LIMIT 1000`, tenantID, selectedTranscriptID, selectedRevision, selected.id)
 		if queryErr != nil {
-			segmentRows.Close()
 			return nil, queryErr
 		}
 		words := make([]map[string]any, 0)
@@ -153,7 +165,6 @@ func (s *PostgresStore) GetTranscriptByAsset(
 			var wordConfidence *float64
 			if queryErr = wordRows.Scan(&wordIndex, &wordStart, &wordEnd, &wordText, &wordConfidence); queryErr != nil {
 				wordRows.Close()
-				segmentRows.Close()
 				return nil, queryErr
 			}
 			word := map[string]any{"word_index": wordIndex, "start_ms": wordStart, "end_ms": wordEnd, "text": wordText}
@@ -164,19 +175,12 @@ func (s *PostgresStore) GetTranscriptByAsset(
 		}
 		if queryErr = wordRows.Err(); queryErr != nil {
 			wordRows.Close()
-			segmentRows.Close()
 			return nil, queryErr
 		}
 		wordRows.Close()
 		segment["words"] = words
 		segments = append(segments, segment)
 	}
-	if err = segmentRows.Err(); err != nil {
-		segmentRows.Close()
-		return nil, err
-	}
-	segmentRows.Close()
-
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
