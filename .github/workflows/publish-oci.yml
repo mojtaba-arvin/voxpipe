@@ -1,0 +1,333 @@
+name: Publish OCI images
+
+on:
+  workflow_run:
+    workflows: ["Release candidate artifacts"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+  packages: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: oci-publish-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push'
+          && startsWith(github.event.workflow_run.head_branch, 'v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      GHCR_OWNER: ${{ github.repository_owner }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out the exact release-tag commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify protected semantic tag and main ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Only stable vMAJOR.MINOR.PATCH tags may publish OCI images." >&2
+            exit 1
+          }
+          git fetch --no-tags origin main
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          TAG_SHA="$(git rev-parse "$RELEASE_TAG^{commit}")"
+          [[ "$TAG_SHA" == "$SOURCE_SHA" ]] || {
+            echo "Release tag commit does not match the successful release-candidate run." >&2
+            exit 1
+          }
+          git merge-base --is-ancestor "$SOURCE_SHA" origin/main || {
+            echo "Refusing to publish a tag that is not reachable from protected main." >&2
+            exit 1
+          }
+          echo "Verified $RELEASE_TAG at $SOURCE_SHA on main."
+
+      - name: Set up QEMU for arm64 builds
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push API candidate index (not yet a release tag)
+        id: api-build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.api
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          labels: |
+            org.opencontainers.image.title=VoxPipe API
+            org.opencontainers.image.source=https://github.com/mojtaba-arvin/voxpipe
+            org.opencontainers.image.version=${{ github.event.workflow_run.head_branch }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=voxpipe-api
+          cache-to: type=gha,mode=max,scope=voxpipe-api
+
+      - name: Build and push worker candidate index (S3-capable, not yet a release tag)
+        id: worker-build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.worker
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VOXPIPE_INSTALL_S3=1
+          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          labels: |
+            org.opencontainers.image.title=VoxPipe worker
+            org.opencontainers.image.source=https://github.com/mojtaba-arvin/voxpipe
+            org.opencontainers.image.version=${{ github.event.workflow_run.head_branch }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=voxpipe-worker
+          cache-to: type=gha,mode=max,scope=voxpipe-worker
+
+      - name: Scan API candidate for HIGH/CRITICAL vulnerabilities on amd64
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: image
+          image-ref: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          format: table
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          trivy-flags: --platform linux/amd64
+
+      - name: Scan API candidate for HIGH/CRITICAL vulnerabilities on arm64
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: image
+          image-ref: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          format: table
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          trivy-flags: --platform linux/arm64
+
+      - name: Scan worker candidate for HIGH/CRITICAL vulnerabilities on amd64
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: image
+          image-ref: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          format: table
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          trivy-flags: --platform linux/amd64
+
+      - name: Scan worker candidate for HIGH/CRITICAL vulnerabilities on arm64
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: image
+          image-ref: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          format: table
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          trivy-flags: --platform linux/arm64
+
+      - name: Generate downloadable CycloneDX SBOMs
+        id: sbom
+        shell: bash
+        run: mkdir -p dist
+
+      - name: Generate API SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/voxpipe-api@ ${{ steps.api-build.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ github.token }}
+          format: cyclonedx-json
+          output-file: dist/voxpipe-api.sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Generate worker SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@ ${{ steps.worker-build.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ github.token }}
+          format: cyclonedx-json
+          output-file: dist/voxpipe-worker.sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Attest API image provenance in GHCR
+        id: api-attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/voxpipe-api
+          subject-digest: ${{ steps.api-build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest worker image provenance in GHCR
+        id: worker-attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/voxpipe-worker
+          subject-digest: ${{ steps.worker-build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Promote scanned candidate indexes to immutable version and commit tags
+        id: promote
+        shell: bash
+        env:
+          API_DIGEST: ${{ steps.api-build.outputs.digest }}
+          WORKER_DIGEST: ${{ steps.worker-build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          API_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-api"
+          WORKER_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-worker"
+          COMMIT_TAG="sha-${SOURCE_SHA}"
+          for image in "$API_IMAGE" "$WORKER_IMAGE"; do
+            for tag in "$RELEASE_TAG" "$COMMIT_TAG"; do
+              if docker buildx imagetools inspect "$image:$tag" >/dev/null 2>&1; then
+                echo "Refusing to overwrite immutable image tag $image:$tag" >&2
+                exit 1
+              fi
+            done
+          done
+          docker buildx imagetools create --tag "$API_IMAGE:$RELEASE_TAG" "$API_IMAGE@$API_DIGEST"
+          docker buildx imagetools create --tag "$API_IMAGE:$COMMIT_TAG" "$API_IMAGE@$API_DIGEST"
+          docker buildx imagetools create --tag "$WORKER_IMAGE:$RELEASE_TAG" "$WORKER_IMAGE@$WORKER_DIGEST"
+          docker buildx imagetools create --tag "$WORKER_IMAGE:$COMMIT_TAG" "$WORKER_IMAGE@$WORKER_DIGEST"
+          api_final="$(docker buildx imagetools inspect "$API_IMAGE:$RELEASE_TAG" | awk '/^Digest:/ {print $2; exit}')"
+          worker_final="$(docker buildx imagetools inspect "$WORKER_IMAGE:$RELEASE_TAG" | awk '/^Digest:/ {print $2; exit}')"
+          [[ "$api_final" == "$API_DIGEST" ]] || { echo "API digest changed during promotion" >&2; exit 1; }
+          [[ "$worker_final" == "$WORKER_DIGEST" ]] || { echo "Worker digest changed during promotion" >&2; exit 1; }
+          for image in "$API_IMAGE:$RELEASE_TAG" "$WORKER_IMAGE:$RELEASE_TAG"; do
+            raw="$(docker buildx imagetools inspect --raw "$image")"
+            jq -e '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64")] | length == 1' <<<"$raw" >/dev/null
+            jq -e '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "arm64")] | length == 1' <<<"$raw" >/dev/null
+          done
+          printf 'api_digest=%s\nworker_digest=%s\n' "$api_final" "$worker_final" >> "$GITHUB_OUTPUT"
+
+      - name: Verify GHCR provenance attestations
+        shell: bash
+        env:
+          API_DIGEST: ${{ steps.promote.outputs.api_digest }}
+          WORKER_DIGEST: ${{ steps.promote.outputs.worker_digest }}
+        run: |
+          set -euo pipefail
+          gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-api@$API_DIGEST" --repo "$GITHUB_REPOSITORY"
+          gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-worker@$WORKER_DIGEST" --repo "$GITHUB_REPOSITORY"
+
+      - name: Download successful binary release-candidate artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: voxpipe-release-candidate
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: dist/release-candidate
+
+      - name: Build OCI release manifest and publish GitHub Release
+        shell: bash
+        env:
+          API_DIGEST: ${{ steps.promote.outputs.api_digest }}
+          WORKER_DIGEST: ${{ steps.promote.outputs.worker_digest }}
+          API_ATTESTATION_URL: ${{ steps.api-attest.outputs.attestation-url }}
+          WORKER_ATTESTATION_URL: ${{ steps.worker-attest.outputs.attestation-url }}
+        run: |
+          set -euo pipefail
+          test -s dist/voxpipe-api.sbom.cdx.json
+          test -s dist/voxpipe-worker.sbom.cdx.json
+          test -s dist/release-candidate/SHA256SUMS
+          API_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-api"
+          WORKER_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-worker"
+          jq -n \
+            --arg schema "voxpipe-oci-release-v1" \
+            --arg version "$RELEASE_TAG" \
+            --arg commit "$SOURCE_SHA" \
+            --arg api_image "$API_IMAGE" \
+            --arg api_digest "$API_DIGEST" \
+            --arg api_attestation "$API_ATTESTATION_URL" \
+            --arg api_sbom "voxpipe-api.sbom.cdx.json" \
+            --arg worker_image "$WORKER_IMAGE" \
+            --arg worker_digest "$WORKER_DIGEST" \
+            --arg worker_attestation "$WORKER_ATTESTATION_URL" \
+            --arg worker_sbom "voxpipe-worker.sbom.cdx.json" \
+            --arg run_id "${{ github.event.workflow_run.id }}" \
+            --arg run_url "https://github.com/$GITHUB_REPOSITORY/actions/runs/${{ github.event.workflow_run.id }}" \
+            '{
+              schema: $schema,
+              release: {version: $version, commit: $commit, release_candidate_run_id: $run_id, release_candidate_run_url: $run_url},
+              platforms: ["linux/amd64", "linux/arm64"],
+              images: {
+                api: {name: $api_image, version_tag: ($api_image + ":" + $version), commit_tag: ($api_image + ":sha-" + $commit), digest: $api_digest, sbom: $api_sbom, provenance_attestation: $api_attestation},
+                worker: {name: $worker_image, version_tag: ($worker_image + ":" + $version), commit_tag: ($worker_image + ":sha-" + $commit), digest: $worker_digest, sbom: $worker_sbom, provenance_attestation: $worker_attestation}
+              },
+              retrieval: {published: false, reason: "Optional embedding dependency and multi-architecture runtime contract not yet accepted."},
+              security: {trivy_high_critical_scan: "passed", buildkit_sbom_attestation: true, buildkit_provenance: true, github_provenance_attestation: true, non_root_uid_gid: "10001:10001"},
+              base_images: {
+                api_builder: "golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3",
+                api_runtime: "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
+                worker_runtime: "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+              }
+            }' > dist/oci-release-manifest.json
+          cat > dist/release-notes.md <<EOF
+          ## VoxPipe $RELEASE_TAG
+
+          API and worker OCI images are published for linux/amd64 and linux/arm64.
+
+          - API digest: `$API_DIGEST`
+          - Worker digest: `$WORKER_DIGEST`
+          - Source commit: `$SOURCE_SHA`
+          - OCI manifest, CycloneDX SBOMs, binary release artifacts and SHA256SUMS are attached below.
+          - Verify image provenance with `gh attestation verify oci://...` before deployment.
+          - Published Compose mode: `docker compose -f compose.yaml -f compose.images.yaml up -d --no-build` using the image digests from the manifest.
+
+          Retrieval remains source-build-only and is not included in this release.
+          EOF
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; refusing to overwrite release assets." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" \
+            dist/release-candidate/* \
+            dist/oci-release-manifest.json \
+            dist/voxpipe-api.sbom.cdx.json \
+            dist/voxpipe-worker.sbom.cdx.json \
+            --title "VoxPipe $RELEASE_TAG" \
+            --notes-file dist/release-notes.md
