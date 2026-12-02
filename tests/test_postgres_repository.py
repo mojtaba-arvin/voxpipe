@@ -117,7 +117,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         with psycopg.connect(cls.admin_dsn, autocommit=True) as connection:
             connection.execute("GRANT USAGE ON SCHEMA public TO voxpipe_app")
             connection.execute(
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON ingestion_sessions, audio_assets, ingestion_jobs, ingestion_upload_leases, ingestion_audit_events, ingestion_worker_heartbeats TO voxpipe_app"
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON ingestion_sessions, audio_assets, ingestion_jobs, ingestion_upload_leases, ingestion_audit_events, ingestion_erasures, ingestion_worker_heartbeats TO voxpipe_app"
             )
             connection.execute(
                 "GRANT SELECT, INSERT ON transcripts, transcript_speakers, transcript_segments, transcript_words, structured_extractions TO voxpipe_app"
