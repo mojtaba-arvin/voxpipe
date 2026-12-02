@@ -1,0 +1,71 @@
+name: Prepare Persian human-gold annotation packs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/export_fleurs_human_gold_pack.py"
+      - "docs/evaluation/persian-human-gold-annotation-guide.md"
+      - "docs/evaluation/persian-human-gold-fleurs.md"
+      - "requirements-human-gold.txt"
+      - "schemas/fleurs-human-gold-pack.schema.json"
+      - ".github/workflows/fleurs-human-gold-pack.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fleurs-human-gold-pack-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  export:
+    name: Export pinned transcript-blind FLEURS packs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version-file: ".python-version"
+      - name: Install pinned human-gold exporter dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-human-gold.txt
+      - name: Export two transcript-blind annotation packs
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/voxpipe-human-gold-fleurs-issue279"
+          python scripts/export_fleurs_human_gold_pack.py \
+            --sample-count 50 \
+            --seed voxpipe-issue-279-v1 \
+            --output-dir "$output"
+          test -s "$output/fleurs-fa-ir-assignment-a.zip"
+          test -s "$output/fleurs-fa-ir-assignment-b.zip"
+          test -s "$output/pack-index.json"
+          python - "$output/pack-index.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          index = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert index["sample_count"] == 50
+          assert len(index["packs"]) == 2
+          assert {pack["pack_id"] for pack in index["packs"]} == {"assignment-a", "assignment-b"}
+          assert index["contains_source_transcripts"] is False
+          assert index["contains_speaker_ids"] is False
+          print(json.dumps(index, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload CC BY 4.0 annotation packs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fleurs-fa-ir-human-gold-annotation-packs
+          path: |
+            \${{ runner.temp }}/voxpipe-human-gold-fleurs-issue279/fleurs-fa-ir-assignment-a.zip
+            \${{ runner.temp }}/voxpipe-human-gold-fleurs-issue279/fleurs-fa-ir-assignment-b.zip
+            \${{ runner.temp }}/voxpipe-human-gold-fleurs-issue279/pack-index.json
+          if-no-files-found: error
+          retention-days: 30
