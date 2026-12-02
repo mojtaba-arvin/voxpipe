@@ -2,7 +2,7 @@ name: voxpipe
 
 services:
   postgres:
-    image: pgvector/pgvector:0.8.7-pg16-bookworm
+    image: pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run python scripts/dev_quickstart.py up first}
@@ -30,7 +30,7 @@ services:
     restart: "no"
 
   storage-init:
-    image: busybox:1.37
+    image: busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
     command: ["sh", "-c", "mkdir -p /staging /objects && chown -R 10001:10001 /staging /objects && chmod 0700 /staging /objects"]
     volumes:
       - staging_data:/staging
