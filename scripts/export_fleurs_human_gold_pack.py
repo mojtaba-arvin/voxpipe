@@ -5,7 +5,6 @@ import csv
 import hashlib
 import io
 import json
-import random
 import sys
 import wave
 import zipfile
@@ -134,8 +133,8 @@ def export_annotation_packs(
     audio_type: Callable | None = None,
     file_hasher: Callable[[Path], str] = _file_sha256,
 ) -> dict:
-    if not isinstance(sample_count, int) or isinstance(sample_count, bool) or not 1 <= sample_count <= 200:
-        raise ValueError("sample_count must be an integer between 1 and 200")
+    if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count != 50:
+        raise ValueError("the human-gold acceptance pack is fixed at exactly 50 clips")
     if not isinstance(seed, str) or not seed.strip():
         raise ValueError("seed must be a non-empty string")
     output_dir = Path(output_dir)
