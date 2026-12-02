@@ -130,53 +130,22 @@ jobs:
           cache-from: type=gha,scope=voxpipe-worker
           cache-to: type=gha,mode=max,scope=voxpipe-worker
 
-      - name: Scan API candidate for HIGH/CRITICAL vulnerabilities on amd64
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+      - name: Install pinned Trivy scanner
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
         with:
-          scan-type: image
-          image-ref: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
-          format: table
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "1"
-          trivy-flags: --platform linux/amd64
+          version: v0.70.0
 
-      - name: Scan API candidate for HIGH/CRITICAL vulnerabilities on arm64
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          scan-type: image
-          image-ref: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
-          format: table
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "1"
-          trivy-flags: --platform linux/arm64
-
-      - name: Scan worker candidate for HIGH/CRITICAL vulnerabilities on amd64
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          scan-type: image
-          image-ref: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
-          format: table
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "1"
-          trivy-flags: --platform linux/amd64
-
-      - name: Scan worker candidate for HIGH/CRITICAL vulnerabilities on arm64
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          scan-type: image
-          image-ref: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
-          format: table
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "1"
-          trivy-flags: --platform linux/arm64
+      - name: Scan API and worker candidate indexes on both architectures
+        shell: bash
+        env:
+          API_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          WORKER_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$API_CANDIDATE"
+          trivy image --platform linux/arm64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$API_CANDIDATE"
+          trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$WORKER_CANDIDATE"
+          trivy image --platform linux/arm64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$WORKER_CANDIDATE"
 
       - name: Generate downloadable CycloneDX SBOMs
         id: sbom
