@@ -121,8 +121,8 @@ def _write_zip(
         ],
     }
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
-        archive.writestr("ATTRIBUTION.txt", ATTRIBUTION + "\n")
+        _write_zip_member(archive, "manifest.json", (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        _write_zip_member(archive, "ATTRIBUTION.txt", (ATTRIBUTION + "\n").encode("utf-8"))
         _write_zip_member(archive, "ANNOTATION_GUIDE.md", guide.encode("utf-8"))
         template = io.StringIO(newline="")
         writer = csv.writer(template)
