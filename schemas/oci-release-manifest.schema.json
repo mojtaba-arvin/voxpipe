@@ -11,7 +11,8 @@
     "images",
     "retrieval",
     "security",
-    "base_images"
+    "base_images",
+    "compose_infrastructure"
   ],
   "properties": {
     "schema": {
@@ -129,6 +130,22 @@
         },
         "worker_runtime": {
           "const": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+        }
+      }
+    },
+    "compose_infrastructure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "postgres",
+        "storage_init"
+      ],
+      "properties": {
+        "postgres": {
+          "const": "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f"
+        },
+        "storage_init": {
+          "const": "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
         }
       }
     }
