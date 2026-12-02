@@ -126,6 +126,8 @@ class FleursHumanGoldPackTests(unittest.TestCase):
                     self.assertNotIn("transcription", json.dumps(manifest))
                     self.assertEqual(manifest["dataset"]["revision"], PACK.REVISION)
                     self.assertEqual(manifest["dataset"]["license"], "CC-BY-4.0")
+                    self.assertEqual(manifest["selection_seed"], "voxpipe-issue-279-v1")
+                    self.assertEqual(manifest["selection_algorithm"], "sha256-sort-v1")
                     clip_sets.append({clip["clip_id"] for clip in manifest["clips"]})
                     with archive.open("annotations.csv") as stream:
                         rows = list(csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8")))
