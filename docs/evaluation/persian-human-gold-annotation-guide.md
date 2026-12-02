@@ -42,7 +42,7 @@ The audio is read speech. This small set is a pilot human-gold reference for rea
 
 ## Operator attestation and aggregate report
 
-The coordinator creates a private local `attestations.json` containing only these anonymous role attestations (no names or contact details):
+The coordinator records each person's explicit confirmation in a private local `attestations.json`, using only these anonymous role attestations (no names or contact details). Keep the original confirmations privately; this JSON is an operator-recorded attestation, not a cryptographic signature, and must not be committed:
 
 ```json
 {
