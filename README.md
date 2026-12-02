@@ -239,3 +239,8 @@ VoxPipe is distributed under the [MIT License](LICENSE).
 ## Release candidates
 
 The `Release candidate artifacts` workflow builds Linux amd64/arm64 API binaries, a source archive, a CycloneDX dependency SBOM, a release manifest and SHA-256 checksums for tags on `main` or manual dispatch. It does not publish a GitHub Release or deploy to production. Canary rollout, signed provenance and rollback/restore require a configured deployment environment and remain gated.
+
+
+## Current product direction (2026-12)
+
+The current evidence-based product boundary, M1/M2 roadmap, Persian ASR status, quality-evaluation gates and branch disposition policy are documented in [Product direction and delivery plan](docs/PRODUCT_DIRECTION_2026-12.md). This document supersedes older status statements where the official Common Voice archive was described as unavailable. The 50-clip Qwen baseline exists; real same-manifest WhisperX alignment remains outstanding. VoxPipe is an independent OSS engine and has no Ghif runtime dependency.
