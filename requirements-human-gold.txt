@@ -2,3 +2,4 @@
 datasets==5.2.0
 fsspec==2026.9.0
 huggingface-hub==2.5.0
+jsonschema==4.26.0
