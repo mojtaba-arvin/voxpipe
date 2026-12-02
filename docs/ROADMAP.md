@@ -188,3 +188,12 @@ Completion is backed by exact-head CI and post-merge CI. It does not establish p
 - [ ] Validate diarization and overlap on that consented natural-audio set (VP-0069 / issue #186).
 
 **M2 external blockers:** Recruiting annotators, securing participant consent, approving data handling and collecting human judgments require people and approvals outside repository automation. Do not fabricate those inputs, substitute synthetic/read speech, or close umbrella issues [#32](https://github.com/mojtaba-arvin/voxpipe/issues/32), [#47](https://github.com/mojtaba-arvin/voxpipe/issues/47), [#48](https://github.com/mojtaba-arvin/voxpipe/issues/48) until their actual evidence gates are met.
+
+
+---
+
+## Product-direction refresh — 2026-12-02
+
+The current product boundary, exact evidence snapshot, M1/M2 sequencing, issue ownership and branch safety policy are maintained in [Product direction and delivery plan](PRODUCT_DIRECTION_2026-12.md). This addendum supersedes older status text that described the Common Voice download as blocked: the official full archive download and the 50/50 Qwen Stage 2 run have since succeeded. The real same-manifest WhisperX alignment has **not** yet succeeded and remains the #236 gate. The 50-clip Qwen WER/CER is an operational model-filtered read-speech baseline only.
+
+VoxPipe remains independent of Ghif and any mobile client. External product integration must use a provider-neutral adapter; account, device and recording lifecycle are out of scope.
