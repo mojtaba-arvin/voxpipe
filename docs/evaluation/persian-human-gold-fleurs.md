@@ -13,7 +13,7 @@ The FLEURS dataset card declares CC BY 4.0 and includes fa_ir. It identifies ann
 - Split: test
 - Repository revision: `6989e5bd2dc37546a93ae5d857bc04325e6a3738`
 - Test Parquet SHA-256: `e8982e2e5bb7c505c90aed9c5dde5c533076f6b74d1104d250cfc1ae7cb02a36`
-- License: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+- License: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/ Audio clips are redistributed unchanged; VoxPipe adds only manifest metadata, blank annotation templates and the annotation guide.
 - Paper: Conneau et al. (2022), *FLEURS: Few-shot Learning Evaluation of Universal Representations of Speech*, https://arxiv.org/abs/2205.12446
 
 The pack exporter verifies the Parquet SHA-256 before reading it, selects exactly 50 records deterministically, and records the source revision, split, license, audio SHA-256, sample rate and duration. It does not expose source row IDs, source transcripts, gender or speaker IDs.
