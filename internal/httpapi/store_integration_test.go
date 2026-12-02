@@ -468,14 +468,11 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A pending job is cancelled in the same transaction as the erasure request.
-	if _, err := store.FinalizeSession(ctx, tenantID, sessionID, jobID, 3, map[string]any{
-		"session_id": sessionID, "tenant_id": tenantID, "state": "receiving",
-		"updated_at": time.Now().UTC().Format(time.RFC3339Nano),
-	}); err != ErrConflict {
-		// This fixture intentionally remains receiving; FinalizeSession requires a valid upload lease boundary.
-		if err != nil {
-			t.Fatal(err)
-		}
+	finalizing := cloneMap(updated)
+	finalizing["state"] = "finalizing"
+	finalizing["updated_at"] = time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := store.FinalizeSession(ctx, tenantID, sessionID, jobID, 3, finalizing); err != nil {
+		t.Fatalf("create pending processing job: %v", err)
 	}
 
 	erasureID, _ := newUUID()
@@ -498,5 +495,9 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 	sessionAfter, err := store.GetSession(ctx, tenantID, sessionID)
 	if err != nil || sessionAfter["state"] != "cancelled" {
 		t.Fatalf("active session was not cancelled: %#v %v", sessionAfter, err)
+	}
+	_, job, err := store.GetStatus(ctx, tenantID, sessionID)
+	if err != nil || job["state"] != "cancelled" {
+		t.Fatalf("processing job was not cancelled: %#v %v", job, err)
 	}
 }
