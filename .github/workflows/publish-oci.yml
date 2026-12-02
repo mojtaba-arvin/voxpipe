@@ -175,7 +175,7 @@ jobs:
       - name: Generate API SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
-          image: ghcr.io/${{ github.repository_owner }}/voxpipe-api@ ${{ steps.api-build.outputs.digest }}
+          image: ghcr.io/${{ github.repository_owner }}/voxpipe-api@${{ steps.api-build.outputs.digest }}
           registry-username: ${{ github.actor }}
           registry-password: ${{ github.token }}
           format: cyclonedx-json
@@ -186,7 +186,7 @@ jobs:
       - name: Generate worker SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
-          image: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@ ${{ steps.worker-build.outputs.digest }}
+          image: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@${{ steps.worker-build.outputs.digest }}
           registry-username: ${{ github.actor }}
           registry-password: ${{ github.token }}
           format: cyclonedx-json
@@ -320,6 +320,7 @@ jobs:
 
           Retrieval remains source-build-only and is not included in this release.
           EOF
+          (cd dist && sha256sum oci-release-manifest.json voxpipe-api.sbom.cdx.json voxpipe-worker.sbom.cdx.json > OCI-SHA256SUMS)
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release $RELEASE_TAG already exists; refusing to overwrite release assets." >&2
             exit 1
