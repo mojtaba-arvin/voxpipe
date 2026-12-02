@@ -77,6 +77,15 @@ class PersianNormalizationDiagnosticsTests(unittest.TestCase):
         self.assertEqual(compatibility_by_id["m1-nfkc-v1"]["wer"], 0.0)
         self.assertGreater(compatibility_by_id["fa-norm-v1"]["wer"], 0.0)
 
+    def test_edit_operation_counts_keep_reference_direction(self) -> None:
+        insertions = {row["policy_id"]: row for row in score_rows(["سلام"], ["سلام دنیا"])}
+        deletions = {row["policy_id"]: row for row in score_rows(["سلام دنیا"], ["سلام"])}
+        for policy_id in ("m1-nfkc-v1", "fa-norm-v1"):
+            self.assertEqual(insertions[policy_id]["word_insertions"], 1)
+            self.assertEqual(insertions[policy_id]["word_deletions"], 0)
+            self.assertEqual(deletions[policy_id]["word_insertions"], 0)
+            self.assertEqual(deletions[policy_id]["word_deletions"], 1)
+
     def test_empty_reference_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "non-whitespace"):
             score_rows(["   "], ["متن"])
