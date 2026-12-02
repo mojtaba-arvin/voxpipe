@@ -37,6 +37,7 @@ type Store interface {
 	FinalizeSession(context.Context, string, string, string, int, map[string]any) (map[string]any, error)
 	GetStatus(context.Context, string, string) (map[string]any, map[string]any, error)
 	GetAsset(context.Context, string, string) (map[string]any, error)
+	GetTranscriptByAsset(context.Context, string, string, *string, *int, int, int) (map[string]any, error)
 	SearchAssets(context.Context, string, string, int) ([]map[string]any, error)
 	SearchTranscriptSegments(context.Context, string, string, TranscriptSearchFilters, int, int) ([]map[string]any, error)
 	GetOperationalSummary(context.Context, string, int) (map[string]any, error)
