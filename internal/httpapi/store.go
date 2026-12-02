@@ -17,6 +17,7 @@ var (
 	ErrConflict = errors.New("resource state conflict")
 	ErrQuotaExceeded = errors.New("tenant quota exceeded")
 	ErrRateLimited = errors.New("tenant ingestion rate limit exceeded")
+	ErrResultTooLarge = errors.New("transcript result exceeds a bounded field limit")
 )
 
 type TranscriptSearchFilters struct {
@@ -37,6 +38,7 @@ type Store interface {
 	FinalizeSession(context.Context, string, string, string, int, map[string]any) (map[string]any, error)
 	GetStatus(context.Context, string, string) (map[string]any, map[string]any, error)
 	GetAsset(context.Context, string, string) (map[string]any, error)
+	GetTranscriptByAsset(context.Context, string, string, *string, *int, int, int) (map[string]any, error)
 	SearchAssets(context.Context, string, string, int) ([]map[string]any, error)
 	SearchTranscriptSegments(context.Context, string, string, TranscriptSearchFilters, int, int) ([]map[string]any, error)
 	GetOperationalSummary(context.Context, string, int) (map[string]any, error)
@@ -213,9 +215,13 @@ func sanitizeAuditMetadata(metadata map[string]any) map[string]any {
 	safe := make(map[string]any)
 	for key, value := range metadata {
 		switch key {
-		case "from", "to", "prior_state", "retention_expires_at":
+		case "from", "to", "prior_state", "retention_expires_at", "result_state":
 			if text, ok := value.(string); ok && len(text) <= 64 {
 				safe[key] = text
+			}
+		case "limit", "offset", "revision":
+			if number, ok := value.(int); ok && number >= 0 && number <= 10000 {
+				safe[key] = number
 			}
 		case "staging_deleted", "asset_deleted", "object_deleted":
 			if flag, ok := value.(bool); ok {
