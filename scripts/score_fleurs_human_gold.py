@@ -146,8 +146,8 @@ def _read_annotation_csv(path: Path, expected_ids: set[str], *, transcript_colum
     with Path(path).open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         required = {"clip_id", transcript_column, "uncertainty", "notes"}
-        if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
-            raise ValueError(f"{path} must contain columns {sorted(required)}")
+        if not reader.fieldnames or set(reader.fieldnames) != required:
+            raise ValueError(f"{path} must contain exactly columns {sorted(required)}")
         for row in reader:
             clip_id = (row.get("clip_id") or "").strip()
             if not clip_id or clip_id in transcripts:
@@ -171,8 +171,8 @@ def _read_model_hypotheses(path: Path, expected_ids: set[str]) -> dict[str, str]
     hypotheses: dict[str, str] = {}
     with Path(path).open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
-        if not reader.fieldnames or not {"clip_id", "hypothesis"}.issubset(set(reader.fieldnames)):
-            raise ValueError(f"{path} must contain clip_id and hypothesis columns")
+        if not reader.fieldnames or set(reader.fieldnames) != {"clip_id", "hypothesis"}:
+            raise ValueError(f"{path} must contain exactly clip_id and hypothesis columns")
         for row in reader:
             clip_id = (row.get("clip_id") or "").strip()
             if not clip_id or clip_id in hypotheses:
