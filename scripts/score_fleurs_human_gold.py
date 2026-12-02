@@ -52,6 +52,9 @@ def _verify_zip_contents(path: Path, manifest: dict) -> None:
         with zipfile.ZipFile(path) as archive:
             if set(archive.namelist()) != expected_names:
                 raise ValueError(f"{path} contains unexpected or missing members")
+            attribution = archive.read("ATTRIBUTION.txt").decode("utf-8")
+            if "CC BY 4.0" not in attribution or "creativecommons.org/licenses/by/4.0/" not in attribution:
+                raise ValueError(f"{path} is missing the required CC BY attribution")
             template_rows = list(csv.DictReader(archive.read("annotations.csv").decode("utf-8").splitlines()))
             if len(template_rows) != 50 or any(row["transcription"] for row in template_rows):
                 raise ValueError(f"{path} annotation template is not blank and complete")
@@ -85,6 +88,11 @@ def _load_pack_provenance(pack_index_path: Path, pack_a_path: Path, pack_b_path:
         raise ValueError("pack index source Parquet digest does not match the pinned FLEURS file")
     if index.get("selection_algorithm") != "sha256-sort-v1" or not index.get("seed"):
         raise ValueError("pack index selection provenance is incomplete")
+    if index.get("contains_source_transcripts") is not False or index.get("contains_speaker_ids") is not False:
+        raise ValueError("pack index does not attest transcript- and speaker-ID-free contents")
+    pack_entries = index.get("packs")
+    if not isinstance(pack_entries, list) or len(pack_entries) != 2 or {item.get("pack_id") for item in pack_entries} != {"assignment-a", "assignment-b"}:
+        raise ValueError("pack index must identify exactly assignment-a and assignment-b")
     pack_paths = {"assignment-a": Path(pack_a_path), "assignment-b": Path(pack_b_path)}
     manifests = {}
     for pack_id, path in pack_paths.items():
