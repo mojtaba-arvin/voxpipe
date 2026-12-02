@@ -124,6 +124,9 @@ class FleursHumanGoldPackTests(unittest.TestCase):
                     Draft202012Validator(schema).validate(manifest)
                     self.assertNotIn("source_id", manifest)
                     self.assertNotIn("transcription", json.dumps(manifest))
+                    for clip in manifest["clips"]:
+                        audio_bytes = archive.read(clip["audio_file"])
+                        self.assertEqual(hashlib.sha256(audio_bytes).hexdigest(), clip["audio_sha256"])
                     self.assertEqual(manifest["dataset"]["revision"], PACK.REVISION)
                     self.assertEqual(manifest["dataset"]["license"], "CC-BY-4.0")
                     self.assertEqual(manifest["selection_seed"], "voxpipe-issue-279-v1")
