@@ -13,6 +13,7 @@ from eval.issue47.persian_normalization_diagnostics import (
     _fa_variant_tokens,
     _load_rows,
     build_report,
+    main,
     score_rows,
 )
 
@@ -119,6 +120,20 @@ class PersianNormalizationDiagnosticsTests(unittest.TestCase):
         )
         Draft202012Validator.check_schema(schema)
         Draft202012Validator(schema).validate(report)
+
+    def test_cli_refuses_to_overwrite_its_local_input(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "authorized.jsonl"
+            original = json.dumps({"reference": "سلام", "hypothesis": "درود"}, ensure_ascii=False) + chr(10)
+            path.write_text(original, encoding="utf-8")
+            with unittest.mock.patch("sys.argv", [
+                "persian_normalization_diagnostics",
+                "--input-jsonl", str(path),
+                "--rights-approved-local-input",
+                "--output", str(path),
+            ]):
+                self.assertEqual(main(), 2)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
 
     def test_input_loader_keeps_raw_rows_in_memory_only(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
