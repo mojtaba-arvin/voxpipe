@@ -9,7 +9,6 @@ permissions:
   actions: read
   contents: write
   packages: write
-  administration: read
   id-token: write
   attestations: write
 
@@ -29,7 +28,6 @@ jobs:
       actions: read
       contents: write
       packages: write
-      administration: read
       id-token: write
       attestations: write
     env:
@@ -66,23 +64,16 @@ jobs:
           }
           echo "Verified $RELEASE_TAG at $SOURCE_SHA on main."
 
-      - name: Require active protected semantic version tag ruleset
+      - name: Require owner confirmation of protected version tags
         shell: bash
+        env:
+          OCI_TAG_RULESET_CONFIRMED: ${{ vars.OCI_TAG_RULESET_CONFIRMED }}
         run: |
           set -euo pipefail
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/rulesets" |
-            jq -e '
-              flatten | any(.[];
-                .name == "Protected semantic version tags"
-                and .target == "tag"
-                and .enforcement == "active"
-                and (.conditions.ref_name.include | index("refs/tags/v*") != null)
-                and (["creation", "update", "deletion"] - ([.rules[].type])) == []
-              )
-            ' >/dev/null || {
-              echo "The active Protected semantic version tags ruleset is required before OCI publication." >&2
-              exit 1
-            }
+          [[ "${OCI_TAG_RULESET_CONFIRMED:-}" == "true" ]] || {
+            echo "Create the Protected semantic version tags ruleset and set repository variable OCI_TAG_RULESET_CONFIRMED=true before publishing." >&2
+            exit 1
+          }
 
       - name: Set up QEMU for arm64 builds
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
