@@ -17,6 +17,7 @@ var (
 	ErrConflict = errors.New("resource state conflict")
 	ErrQuotaExceeded = errors.New("tenant quota exceeded")
 	ErrRateLimited = errors.New("tenant ingestion rate limit exceeded")
+	ErrResultTooLarge = errors.New("transcript result exceeds a bounded field limit")
 )
 
 type TranscriptSearchFilters struct {
