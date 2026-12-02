@@ -75,6 +75,7 @@ Job states: `pending`, `leased`, `completed`, `dead`, `cancelled`.
 | Create, upload, finalize, cancel | `ingestion:write` |
 | Read ingestion status and asset metadata | `ingestion:read` |
 | Search transcript segments | `transcript:read` |
+| Retrieve immutable ingestion transcript results | `transcript:result:read` |
 | Index an immutable transcript revision | `transcript:index` |
 | Tenant-safe queue/worker aggregates | `operations:read` |
 
