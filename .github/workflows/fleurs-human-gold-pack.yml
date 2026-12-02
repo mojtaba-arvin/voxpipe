@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fleurs-human-gold-pack-\${{ github.ref }}
+  group: fleurs-human-gold-pack-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -64,8 +64,8 @@ jobs:
         with:
           name: fleurs-fa-ir-human-gold-annotation-packs
           path: |
-            \${{ runner.temp }}/voxpipe-human-gold-fleurs-issue279/fleurs-fa-ir-assignment-a.zip
-            \${{ runner.temp }}/voxpipe-human-gold-fleurs-issue279/fleurs-fa-ir-assignment-b.zip
-            \${{ runner.temp }}/voxpipe-human-gold-fleurs-issue279/pack-index.json
+            ${{ runner.temp }}/voxpipe-human-gold-fleurs-issue279/fleurs-fa-ir-assignment-a.zip
+            ${{ runner.temp }}/voxpipe-human-gold-fleurs-issue279/fleurs-fa-ir-assignment-b.zip
+            ${{ runner.temp }}/voxpipe-human-gold-fleurs-issue279/pack-index.json
           if-no-files-found: error
           retention-days: 30
