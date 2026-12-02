@@ -60,6 +60,23 @@ class PersianNormalizationDiagnosticsTests(unittest.TestCase):
         self.assertEqual(by_id["fa-norm-v1"]["wer"], 0.0)
         self.assertEqual(by_id["fa-nfc-zwnj-boundary-v1"]["wer"], 0.0)
 
+    def test_zwnj_at_token_edges_is_explicit(self) -> None:
+        value = "\\u200cمی\\u200cروم\\u200c"
+        self.assertEqual(_fa_variant_tokens(value, zwnj="preserve"), [value])
+        self.assertEqual(_fa_variant_tokens(value, zwnj="boundary"), ["می", "روم"])
+        self.assertEqual(_fa_variant_tokens(value, zwnj="remove"), ["میروم"])
+
+    def test_symbol_and_compatibility_character_policies_are_distinct(self) -> None:
+        symbol_results = score_rows(["سلام دنیا"], ["سلام$دنیا"])
+        symbol_by_id = {row["policy_id"]: row for row in symbol_results}
+        self.assertEqual(symbol_by_id["m1-nfkc-v1"]["wer"], 0.0)
+        self.assertGreater(symbol_by_id["fa-norm-v1"]["wer"], 0.0)
+
+        compatibility_results = score_rows(["لا"], ["ﻻ"])
+        compatibility_by_id = {row["policy_id"]: row for row in compatibility_results}
+        self.assertEqual(compatibility_by_id["m1-nfkc-v1"]["wer"], 0.0)
+        self.assertGreater(compatibility_by_id["fa-norm-v1"]["wer"], 0.0)
+
     def test_empty_reference_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "non-whitespace"):
             score_rows(["   "], ["متن"])
