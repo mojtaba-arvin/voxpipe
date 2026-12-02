@@ -13,7 +13,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from eval.issue47.persian_normalization_diagnostics import POLICIES, score_rows  # noqa: E402
+from eval.issue47.persian_normalization_diagnostics import score_rows  # noqa: E402
 from scripts.export_fleurs_human_gold_pack import CONFIG, CONFIGS, DATASET_ID, LICENSE, REVISION  # noqa: E402
 
 REPORT_SCHEMA = ROOT / "schemas" / "persian-human-gold-report.schema.json"
@@ -257,6 +257,12 @@ def build_report(
             "source_parquet_sha256": index["source_parquet_sha256"],
         },
         "pack_manifest_sha256": manifest_digest,
+        "pack_zip_sha256": {
+            "assignment_a": next(item["sha256"] for item in index["packs"] if item["pack_id"] == "assignment-a"),
+            "assignment_b": next(item["sha256"] for item in index["packs"] if item["pack_id"] == "assignment-b"),
+        },
+        "selection_seed": index["seed"],
+        "selection_algorithm": index["selection_algorithm"],
         "sample_count": 50,
         "annotation": {
             "annotator_a_completed": len(annotator_a),
