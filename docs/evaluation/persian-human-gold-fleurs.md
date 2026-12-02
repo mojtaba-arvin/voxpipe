@@ -4,7 +4,7 @@
 
 Use the Google FLEURS Persian (fa_ir) **test** split as the source audio for the first 50-clip human-gold pilot. Do not annotate Common Voice 27.0: its separate MDC platform restrictions made external annotator access ambiguous. Common Voice remains a model-only M1 execution baseline; it is not the human-gold source.
 
-The FLEURS dataset card declares CC BY 4.0 and includes fa_ir. It identifies annotation creators as expert-generated, crowdsourced and machine-generated. Consequently, the existing FLEURS transcript fields are not accepted as human gold. The exporter intentionally reads only the row ID and raw audio bytes; source transcription, raw_transcription, gender and language metadata are never copied into annotator packs.
+The FLEURS dataset card declares CC BY 4.0 and includes fa_ir. It identifies annotation creators as expert-generated, crowdsourced and machine-generated. Consequently, the existing FLEURS transcript fields are not accepted as human gold. The exporter reads only the audio path and raw audio bytes; it does not select the source row ID, transcription, raw_transcription, gender or language metadata. The audio path is used only as an internal deterministic selection key and is never copied into the packs; clip IDs are revision-bound hashes.
 
 ## Frozen source
 
