@@ -408,8 +408,8 @@ class PostgresIngestionRepository:
                     OR (state = 'processing' AND lease_expires_at <= %s::timestamptz)
                 )
                 ORDER BY requested_at ASC
-                FOR UPDATE SKIP LOCKED
                 LIMIT %s
+                FOR UPDATE SKIP LOCKED
                 """,
                 (tenant, now, now, limit),
             ).fetchall()
