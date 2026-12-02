@@ -27,7 +27,7 @@ class PersianNormalizationDiagnosticsTests(unittest.TestCase):
         self.assertTrue(all(item[1] == "1" for item in POLICIES))
 
     def test_zwnj_preserve_boundary_and_remove_are_distinct(self) -> None:
-        value = "می\u200cروم"
+        value = "\u200cمی\u200cروم\u200c"
         self.assertEqual(_fa_variant_tokens(value, zwnj="preserve"), [value])
         self.assertEqual(_fa_variant_tokens(value, zwnj="boundary"), ["می", "روم"])
         self.assertEqual(_fa_variant_tokens(value, zwnj="remove"), ["میروم"])
