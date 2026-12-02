@@ -12,6 +12,7 @@ CREATE TABLE ingestion_erasures (
     lease_expires_at TIMESTAMPTZ,
     last_error_code TEXT CHECK (last_error_code IS NULL OR last_error_code ~ '^[A-Z0-9_]{1,64}$'),
     requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     completed_at TIMESTAMPTZ,
     CONSTRAINT uq_ingestion_erasures_tenant_session UNIQUE (tenant_id, session_id),
