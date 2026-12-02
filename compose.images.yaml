@@ -1,0 +1,22 @@
+# Apply with: docker compose -f compose.yaml -f compose.images.yaml up -d --no-build
+# Pin VOXPIPE_API_IMAGE and VOXPIPE_WORKER_IMAGE to GHCR @sha256 digests.
+services:
+  bootstrap:
+    image: ${VOXPIPE_WORKER_IMAGE:?set VOXPIPE_WORKER_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-worker@sha256:<manifest-digest>}
+    build: null
+    pull_policy: always
+
+  api:
+    image: ${VOXPIPE_API_IMAGE:?set VOXPIPE_API_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-api@sha256:<manifest-digest>}
+    build: null
+    pull_policy: always
+
+  worker:
+    image: ${VOXPIPE_WORKER_IMAGE:?set VOXPIPE_WORKER_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-worker@sha256:<manifest-digest>}
+    build: null
+    pull_policy: always
+
+  # Retrieval is intentionally not published yet. It remains an explicit
+  # source-build-only profile until its dependency/platform contract is verified.
+  retrieval:
+    profiles: ["retrieval-local-build"]

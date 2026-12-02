@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import json
+import re
+import unittest
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class OCIDistributionContractTests(unittest.TestCase):
+    def test_all_dockerfiles_pin_multiarch_base_image_digests(self) -> None:
+        for name in ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.retrieval"):
+            with self.subTest(dockerfile=name):
+                content = (ROOT / name).read_text(encoding="utf-8")
+                base_refs = re.findall(r"(?m)^FROM\s+(\S+)", content)
+                self.assertTrue(base_refs)
+                self.assertTrue(all(re.search(r"@sha256:[0-9a-f]{64}$", ref) for ref in base_refs))
+                self.assertIn("USER 10001:10001", content)
+
+    def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None:
+        api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
+        self.assertIn("HEALTHCHECK", api)
+        self.assertIn("/usr/local/bin/voxpipe-api", api)
+        self.assertIn("healthcheck", api)
+        for name in ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.retrieval"):
+            content = (ROOT / name).read_text(encoding="utf-8")
+            self.assertNotRegex(content, r"(?m)^COPY\s+.*(?:models|\.env|\.voxpipe)")
+            self.assertNotIn("ARG API_TOKEN", content)
+
+    def test_dockerignore_excludes_secrets_and_local_customer_data(self) -> None:
+        ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8")
+        for pattern in (".env", ".env.*", ".voxpipe", "models", "data", "datasets",
+                        "eval/artifacts", "*.wav", "*.mp3", "*.flac", "*.jsonl"):
+            self.assertIn(pattern, ignored)
+
+    def test_published_compose_overlay_removes_application_builds(self) -> None:
+        base = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+        overlay = yaml.safe_load((ROOT / "compose.images.yaml").read_text(encoding="utf-8"))
+        for service, variable in (
+            ("bootstrap", "VOXPIPE_WORKER_IMAGE"),
+            ("api", "VOXPIPE_API_IMAGE"),
+            ("worker", "VOXPIPE_WORKER_IMAGE"),
+        ):
+            with self.subTest(service=service):
+                self.assertIsNotNone(base["services"][service]["build"])
+                self.assertIsNone(overlay["services"][service]["build"])
+                self.assertIn(variable, overlay["services"][service]["image"])
+                self.assertIn("@sha256", overlay["services"][service]["image"])
+                self.assertEqual(overlay["services"][service]["pull_policy"], "always")
+        self.assertIn("@sha256:", base["services"]["postgres"]["image"])
+        self.assertIn("@sha256:", base["services"]["storage-init"]["image"])
+        retrieval = overlay["services"]["retrieval"]
+        self.assertEqual(retrieval["profiles"], ["retrieval-local-build"])
+        self.assertIn("build", base["services"]["retrieval"])
+
+    def test_oci_publish_workflow_is_gated_by_successful_release_candidate(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
+        self.assertIn('workflows: ["Release candidate artifacts"]', workflow)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", workflow)
+        self.assertIn("github.event.workflow_run.event == 'push'", workflow)
+        self.assertIn(r"^v[0-9]+\.[0-9]+\.[0-9]+$", workflow)
+        self.assertIn("git merge-base --is-ancestor", workflow)
+        self.assertIn("ref: main", workflow)
+        self.assertLess(workflow.index("git merge-base --is-ancestor"), workflow.index("git checkout --detach"))
+        self.assertIn("OCI_TAG_RULESET_CONFIRMED", workflow)
+        self.assertIn("Create the Protected semantic version tags ruleset", workflow)
+        self.assertIn("Refusing to move immutable image tag", workflow)
+        self.assertIn("promote_tag", workflow)
+        self.assertIn("gh release upload", workflow)
+        self.assertIn("--clobber", workflow)
+        self.assertIn("--verify-tag", workflow)
+        self.assertNotIn(":latest", workflow)
+
+    def test_oci_scan_and_attestation_precede_version_promotion(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
+        first_build = workflow.index("docker/build-push-action@")
+        first_scan = workflow.index("trivy image --platform")
+        first_attest = workflow.index("actions/attest-build-provenance@")
+        promotion = workflow.index("docker buildx imagetools create --tag")
+        release = workflow.index("gh release create")
+        self.assertLess(first_build, first_scan)
+        self.assertLess(first_scan, first_attest)
+        self.assertLess(first_attest, promotion)
+        self.assertLess(promotion, release)
+        self.assertEqual(workflow.count("trivy image --platform"), 8)
+        self.assertIn("aquasecurity/setup-trivy@", workflow)
+        self.assertEqual(workflow.count("--platform linux/amd64"), 4)
+        self.assertEqual(workflow.count("--platform linux/arm64"), 4)
+        self.assertEqual(workflow.count("docker/build-push-action@"), 2)
+        self.assertEqual(workflow.count("actions/attest-build-provenance@"), 2)
+
+    def test_all_external_actions_are_full_commit_pinned(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
+        refs = re.findall(r"(?m)^\s+uses:\s+([^\s]+)", workflow)
+        self.assertGreaterEqual(len(refs), 8)
+        for ref in refs:
+            with self.subTest(action=ref):
+                self.assertRegex(ref, r"^[^@]+@[0-9a-f]{40}$")
+
+    def test_oci_release_manifest_schema_is_valid_and_retrieval_is_explicitly_unpublished(self) -> None:
+        schema = json.loads(
+            (ROOT / "schemas" / "oci-release-manifest.schema.json").read_text(encoding="utf-8")
+        )
+        Draft202012Validator.check_schema(schema)
+        manifest = {
+            "schema": "voxpipe-oci-release-v1",
+            "release": {
+                "version": "v1.2.3",
+                "commit": "a" * 40,
+                "release_candidate_run_id": "123456",
+                "release_candidate_run_url": "https://github.com/mojtaba-arvin/voxpipe/actions/runs/123456",
+            },
+            "platforms": ["linux/amd64", "linux/arm64"],
+            "images": {
+                "api": {
+                    "name": "ghcr.io/mojtaba-arvin/voxpipe-api",
+                    "version_tag": "ghcr.io/mojtaba-arvin/voxpipe-api:v1.2.3",
+                    "commit_tag": "ghcr.io/mojtaba-arvin/voxpipe-api:sha-" + "a" * 40,
+                    "digest": "sha256:" + "b" * 64,
+                    "sbom": "voxpipe-api.sbom.cdx.json",
+                    "provenance_attestation": "https://github.com/mojtaba-arvin/voxpipe/attestations/1",
+                },
+                "worker": {
+                    "name": "ghcr.io/mojtaba-arvin/voxpipe-worker",
+                    "version_tag": "ghcr.io/mojtaba-arvin/voxpipe-worker:v1.2.3",
+                    "commit_tag": "ghcr.io/mojtaba-arvin/voxpipe-worker:sha-" + "a" * 40,
+                    "digest": "sha256:" + "c" * 64,
+                    "sbom": "voxpipe-worker.sbom.cdx.json",
+                    "provenance_attestation": "https://github.com/mojtaba-arvin/voxpipe/attestations/2",
+                },
+            },
+            "retrieval": {
+                "published": False,
+                "reason": "Not yet multi-architecture accepted.",
+            },
+            "security": {
+                "trivy_fixable_high_critical_scan": "passed",
+                "buildkit_sbom_attestation": True,
+                "buildkit_provenance": True,
+                "github_provenance_attestation": True,
+                "non_root_uid_gid": "10001:10001",
+            },
+            "base_images": {
+                "api_builder": "golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3",
+                "api_runtime": "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
+                "worker_runtime": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+            },
+            "compose_infrastructure": {
+                "postgres": "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f",
+                "storage_init": "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e",
+            },
+        }
+        Draft202012Validator(schema, format_checker=FormatChecker()).validate(manifest)
+        manifest["retrieval"]["published"] = True
+        with self.assertRaises(ValidationError):
+            Draft202012Validator(schema).validate(manifest)
+
+    def test_worker_s3_support_is_built_without_baking_credentials(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
+        worker_section = workflow.split("Build and push worker candidate index", 1)[1].split(
+            "Scan API candidate", 1
+        )[0]
+        self.assertIn("VOXPIPE_INSTALL_S3=1", worker_section)
+        self.assertNotIn("VOXPIPE_S3_SECRET_ACCESS_KEY:", worker_section)
+        self.assertIn("retrieval: {published: false", workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()
