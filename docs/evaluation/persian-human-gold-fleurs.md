@@ -51,7 +51,7 @@ No source transcript or ASR hypothesis is included. The exporter refuses to over
 3. Each annotator completes all 50 clips with verbatim Persian transcription and uncertainty notes.
 4. Calculate inter-annotator WER/CER before adjudication using the frozen scorer/normalization versions.
 5. The adjudicator listens to all clips, resolves disagreements and produces the final reference transcript. Do not substitute the dataset's existing transcript.
-6. Generate a provenance-bound aggregate report. It may include sample counts, inter-annotator agreement, adjudicated WER/CER, uncertainty/adjudication counts, scorer versions and the pack-manifest digest only.
+6. Generate a provenance-bound aggregate report. It may include sample counts, inter-annotator agreement, adjudicated WER/CER, uncertainty/adjudication counts, scorer versions and the pack-manifest digest only. The coordinator uses `scripts/score_fleurs_human_gold.py`, which verifies both ZIP digests, all audio checksums, clip coverage and private operator attestations, then writes a schema-validated aggregate-only report. See `docs/evaluation/persian-human-gold-annotation-guide.md` for the exact command and attestation format.
 
 Keep the two raw annotation CSVs and adjudicated transcript in a restricted local workspace. Do not commit raw transcripts, annotator identities, audio or clip-level disagreement details. Do not claim human-gold evidence until all 50 clips have two independent annotations and adjudication.
 
