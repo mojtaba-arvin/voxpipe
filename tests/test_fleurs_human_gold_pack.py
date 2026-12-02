@@ -63,7 +63,7 @@ def make_float_wav(*, extensible: bool = False, format_tag: int = 3, frames: int
         )
     else:
         fmt = struct.pack("<HHIIHH", format_tag, 1, 16000, 64000, 4, 32)
-    data = b"\\x00" * (frames * 4)
+    data = b"\x00" * (frames * 4)
     chunks = b"fmt " + struct.pack("<I", len(fmt)) + fmt
     chunks += b"data" + struct.pack("<I", len(data)) + data
     return b"RIFF" + struct.pack("<I", 4 + len(chunks)) + b"WAVE" + chunks
