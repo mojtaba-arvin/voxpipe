@@ -24,7 +24,7 @@ ATTRIBUTION = (
     "FLEURS: Few-shot Learning Evaluation of Universal Representations of Speech "
     "(Conneau et al., 2022), Google FLEURS dataset, CC BY 4.0. "
     "https://huggingface.co/datasets/google/fleurs "
-    "https://creativecommons.org/licenses/by/4.0/"
+    "https://creativecommons.org/licenses/by/4.0/. Audio is redistributed unchanged; VoxPipe adds only pack metadata, blank annotation templates and the guide."
 )
 GUIDE_PATH = ROOT / "docs" / "evaluation" / "persian-human-gold-annotation-guide.md"
 CSV_COLUMNS = ("clip_id", "transcription", "uncertainty", "notes")
