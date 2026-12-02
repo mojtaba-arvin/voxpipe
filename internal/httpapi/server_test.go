@@ -30,6 +30,8 @@ type memoryStore struct {
 	lastResultLimit int
 	lastResultOffset int
 	auditEvents []map[string]any
+	erasures map[string]map[string]any
+	erasureKeys map[string]string
 	lastTranscriptQuery string
 	lastTranscriptTenant string
 	lastTranscriptFilters TranscriptSearchFilters
@@ -44,6 +46,8 @@ func newMemoryStore() *memoryStore {
 		sessions: make(map[string]map[string]any),
 		keys: make(map[string]string),
 		jobs: make(map[string]map[string]any),
+		erasures: make(map[string]map[string]any),
+		erasureKeys: make(map[string]string),
 	}
 }
 func (m *memoryStore) Ready(_ context.Context) error { return m.readyErr }
@@ -89,6 +93,45 @@ func (m *memoryStore) GetStatus(_ context.Context,tenant,id string)(map[string]a
 	return cloneMap(session),job,nil
 }
 func (m *memoryStore) GetAsset(_ context.Context, tenant, id string) (map[string]any, error) {
+	return nil, ErrNotFound
+}
+func (m *memoryStore) RequestErasure(_ context.Context, tenant, sessionID, erasureID, idempotencyKey string) (map[string]any, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sessionKeyValue := sessionKey(tenant, sessionID)
+	session, ok := m.sessions[sessionKeyValue]
+	if !ok {
+		return nil, false, ErrNotFound
+	}
+	key := sessionKey(tenant, sessionID)
+	if existing, ok := m.erasures[key]; ok {
+		return cloneMap(existing), false, nil
+	}
+	if prior, ok := m.erasureKeys[sessionKey(tenant, idempotencyKey)]; ok && prior != sessionID {
+		return nil, false, ErrConflict
+	}
+	state, _ := session["state"].(string)
+	if state != "completed" && state != "failed" && state != "cancelled" && state != "expired" {
+		session["state"] = "cancelled"
+		delete(session, "lease")
+		if job, ok := m.jobs[sessionKeyValue]; ok {
+			job["state"] = "cancelled"
+		}
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result := map[string]any{"erasure_id": erasureID, "session_id": sessionID, "state": "pending", "requested_at": now, "completed_at": nil, "attempts": 0}
+	m.erasures[key] = cloneMap(result)
+	m.erasureKeys[sessionKey(tenant, idempotencyKey)] = sessionID
+	return cloneMap(result), true, nil
+}
+func (m *memoryStore) GetErasure(_ context.Context, tenant, erasureID string) (map[string]any, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for key, value := range m.erasures {
+		if strings.HasPrefix(key, tenant+"/") && value["erasure_id"] == erasureID {
+			return cloneMap(value), nil
+		}
+	}
 	return nil, ErrNotFound
 }
 func (m *memoryStore) SearchAssets(_ context.Context, tenant, query string, limit int) ([]map[string]any, error) {
@@ -144,7 +187,7 @@ func testServer(t *testing.T) (*Server,*memoryStore,string,string) {
 	tenant:="11111111-1111-4111-8111-111111111111"
 	token:="voxpipe-test-token"
 	digest:=sha256.Sum256([]byte(token))
-	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,transcript:result:read,operations:read"})
+	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,transcript:result:read,operations:read,ingestion:erase"})
 	if err!=nil { t.Fatal(err) }
 	stager,err:=NewLocalStager(t.TempDir()); if err!=nil { t.Fatal(err) }
 	store:=newMemoryStore()
