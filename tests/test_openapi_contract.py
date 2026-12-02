@@ -82,10 +82,21 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             self.spec["paths"]["/v1/ingestions"]["post"]["x-required-scope"],
             "ingestion:write",
         )
-        self.assertEqual(
-            self.spec["paths"]["/v1/operations/ingestion/summary"]["get"]["x-required-scope"],
-            "operations:read",
-        )
+        expected_scopes = {
+            ("/v1/ingestions", "post"): "ingestion:write",
+            ("/v1/ingestions/{session_id}/content", "put"): "ingestion:write",
+            ("/v1/ingestions/{session_id}/finalize", "post"): "ingestion:write",
+            ("/v1/ingestions/{session_id}", "get"): "ingestion:read",
+            ("/v1/ingestions/{session_id}", "delete"): "ingestion:write",
+            ("/v1/assets/{asset_id}", "get"): "ingestion:read",
+            ("/v1/assets/search", "get"): "ingestion:read",
+            ("/v1/transcripts/search", "get"): "transcript:read",
+            ("/v1/retrieval/hybrid-search", "post"): "transcript:read",
+            ("/v1/transcripts/{transcript_id}/index", "post"): "transcript:index",
+            ("/v1/operations/ingestion/summary", "get"): "operations:read",
+        }
+        for (path, method), scope in expected_scopes.items():
+            self.assertEqual(self.spec["paths"][path][method]["x-required-scope"], scope)
 
     def test_job_status_is_reachable_through_tenant_scoped_ingestion_status(self) -> None:
         status = self.spec["paths"]["/v1/ingestions/{session_id}"]["get"]
@@ -95,11 +106,14 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
         self.assertIn("job", schema["properties"])
         self.assertIn("last_error_code", schema["properties"]["job"]["properties"])
         self.assertIn("failure", schema["properties"])
+        self.assertEqual(schema["properties"]["state"]["enum"],
+                         ["created", "receiving", "finalizing", "queued", "processing", "completed", "failed", "cancelled", "expired"])
 
     def test_public_response_schemas_do_not_expose_tenant_or_storage_internals(self) -> None:
         schemas = json.dumps(self.spec["components"]["schemas"])
         for forbidden in ('"tenant_id"', '"object_key"', '"staging_reference"', '"storage_path"', '"storage_key"'):
             self.assertNotIn(forbidden, schemas)
+        self.assertIn("recorded_at", self.spec["components"]["schemas"]["AssetMetadata"]["properties"]["source"]["properties"])
 
 
 if __name__ == "__main__":
