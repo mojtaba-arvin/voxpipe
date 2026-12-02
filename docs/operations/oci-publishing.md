@@ -64,15 +64,17 @@ After the first successful push, set both GHCR packages to Public in GitHub Pack
 
 ## Pinned base images
 
-The Dockerfiles use multi-platform manifest-list digests, not mutable tags alone:
+The Dockerfiles and Compose infrastructure images use multi-platform manifest-list digests, not mutable tags alone:
 
 | Build/runtime stage | Image | Pinned manifest digest |
 |---|---|---|
 | API builder | `golang:1.26.11-bookworm` | `sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3` |
 | API runtime | `debian:bookworm-slim` | `sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171` |
 | Worker/retrieval runtime | `python:3.12-slim-bookworm` | `sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64` |
+| Compose PostgreSQL + pgvector | `pgvector/pgvector:0.8.7-pg16-bookworm` | `sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f` |
+| Compose storage-init utility | `busybox:1.37` | `sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e` |
 
-Digest source pages: Docker Official Images on Docker Hub and docker.debian.net. Verify the digest and both platform manifests before changing a pin. Update pins only in a reviewed PR, run the full integration suite, multi-architecture builds, Trivy scans and release-candidate checks, then record the new digest here. Do not auto-update a base image by mutable tag in a release workflow.
+Digest source pages: Docker Official Images on Docker Hub and docker.debian.net. Verify the digest and both platform manifests before changing a pin. Update pins only in a reviewed PR, run the full integration suite, multi-architecture builds, Trivy scans and release-candidate checks, then record the new digest here. The OCI release manifest records both application base images and the PostgreSQL/BusyBox Compose infrastructure digests. Do not auto-update a base image by mutable tag in a release workflow.
 
 ## Run using published image digests
 
