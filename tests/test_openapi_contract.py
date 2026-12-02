@@ -51,7 +51,7 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
     def test_every_registered_http_route_is_documented_once(self) -> None:
         source = ROUTES_PATH.read_text(encoding="utf-8")
         registered = set(
-            re.findall(r'mux\\.HandleFunc\\("(GET|POST|PUT|DELETE) ([^"]+)"', source)
+            re.findall(r'mux\.HandleFunc\("(GET|POST|PUT|DELETE) ([^"]+)"', source)
         )
         documented = {
             (method.upper(), path)
