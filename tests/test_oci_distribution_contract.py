@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
 
 import yaml
+from jsonschema import Draft202012Validator
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,6 +88,60 @@ class OCIDistributionContractTests(unittest.TestCase):
         for ref in refs:
             with self.subTest(action=ref):
                 self.assertRegex(ref, r"^[^@]+@[0-9a-f]{40}$")
+
+    def test_oci_release_manifest_schema_is_valid_and_retrieval_is_explicitly_unpublished(self) -> None:
+        schema = json.loads(
+            (ROOT / "schemas" / "oci-release-manifest.schema.json").read_text(encoding="utf-8")
+        )
+        Draft202012Validator.check_schema(schema)
+        manifest = {
+            "schema": "voxpipe-oci-release-v1",
+            "release": {
+                "version": "v1.2.3",
+                "commit": "a" * 40,
+                "release_candidate_run_id": "123456",
+                "release_candidate_run_url": "https://github.com/mojtaba-arvin/voxpipe/actions/runs/123456",
+            },
+            "platforms": ["linux/amd64", "linux/arm64"],
+            "images": {
+                "api": {
+                    "name": "ghcr.io/mojtaba-arvin/voxpipe-api",
+                    "version_tag": "ghcr.io/mojtaba-arvin/voxpipe-api:v1.2.3",
+                    "commit_tag": "ghcr.io/mojtaba-arvin/voxpipe-api:sha-" + "a" * 40,
+                    "digest": "sha256:" + "b" * 64,
+                    "sbom": "voxpipe-api.sbom.cdx.json",
+                    "provenance_attestation": "https://github.com/mojtaba-arvin/voxpipe/attestations/1",
+                },
+                "worker": {
+                    "name": "ghcr.io/mojtaba-arvin/voxpipe-worker",
+                    "version_tag": "ghcr.io/mojtaba-arvin/voxpipe-worker:v1.2.3",
+                    "commit_tag": "ghcr.io/mojtaba-arvin/voxpipe-worker:sha-" + "a" * 40,
+                    "digest": "sha256:" + "c" * 64,
+                    "sbom": "voxpipe-worker.sbom.cdx.json",
+                    "provenance_attestation": "https://github.com/mojtaba-arvin/voxpipe/attestations/2",
+                },
+            },
+            "retrieval": {
+                "published": False,
+                "reason": "Not yet multi-architecture accepted.",
+            },
+            "security": {
+                "trivy_high_critical_scan": "passed",
+                "buildkit_sbom_attestation": True,
+                "buildkit_provenance": True,
+                "github_provenance_attestation": True,
+                "non_root_uid_gid": "10001:10001",
+            },
+            "base_images": {
+                "api_builder": "golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3",
+                "api_runtime": "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
+                "worker_runtime": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+            },
+        }
+        Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(manifest)
+        manifest["retrieval"]["published"] = True
+        with self.assertRaises(Exception):
+            Draft202012Validator(schema).validate(manifest)
 
     def test_worker_s3_support_is_built_without_baking_credentials(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
