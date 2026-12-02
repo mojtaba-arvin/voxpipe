@@ -63,7 +63,7 @@ class PersianNormalizationDiagnosticsTests(unittest.TestCase):
         self.assertEqual(by_id["fa-nfc-zwnj-boundary-v1"]["wer"], 0.0)
 
     def test_zwnj_at_token_edges_is_explicit(self) -> None:
-        value = "\\u200cمی\\u200cروم\\u200c"
+        value = "\u200cمی\u200cروم\u200c"
         self.assertEqual(_fa_variant_tokens(value, zwnj="preserve"), [value])
         self.assertEqual(_fa_variant_tokens(value, zwnj="boundary"), ["می", "روم"])
         self.assertEqual(_fa_variant_tokens(value, zwnj="remove"), ["میروم"])
