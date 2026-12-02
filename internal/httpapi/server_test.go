@@ -891,3 +891,48 @@ func TestIngestionResultRejectsOversizedResponse(t *testing.T) {
 		t.Fatalf("oversized result access was not audited: %#v", store.auditEvents)
 	}
 }
+
+
+func TestIngestionErasureIsTenantScopedAndIdempotent(t *testing.T) {
+	server, store, tenantID, token := testServer(t)
+	sessionID := "22222222-2222-4222-8222-222222222222"
+	store.sessions[sessionKey(tenantID, sessionID)] = map[string]any{
+		"session_id": sessionID, "tenant_id": tenantID, "asset_id": "33333333-3333-4333-8333-333333333333",
+		"state": "completed", "updated_at": time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	handler := server.Handler()
+	requestErasure := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/v1/ingestions/"+sessionID+"/erasure", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Idempotency-Key", "erasure-request-idempotency-0001")
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, req)
+		return recorder
+	}
+
+	first := requestErasure()
+	if first.Code != http.StatusAccepted {
+		t.Fatalf("first erasure request: got %d: %s", first.Code, first.Body.String())
+	}
+	firstBody := decodeResponse(t, first)
+	erasureID, _ := firstBody["erasure_id"].(string)
+	if !isUUID(erasureID) || firstBody["state"] != "pending" {
+		t.Fatalf("unexpected erasure response: %#v", firstBody)
+	}
+
+	second := requestErasure()
+	if second.Code != http.StatusOK {
+		t.Fatalf("idempotent erasure replay: got %d: %s", second.Code, second.Body.String())
+	}
+	if got := decodeResponse(t, second)["erasure_id"]; got != erasureID {
+		t.Fatalf("idempotent replay changed erasure ID: got %v want %s", got, erasureID)
+	}
+
+	status := request(handler, http.MethodGet, "/v1/erasures/"+erasureID, token, nil)
+	if status.Code != http.StatusOK || decodeResponse(t, status)["state"] != "pending" {
+		t.Fatalf("erasure status: got %d: %s", status.Code, status.Body.String())
+	}
+	if _, err := store.GetErasure(context.Background(), "44444444-4444-4444-8444-444444444444", erasureID); err != ErrNotFound {
+		t.Fatalf("cross-tenant erasure lookup should be not found, got %v", err)
+	}
+}
