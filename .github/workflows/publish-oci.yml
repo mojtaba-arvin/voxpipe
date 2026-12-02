@@ -321,6 +321,8 @@ jobs:
           Retrieval remains source-build-only and is not included in this release.
           EOF
           (cd dist && sha256sum oci-release-manifest.json voxpipe-api.sbom.cdx.json voxpipe-worker.sbom.cdx.json > OCI-SHA256SUMS)
+          python -m pip install --disable-pip-version-check "jsonschema==4.26.0"
+          python scripts/validate_oci_release_manifest.py --manifest dist/oci-release-manifest.json
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release $RELEASE_TAG already exists; refusing to overwrite release assets." >&2
             exit 1
