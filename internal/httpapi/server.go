@@ -19,6 +19,7 @@ const (
 	scopeIngestionRead  = "ingestion:read"
 	scopeIngestionWrite = "ingestion:write"
 	scopeTranscriptRead = "transcript:read"
+	scopeTranscriptResultRead = "transcript:result:read"
 	scopeTranscriptIndex = "transcript:index"
 	scopeOperationsRead = "operations:read"
 )
@@ -114,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/ingestions/{session_id}/content", s.uploadContent)
 	mux.HandleFunc("POST /v1/ingestions/{session_id}/finalize", s.finalizeIngestion)
 	mux.HandleFunc("GET /v1/ingestions/{session_id}", s.getIngestion)
+	mux.HandleFunc("GET /v1/ingestions/{session_id}/result", s.getIngestionResult)
 	mux.HandleFunc("DELETE /v1/ingestions/{session_id}", s.cancelIngestion)
 	mux.HandleFunc("GET /v1/assets/{asset_id}", s.getAsset)
 	mux.HandleFunc("GET /v1/assets/search", s.searchAssets)
