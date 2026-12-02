@@ -79,7 +79,7 @@ class OCIDistributionContractTests(unittest.TestCase):
     def test_oci_scan_and_attestation_precede_version_promotion(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
         first_build = workflow.index("docker/build-push-action@")
-        first_scan = workflow.index("aquasecurity/trivy-action@")
+        first_scan = workflow.index("trivy image --platform")
         first_attest = workflow.index("actions/attest-build-provenance@")
         promotion = workflow.index("docker buildx imagetools create --tag")
         release = workflow.index("gh release create")
