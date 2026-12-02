@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:fleurs-human-gold-pack:v1",
+  "title": "VoxPipe transcript-blind FLEURS annotation pack manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "pack_id",
+    "dataset",
+    "sample_count",
+    "clips"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "pack_id": {
+      "enum": [
+        "assignment-a",
+        "assignment-b"
+      ]
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision",
+        "config",
+        "split",
+        "license",
+        "source_parquet_sha256",
+        "attribution"
+      ],
+      "properties": {
+        "id": {
+          "const": "google/fleurs"
+        },
+        "revision": {
+          "const": "6989e5bd2dc8610a4a1b..."
+        },
+        "config": {
+          "const": "fa_ir"
+        },
+        "split": {
+          "const": "test"
+        },
+        "license": {
+          "const": "CC-BY-4.0"
+        },
+        "source_parquet_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "attribution": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "sample_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+    },
+    "clips": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clip_id",
+          "audio_file",
+          "audio_sha256",
+          "sample_rate",
+          "channels",
+          "duration_ms"
+        ],
+        "properties": {
+          "clip_id": {
+            "type": "string",
+            "pattern": "^fa-[a-f0-9]{12}$"
+          },
+          "audio_file": {
+            "type": "string",
+            "pattern": "^audio/fa-[a-f0-9]{12}\\.wav$"
+          },
+          "audio_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "sample_rate": {
+            "const": 16000
+          },
+          "channels": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "properties": {
+        "sample_count": {
+          "const": 50
+        },
+        "clips": {
+          "minItems": 50,
+          "maxItems": 50
+        }
+      }
+    }
+  ]
+}
