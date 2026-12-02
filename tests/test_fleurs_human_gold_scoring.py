@@ -95,7 +95,7 @@ class FleursHumanGoldScoringTests(unittest.TestCase):
             path = self.root / f"fleurs-fa-ir-{pack_id}.zip"
             with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr("manifest.json", json.dumps(manifest))
-                archive.writestr("ATTRIBUTION.txt", "FLEURS CC BY 4.0")
+                archive.writestr("ATTRIBUTION.txt", "FLEURS CC BY 4.0 https://creativecommons.org/licenses/by/4.0/")
                 archive.writestr("ANNOTATION_GUIDE.md", "synthetic test guide")
                 template = io.StringIO(newline="")
                 writer = csv.writer(template)
