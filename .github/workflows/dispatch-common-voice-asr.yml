@@ -1,5 +1,6 @@
 name: Dispatch trusted Common Voice acceptance run
 # One-shot trusted dispatch; requires the explicit commit marker below.
+# Re-dispatched after the 2026-12-03 mainline synchronization.
 
 on:
   push:
