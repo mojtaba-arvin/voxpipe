@@ -44,6 +44,18 @@ The output contains:
 
 No source transcript or ASR hypothesis is included. The exporter refuses to overwrite an existing output directory.
 
+## GitHub Actions pack artifact
+
+After the exporter is merged to `main`, `.github/workflows/fleurs-human-gold-pack.yml` automatically creates the two packs and uploads the ZIPs plus `pack-index.json` as the `fleurs-fa-ir-human-gold-annotation-packs` artifact. The artifact is retained for 30 days. Download it promptly and keep the copies in the coordinator's restricted workspace; distribute assignment A and B only to their respective independent annotators.
+
+A maintainer can regenerate the artifact from the Actions tab or with:
+
+```bash
+gh workflow run fleurs-human-gold-pack.yml --repo mojtaba-arvin/voxpipe --ref main
+```
+
+The artifact contains only the unchanged CC BY 4.0 audio, transcript-blind manifests, blank templates, guide and attribution. It contains no annotations or model hypotheses. The workflow has no secrets and does not publish annotation CSVs. The local export command above remains available if an artifact is not convenient.
+
 ## Human protocol
 
 1. Recruit two independent native/fluent Persian annotators and one independent Persian adjudicator.
