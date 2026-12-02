@@ -254,6 +254,8 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
+        if args.input_jsonl is not None and args.input_jsonl.resolve() == args.output.resolve():
+            raise ValueError("input and output paths must be different")
         if args.input_jsonl is None:
             if args.rights_approved_local_input:
                 raise ValueError("rights attestation is only valid when --input-jsonl is supplied")
