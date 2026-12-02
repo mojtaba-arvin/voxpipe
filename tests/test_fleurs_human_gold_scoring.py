@@ -175,6 +175,8 @@ class FleursHumanGoldScoringTests(unittest.TestCase):
         Draft202012Validator(schema).validate(report)
         self.assertEqual(report["status"], "model_scored")
         self.assertEqual(report["sample_count"], 50)
+        self.assertEqual(report["selection_algorithm"], "sha256-sort-v1")
+        self.assertEqual(set(report["pack_zip_sha256"]), {"assignment_a", "assignment_b"})
         self.assertEqual(report["model"]["scored_clip_count"], 50)
         self.assertEqual(report["model"]["transcription_failure_count"], 1)
         self.assertEqual(len(report["inter_annotator_a_reference_b_hypothesis"]), 6)
