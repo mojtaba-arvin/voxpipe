@@ -37,8 +37,7 @@ _PERSIAN_TRANSLATION = str.maketrans({
     **{chr(0x0660 + i): str(i) for i in range(10)},
     **{chr(0x06F0 + i): str(i) for i in range(10)},
 })
-_DIACRITICS = re.compile(r"[\\u064b-\\u065f\\u0670\\u06d6-\\u06ed]")
-_WHITESPACE = re.compile(r"\\s+")
+_DIACRITICS = re.compile("[" + chr(0x064b) + "-" + chr(0x065f) + chr(0x0670) + chr(0x06d6) + "-" + chr(0x06ed) + "]")
 
 
 def _fa_variant_tokens(value: str, *, zwnj: str) -> list[str]:
@@ -48,16 +47,16 @@ def _fa_variant_tokens(value: str, *, zwnj: str) -> list[str]:
         raise ValueError("ZWNJ policy must be preserve, boundary, or remove")
     text = unicodedata.normalize("NFC", value).translate(_PERSIAN_TRANSLATION)
     if zwnj == "boundary":
-        text = text.replace("\\u200c", " ")
+        text = text.replace(chr(0x200c), " ")
     elif zwnj == "remove":
-        text = text.replace("\\u200c", "")
-    text = text.replace("\\u0640", "")
+        text = text.replace(chr(0x200c), "")
+    text = text.replace(chr(0x0640), "")
     text = _DIACRITICS.sub("", text)
     text = "".join(
         " " if unicodedata.category(char).startswith("P") else char
         for char in text
     )
-    text = _WHITESPACE.sub(" ", text).strip().casefold()
+    text = " ".join(text.split()).casefold()
     return text.split() if text else []
 
 
@@ -229,7 +228,7 @@ def main() -> int:
                 rights_approved_local_input=True,
             )
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
         print(json.dumps({"status": report["status"], "sample_count": report["sample_count"], "output": str(args.output)}))
         return 0
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
