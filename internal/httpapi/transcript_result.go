@@ -79,7 +79,7 @@ func (s *PostgresStore) GetTranscriptByAsset(
 	speakerRows, err := tx.Query(ctx, `SELECT speaker_id::text,label,confidence
 		FROM transcript_speakers
 		WHERE tenant_id=$1::uuid AND transcript_id=$2::uuid AND revision=$3
-		ORDER BY speaker_id LIMIT 100`, tenantID, selectedTranscriptID, selectedRevision)
+		ORDER BY speaker_id LIMIT 101`, tenantID, selectedTranscriptID, selectedRevision)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +105,9 @@ func (s *PostgresStore) GetTranscriptByAsset(
 		return nil, err
 	}
 	speakerRows.Close()
+	if len(speakers) > 100 {
+		return nil, ErrResultTooLarge
+	}
 
 	type segmentRow struct {
 		id, text string
@@ -153,7 +156,7 @@ func (s *PostgresStore) GetTranscriptByAsset(
 		wordRows, queryErr := tx.Query(ctx, `SELECT word_index,start_ms,end_ms,text,confidence
 			FROM transcript_words
 			WHERE tenant_id=$1::uuid AND transcript_id=$2::uuid AND revision=$3 AND segment_id=$4::uuid
-			ORDER BY word_index LIMIT 1000`, tenantID, selectedTranscriptID, selectedRevision, selected.id)
+			ORDER BY word_index LIMIT 1001`, tenantID, selectedTranscriptID, selectedRevision, selected.id)
 		if queryErr != nil {
 			return nil, queryErr
 		}
@@ -178,6 +181,9 @@ func (s *PostgresStore) GetTranscriptByAsset(
 			return nil, queryErr
 		}
 		wordRows.Close()
+		if len(words) > 1000 {
+			return nil, ErrResultTooLarge
+		}
 		segment["words"] = words
 		segments = append(segments, segment)
 	}
