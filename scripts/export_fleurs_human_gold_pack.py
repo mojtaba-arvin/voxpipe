@@ -5,6 +5,7 @@ import csv
 import hashlib
 import io
 import json
+import struct
 import sys
 import wave
 import zipfile
@@ -48,15 +49,57 @@ def _clip_id(source_path: str) -> str:
 
 
 def _audio_metadata(raw: bytes) -> tuple[int, int, int]:
-    try:
-        with wave.open(io.BytesIO(raw), "rb") as audio:
-            sample_rate = audio.getframerate()
-            channels = audio.getnchannels()
-            frames = audio.getnframes()
-    except (wave.Error, EOFError) as exc:
-        raise ValueError("FLEURS audio must be a readable WAV file") from exc
-    if sample_rate != 16000 or channels < 1 or frames < 1:
-        raise ValueError("FLEURS WAV must contain non-empty 16 kHz audio")
+    if len(raw) < 12 or raw[8:12] != b"WAVE" or raw[:4] not in {b"RIFF", b"RIFX", b"RF64"}:
+        raise ValueError("FLEURS audio must be a RIFF/RIFX/RF64 WAV file")
+    endian = ">" if raw[:4] == b"RIFX" else "<"
+    offset = 12
+    format_tag = channels = sample_rate = block_align = bits_per_sample = None
+    data_size = data_offset = rf64_data_size = None
+
+    while offset + 8 <= len(raw):
+        chunk_id = raw[offset:offset + 4]
+        chunk_size = struct.unpack(endian + "I", raw[offset + 4:offset + 8])[0]
+        chunk_start = offset + 8
+        if chunk_id == b"ds64" and chunk_size >= 28:
+            rf64_data_size = struct.unpack("<Q", raw[chunk_start + 8:chunk_start + 16])[0]
+        elif chunk_id == b"fmt ":
+            if chunk_size < 16 or chunk_start + 16 > len(raw):
+                raise ValueError("FLEURS WAV has an invalid fmt chunk")
+            format_tag, channels, sample_rate, _byte_rate, block_align, bits_per_sample = struct.unpack(
+                endian + "HHIIHH", raw[chunk_start:chunk_start + 16]
+            )
+            if format_tag == 0xFFFE:
+                if chunk_size < 40 or chunk_start + 40 > len(raw):
+                    raise ValueError("FLEURS extensible WAV fmt chunk is incomplete")
+                extension_size = struct.unpack(endian + "H", raw[chunk_start + 16:chunk_start + 18])[0]
+                if extension_size < 22:
+                    raise ValueError("FLEURS extensible WAV fmt extension is invalid")
+                subformat = raw[chunk_start + 24:chunk_start + 40]
+                format_tag = struct.unpack("<I", subformat[:4])[0]
+            if format_tag not in {1, 3}:
+                raise ValueError(f"unsupported FLEURS WAV encoding: {format_tag}")
+            if channels < 1 or sample_rate < 1 or block_align < 1 or bits_per_sample < 1:
+                raise ValueError("FLEURS WAV metadata contains invalid channel/rate/alignment values")
+            if format_tag == 1 and bits_per_sample not in {8, 16, 24, 32}:
+                raise ValueError("FLEURS PCM WAV bit depth is unsupported")
+            if format_tag == 3 and bits_per_sample not in {32, 64}:
+                raise ValueError("FLEURS IEEE-float WAV bit depth is unsupported")
+        elif chunk_id == b"data":
+            data_offset = chunk_start
+            data_size = rf64_data_size if chunk_size == 0xFFFFFFFF and rf64_data_size is not None else chunk_size
+            break
+        next_offset = chunk_start + chunk_size + (chunk_size & 1)
+        if next_offset <= offset:
+            raise ValueError("FLEURS WAV contains an invalid chunk length")
+        offset = next_offset
+
+    if None in {format_tag, channels, sample_rate, block_align, bits_per_sample, data_size, data_offset}:
+        raise ValueError("FLEURS WAV is missing required fmt/data metadata")
+    if data_size < block_align or data_size % block_align != 0 or data_offset + data_size > len(raw):
+        raise ValueError("FLEURS WAV data chunk is truncated or misaligned")
+    frames = data_size // block_align
+    if frames < 1:
+        raise ValueError("FLEURS WAV must contain non-empty audio")
     return sample_rate, channels, round(frames * 1000 / sample_rate)
 
 
