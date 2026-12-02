@@ -102,6 +102,10 @@ class PersianNormalizationDiagnosticsTests(unittest.TestCase):
         self.assertFalse(report["privacy"]["raw_hypotheses_included"])
         self.assertFalse(report["local_rows_rights_approved_by_operator"])
 
+    def test_rights_attestation_without_local_rows_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "requires local"):
+            build_report(rights_approved_local_input=True)
+
     def test_measured_report_requires_explicit_rights_attestation_and_is_aggregate_only(self) -> None:
         with self.assertRaisesRegex(ValueError, "rights-approved"):
             build_report(references=["سلام"], hypotheses=["سلام"])
