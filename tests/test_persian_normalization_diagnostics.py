@@ -98,7 +98,7 @@ class PersianNormalizationDiagnosticsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "authorized.jsonl"
             path.write_text(
-                json.dumps({"reference": "سلام", "hypothesis": "درود"}, ensure_ascii=False) + "\\n",
+                json.dumps({"reference": "سلام", "hypothesis": "درود"}, ensure_ascii=False) + chr(10),
                 encoding="utf-8",
             )
             references, hypotheses = _load_rows(path)
