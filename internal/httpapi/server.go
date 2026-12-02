@@ -721,6 +721,8 @@ func writeStoreError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrRateLimited):
 		w.Header().Set("Retry-After", "60")
 		writeError(w, http.StatusTooManyRequests, "TENANT_RATE_LIMITED", "Tenant ingestion rate limit is exceeded")
+	case errors.Is(err, ErrResultTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "RESULT_TOO_LARGE", "The transcript result exceeds a bounded field limit")
 	default:
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "The request could not be completed")
 	}
