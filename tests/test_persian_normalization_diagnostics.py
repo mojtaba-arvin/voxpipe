@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 
@@ -126,7 +127,7 @@ class PersianNormalizationDiagnosticsTests(unittest.TestCase):
             path = Path(temporary) / "authorized.jsonl"
             original = json.dumps({"reference": "سلام", "hypothesis": "درود"}, ensure_ascii=False) + chr(10)
             path.write_text(original, encoding="utf-8")
-            with unittest.mock.patch("sys.argv", [
+            with patch("sys.argv", [
                 "persian_normalization_diagnostics",
                 "--input-jsonl", str(path),
                 "--rights-approved-local-input",
