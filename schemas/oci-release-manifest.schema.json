@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:oci-release-manifest:v1",
+  "title": "VoxPipe OCI release manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "release",
+    "platforms",
+    "images",
+    "retrieval",
+    "security",
+    "base_images"
+  ],
+  "properties": {
+    "schema": {
+      "const": "voxpipe-oci-release-v1"
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "commit",
+        "release_candidate_run_id",
+        "release_candidate_run_url"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "release_candidate_run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "release_candidate_run_url": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "platforms": {
+      "const": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api",
+        "worker"
+      ],
+      "properties": {
+        "api": {
+          "$ref": "#/$defs/image"
+        },
+        "worker": {
+          "$ref": "#/$defs/image"
+        }
+      }
+    },
+    "retrieval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "published",
+        "reason"
+      ],
+      "properties": {
+        "published": {
+          "const": false
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trivy_high_critical_scan",
+        "buildkit_sbom_attestation",
+        "buildkit_provenance",
+        "github_provenance_attestation",
+        "non_root_uid_gid"
+      ],
+      "properties": {
+        "trivy_high_critical_scan": {
+          "const": "passed"
+        },
+        "buildkit_sbom_attestation": {
+          "const": true
+        },
+        "buildkit_provenance": {
+          "const": true
+        },
+        "github_provenance_attestation": {
+          "const": true
+        },
+        "non_root_uid_gid": {
+          "const": "10001:10001"
+        }
+      }
+    },
+    "base_images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_builder",
+        "api_runtime",
+        "worker_runtime"
+      ],
+      "properties": {
+        "api_builder": {
+          "const": "golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3"
+        },
+        "api_runtime": {
+          "const": "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171"
+        },
+        "worker_runtime": {
+          "const": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version_tag",
+        "commit_tag",
+        "digest",
+        "sbom",
+        "provenance_attestation"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-(api|worker)$"
+        },
+        "version_tag": {
+          "type": "string",
+          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-(api|worker):v[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "commit_tag": {
+          "type": "string",
+          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-(api|worker):sha-[a-f0-9]{40}$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "sbom": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provenance_attestation": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}
