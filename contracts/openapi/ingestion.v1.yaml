@@ -649,14 +649,16 @@ components:
     TranscriptResult:
       type: object
       additionalProperties: false
-      required: [schema_version, transcript_id, revision, asset_id, language, text, provider, model, audio_sha256, generated_at, speakers, segments, total_segments, offset, limit]
+      required: [schema_version, transcript_id, revision, asset_id, language, provider, model, audio_sha256, generated_at, speakers, segments, total_segments, offset, limit]
       properties:
         schema_version: {type: string, const: "1.0.0"}
         transcript_id: {type: string, format: uuid}
         revision: {type: integer, minimum: 1}
         asset_id: {type: string, format: uuid}
         language: {type: string}
-        text: {type: string}
+        text:
+          type: string
+          description: Full transcript text is present on offset zero only; clients pin transcript ID and revision and retain this value while fetching later segment pages.
         provider: {type: string}
         model: {type: string}
         model_version: {type: string}
