@@ -140,7 +140,7 @@ class OCIDistributionContractTests(unittest.TestCase):
                 "worker_runtime": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
             },
         }
-        Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(manifest)
+        Draft202012Validator(schema, format_checker=FormatChecker()).validate(manifest)
         manifest["retrieval"]["published"] = True
         with self.assertRaises(ValidationError):
             Draft202012Validator(schema).validate(manifest)
