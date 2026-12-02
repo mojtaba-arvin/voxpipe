@@ -1,4 +1,5 @@
 name: Dispatch trusted Common Voice acceptance run
+# One-shot trusted dispatch; requires the explicit commit marker below.
 
 on:
   push:
