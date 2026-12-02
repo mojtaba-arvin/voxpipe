@@ -538,6 +538,7 @@ components:
           format: uuid
         state:
           type: string
+          enum: [created, receiving, finalizing, queued, processing, completed, failed, cancelled, expired]
         job:
           type: object
           properties:
@@ -582,6 +583,9 @@ components:
           properties:
             kind:
               type: string
+            recorded_at:
+              type: string
+              format: date-time
         media:
           type: object
           properties:
