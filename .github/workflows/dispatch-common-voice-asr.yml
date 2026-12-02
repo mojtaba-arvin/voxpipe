@@ -1,0 +1,33 @@
+name: Dispatch trusted Common Voice acceptance run
+
+on:
+  push:
+    branches:
+      - fix/issue-236-lid-diagnostics-manifest
+    paths:
+      - ".github/workflows/dispatch-common-voice-asr.yml"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: trusted-common-voice-dispatch-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: \${{ contains(github.event.head_commit.message, '[run-common-voice]') }}
+    name: Dispatch the explicit workflow_dispatch evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger the existing trusted manual evaluation workflow
+        env:
+          GH_TOKEN: \${{ github.token }}
+          REPOSITORY: \${{ github.repository }}
+          BRANCH: \${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh workflow run common-voice-asr.yml --repo "$REPOSITORY" --ref "$BRANCH"
+          echo "Requested workflow_dispatch for common-voice-asr.yml on $BRANCH at $GITHUB_SHA."
