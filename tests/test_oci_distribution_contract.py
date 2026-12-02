@@ -79,7 +79,10 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertLess(first_scan, first_attest)
         self.assertLess(first_attest, promotion)
         self.assertLess(promotion, release)
-        self.assertEqual(workflow.count("trivy-flags: --platform"), 4)
+        self.assertEqual(workflow.count("trivy image --platform"), 4)
+        self.assertIn("aquasecurity/setup-trivy@", workflow)
+        self.assertEqual(workflow.count("--platform linux/amd64"), 2)
+        self.assertEqual(workflow.count("--platform linux/arm64"), 2)
         self.assertEqual(workflow.count("docker/build-push-action@"), 2)
         self.assertEqual(workflow.count("actions/attest-build-provenance@"), 2)
 
