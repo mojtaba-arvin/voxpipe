@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -330,4 +331,90 @@ func TestPostgresStoreReadinessChecksCoreSchema(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	defer store.Close()
 	if err := store.Ready(ctx); err != nil { t.Fatalf("migrated PostgreSQL application role should be ready: %v", err) }
+}
+
+
+func TestPostgresStoreRetrievesLatestAndPinnedTranscriptResults(t *testing.T) {
+	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
+	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	store, err := NewPostgresStore(ctx, dsn)
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+
+	tenantID, _ := newUUID()
+	otherTenant, _ := newUUID()
+	assetID, _ := newUUID()
+	transcriptID, _ := newUUID()
+	speakerID, _ := newUUID()
+	segmentID, _ := newUUID()
+	now := time.Now().UTC()
+	tx, err := store.beginTenant(ctx, tenantID)
+	if err != nil { t.Fatal(err) }
+	_, err = tx.Exec(ctx, "INSERT INTO audio_assets (asset_id,tenant_id,payload,updated_at) VALUES ($1,$2,$3::jsonb,$4)",
+		assetID, tenantID, `{"asset_id":"`+assetID+`","source":{"kind":"test"}}`, now)
+	if err != nil { t.Fatal(err) }
+	for revision, text := range map[int]string{1: "", 2: "new immutable transcript"} {
+		_, err = tx.Exec(ctx, `INSERT INTO transcripts
+			(tenant_id,transcript_id,asset_id,revision,language,text,provider,model,audio_sha256,generated_at)
+			VALUES ($1,$2,$3,$4,'fa-IR',$5,'fixture-provider','fixture-model',$6,$7)`,
+			tenantID, transcriptID, assetID, revision, text, strings.Repeat("a", 64), now.Add(time.Duration(revision)*time.Second))
+		if err != nil { t.Fatal(err) }
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_speakers
+		(tenant_id,transcript_id,revision,speaker_id,label,confidence)
+		VALUES ($1,$2,2,$3,'speaker_1',0.99)`, tenantID, transcriptID, speakerID)
+	if err != nil { t.Fatal(err) }
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_segments
+		(tenant_id,transcript_id,revision,segment_id,start_ms,end_ms,text,speaker_id,confidence)
+		VALUES ($1,$2,2,$3,0,1200,'new immutable transcript',$4,0.98)`,
+		tenantID, transcriptID, segmentID, speakerID)
+	if err != nil { t.Fatal(err) }
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_words
+		(tenant_id,transcript_id,revision,segment_id,word_index,start_ms,end_ms,text,confidence)
+		VALUES ($1,$2,2,$3,0,0,500,'new',0.97)`, tenantID, transcriptID, segmentID)
+	if err != nil { t.Fatal(err) }
+	if err = tx.Commit(ctx); err != nil { t.Fatal(err) }
+
+	latest, err := store.GetTranscriptByAsset(ctx, tenantID, assetID, nil, nil, 100, 0)
+	if err != nil { t.Fatal(err) }
+	if latest["revision"] != 2 || latest["text"] != "new immutable transcript" {
+		t.Fatalf("latest immutable revision was not selected: %#v", latest)
+	}
+	segments, ok := latest["segments"].([]map[string]any)
+	if !ok || len(segments) != 1 {
+		t.Fatalf("expected one complete segment page, got %#v", latest["segments"])
+	}
+	words, ok := segments[0]["words"].([]map[string]any)
+	if !ok || len(words) != 1 || words[0]["text"] != "new" {
+		t.Fatalf("word timestamps were not returned: %#v", segments[0]["words"])
+	}
+	if _, exposed := latest["tenant_id"]; exposed {
+		t.Fatal("tenant identifier must not be exposed in public transcript result")
+	}
+	if _, exposed := latest["storage"]; exposed {
+		t.Fatal("private storage references must not be exposed in public transcript result")
+	}
+
+	laterPage, err := store.GetTranscriptByAsset(ctx, tenantID, assetID, nil, nil, 1, 1)
+	if err != nil { t.Fatal(err) }
+	if _, exposed := laterPage["text"]; exposed {
+		t.Fatal("full transcript text must not be repeated on subsequent result pages")
+	}
+
+	firstRevision := 1
+	empty, err := store.GetTranscriptByAsset(ctx, tenantID, assetID, &transcriptID, &firstRevision, 100, 0)
+	if err != nil { t.Fatal(err) }
+	if empty["revision"] != 1 || empty["text"] != "" || len(empty["segments"].([]map[string]any)) != 0 {
+		t.Fatalf("empty immutable transcript revision was not preserved: %#v", empty)
+	}
+	replayed, err := store.GetTranscriptByAsset(ctx, tenantID, assetID, &transcriptID, &firstRevision, 100, 0)
+	if err != nil || replayed["revision"] != empty["revision"] || replayed["text"] != empty["text"] {
+		t.Fatalf("read retry changed immutable result: %#v %v", replayed, err)
+	}
+	crossTenant, err := store.GetTranscriptByAsset(ctx, otherTenant, assetID, nil, nil, 100, 0)
+	if !errors.Is(err, ErrNotFound) || crossTenant != nil {
+		t.Fatalf("cross-tenant result must be hidden as not found: %#v %v", crossTenant, err)
+	}
 }
