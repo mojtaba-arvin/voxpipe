@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
+from uuid import uuid4
 
 from voxpipe.ingestion.repository import IngestionRepositoryPort
 from voxpipe.ingestion.service import (
@@ -13,7 +14,7 @@ from voxpipe.ingestion.service import (
     IngestionInProgress,
     IngestionService,
 )
-from voxpipe.storage.ports import ObjectStoragePort
+from voxpipe.storage.ports import ObjectNotFoundError, ObjectStoragePort
 from voxpipe.storage.staging import remove_staged_source
 
 
@@ -95,14 +96,16 @@ class ReconciliationReport:
     items: tuple[ReconciliationItem, ...]
     retention_deleted: int = 0
     retention_errors: int = 0
+    erasure_completed: int = 0
+    erasure_errors: int = 0
 
     @property
     def cleaned(self) -> int:
-        return sum(item.error_code is None and (item.asset_deleted or item.object_deleted or item.staging_deleted) for item in self.items) + self.retention_deleted
+        return sum(item.error_code is None and (item.asset_deleted or item.object_deleted or item.staging_deleted) for item in self.items) + self.retention_deleted + self.erasure_completed
 
     @property
     def errors(self) -> int:
-        return sum(item.error_code is not None for item in self.items) + self.retention_errors
+        return sum(item.error_code is not None for item in self.items) + self.retention_errors + self.erasure_errors
 
 
 class IngestionOrphanReconciler:
@@ -123,11 +126,113 @@ class IngestionOrphanReconciler:
         self._storage_provider = storage_provider
         self._staging_root = Path(staging_root).expanduser() if staging_root is not None else None
 
+    def _reconcile_erasures(
+        self, *, tenant_id: str | None, limit: int, now: datetime, now_text: str,
+    ) -> tuple[int, int]:
+        if tenant_id is None:
+            # PostgreSQL RLS deliberately forbids unscoped erasure scans.
+            return 0, 0
+        worker_id = str(uuid4())
+        lease_expires = (now + timedelta(minutes=5)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        claimed = self._repository.claim_pending_erasures(
+            tenant_id, worker_id, now_text, lease_expires, limit,
+        )
+        completed = 0
+        errors = 0
+        for erasure in claimed:
+            tenant = erasure["tenant_id"]
+            session_id = erasure["session_id"]
+            asset_id = erasure["asset_id"]
+            staging_deleted = False
+            object_deleted = False
+            asset_deleted = False
+            error_code: str | None = None
+            try:
+                session = self._repository.get_session(tenant, session_id)
+                if session is None:
+                    raise ValueError("erasure session metadata is missing")
+                reference = session.get("staging_reference")
+                if reference:
+                    backend = session.get("staging_backend", "local")
+                    if backend == "local":
+                        if self._staging_root is None:
+                            raise ValueError("local staging root is not configured")
+                        staging_deleted = remove_staged_source(
+                            self._staging_root, tenant, session_id, reference,
+                            include_temporary=True,
+                        )
+                    elif backend == "s3_compatible":
+                        expected = f"staging/v1/{tenant}/{session_id}/source"
+                        if self._storage_provider != "s3_compatible" or reference != expected:
+                            raise ValueError("S3 staging reference does not match the session identity")
+                        self._object_store.delete(reference)
+                        try:
+                            self._object_store.head(reference)
+                        except ObjectNotFoundError:
+                            staging_deleted = True
+                        else:
+                            raise OSError("staging object remains after delete")
+                    else:
+                        raise ValueError("unsupported staging backend")
+
+                asset = self._repository.get_asset(tenant, asset_id)
+                storage = (asset or {}).get("storage") or {}
+                object_key = storage.get("object_key") or f"tenant/{tenant}/assets/{asset_id}/source"
+                self._object_store.delete(object_key)
+                try:
+                    self._object_store.head(object_key)
+                except ObjectNotFoundError:
+                    object_deleted = True
+                else:
+                    raise OSError("durable object remains after delete")
+
+                asset_deleted = self._repository.delete_asset(tenant, asset_id)
+                if self._repository.get_asset(tenant, asset_id) is not None:
+                    raise OSError("asset metadata remains after delete")
+                self._repository.record_audit_event(
+                    tenant, session_id, asset_id, "asset.erasure_completed", "succeeded", None,
+                    {"staging_deleted": staging_deleted, "asset_deleted": asset_deleted,
+                     "object_deleted": object_deleted},
+                )
+                finished = self._repository.finish_erasure(
+                    tenant, erasure["erasure_id"], worker_id,
+                    completed=True, error_code=None, now=now_text, retry_at=now_text,
+                )
+                if not finished:
+                    raise RuntimeError("erasure lease was lost before completion was recorded")
+                completed += 1
+            except Exception:
+                error_code = "ASSET_ERASURE_CLEANUP_FAILED"
+                errors += 1
+                try:
+                    self._repository.record_audit_event(
+                        tenant, session_id, asset_id, "asset.erasure_cleanup", "failed",
+                        error_code, {"staging_deleted": staging_deleted,
+                                     "asset_deleted": asset_deleted, "object_deleted": object_deleted},
+                    )
+                except Exception:
+                    pass
+                retry_seconds = min(3600, 2 ** min(int(erasure.get("attempts", 1)), 10))
+                retry_at = (now + timedelta(seconds=retry_seconds)).isoformat(
+                    timespec="milliseconds"
+                ).replace("+00:00", "Z")
+                try:
+                    self._repository.finish_erasure(
+                        tenant, erasure["erasure_id"], worker_id,
+                        completed=False, error_code=error_code, now=now_text, retry_at=retry_at,
+                    )
+                except Exception:
+                    pass
+        return completed, errors
+
     def run(self, *, tenant_id: str | None = None, limit: int = 100) -> ReconciliationReport:
         if limit < 1:
             raise ValueError("limit must be greater than zero")
         now = datetime.now(timezone.utc)
         now_text = now.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        erasure_completed, erasure_errors = self._reconcile_erasures(
+            tenant_id=tenant_id, limit=limit, now=now, now_text=now_text,
+        )
         expired_candidates = self._repository.list_expired_sessions(now_text, limit, tenant_id)
         for candidate in expired_candidates:
             expired = dict(candidate)
@@ -261,4 +366,4 @@ class IngestionOrphanReconciler:
                 except Exception:
                     pass
 
-        return ReconciliationReport(tuple(items), retention_deleted, retention_errors)
+        return ReconciliationReport(tuple(items), retention_deleted, retention_errors, erasure_completed, erasure_errors)
