@@ -7,7 +7,6 @@ import io
 import json
 import struct
 import sys
-import wave
 import zipfile
 from pathlib import Path
 from typing import Callable, Iterable
