@@ -88,7 +88,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "trivy_high_critical_scan",
+        "trivy_fixable_high_critical_scan",
         "buildkit_sbom_attestation",
         "buildkit_provenance",
         "github_provenance_attestation",
