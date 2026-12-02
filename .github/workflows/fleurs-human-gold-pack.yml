@@ -10,6 +10,15 @@ on:
       - "requirements-human-gold.txt"
       - "schemas/fleurs-human-gold-pack.schema.json"
       - ".github/workflows/fleurs-human-gold-pack.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/export_fleurs_human_gold_pack.py"
+      - "docs/evaluation/persian-human-gold-annotation-guide.md"
+      - "docs/evaluation/persian-human-gold-fleurs.md"
+      - "requirements-human-gold.txt"
+      - "schemas/fleurs-human-gold-pack.schema.json"
+      - ".github/workflows/fleurs-human-gold-pack.yml"
   workflow_dispatch:
 
 permissions:
