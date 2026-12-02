@@ -215,7 +215,7 @@ jobs:
           }
 
           promote_tag() {
-            local image="$1" tag="$2" expected="$3" ref="$1:$2" actual=""
+            local image="$1" expected="$3" ref="$1:$2" actual=""
             if actual="$(image_digest "$ref")" && [[ -n "$actual" ]]; then
               if [[ "$actual" != "$expected" ]]; then
                 echo "Refusing to move immutable image tag $ref from $actual to $expected" >&2
