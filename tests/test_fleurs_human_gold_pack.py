@@ -113,6 +113,7 @@ class FleursHumanGoldPackTests(unittest.TestCase):
                     names = archive.namelist()
                     self.assertIn("manifest.json", names)
                     self.assertIn("ATTRIBUTION.txt", names)
+                    self.assertIn(b"Audio is redistributed unchanged", archive.read("ATTRIBUTION.txt"))
                     self.assertIn("ANNOTATION_GUIDE.md", names)
                     self.assertIn("annotations.csv", names)
                     self.assertEqual(sum(name.endswith(".wav") for name in names), 50)
