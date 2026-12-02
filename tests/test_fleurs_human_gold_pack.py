@@ -56,7 +56,8 @@ class FleursHumanGoldPackTests(unittest.TestCase):
     def setUp(self):
         self.rows = [
             {
-                "id": index,
+                "id": index % 2,
+                "path": f"audio/fa-ir-{index}.wav",
                 "audio": {"bytes": make_wav(), "path": f"private/{index}.wav"},
                 "transcription": "PRIVATE_SOURCE_TRANSCRIPT_MUST_NOT_LEAK",
                 "raw_transcription": "PRIVATE_RAW_TRANSCRIPT_MUST_NOT_LEAK",
@@ -157,6 +158,21 @@ class FleursHumanGoldPackTests(unittest.TestCase):
                 [clip["clip_id"] for clip in manifests[0]["clips"]],
                 [clip["clip_id"] for clip in manifests[1]["clips"]],
             )
+
+    def test_duplicate_source_ids_do_not_affect_unique_path_selection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "packs"
+            index = self._export(output)
+            self.assertEqual(index["sample_count"], 50)
+            self.assertEqual(len({item["sha256"] for item in index["packs"]}), 2)
+
+    def test_duplicate_audio_paths_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "packs"
+            self.rows[1]["path"] = self.rows[0]["path"]
+            with self.assertRaisesRegex(ValueError, "duplicate audio paths"):
+                self._export(output)
+            self.assertFalse(output.exists())
 
     def test_wrong_parquet_digest_is_rejected_before_export(self):
         with tempfile.TemporaryDirectory() as temporary:
