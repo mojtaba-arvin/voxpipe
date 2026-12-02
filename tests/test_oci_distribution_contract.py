@@ -63,8 +63,8 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("github.event.workflow_run.event == 'push'", workflow)
         self.assertIn(r"^v[0-9]+\.[0-9]+\.[0-9]+$", workflow)
         self.assertIn("git merge-base --is-ancestor", workflow)
-        self.assertIn("Protected semantic version tags", workflow)
-        self.assertIn("repos/$GITHUB_REPOSITORY/rulesets", workflow)
+        self.assertIn("OCI_TAG_RULESET_CONFIRMED", workflow)
+        self.assertIn("Create the Protected semantic version tags ruleset", workflow)
         self.assertIn("Refusing to overwrite immutable image tag", workflow)
         self.assertNotIn(":latest", workflow)
 
