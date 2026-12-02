@@ -162,8 +162,10 @@ jobs:
           VOXPIPE_WORKER_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@${{ steps.worker-build.outputs.digest }}
         run: |
           set -euo pipefail
-          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-          export APP_DB_PASSWORD="$(openssl rand -hex 24)"
+          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          export POSTGRES_PASSWORD
+          APP_DB_PASSWORD="$(openssl rand -hex 24)"
+          export APP_DB_PASSWORD
           export TENANT_ID="11111111-1111-4111-8111-111111111111"
           api_token="$(openssl rand -hex 32)"
           token_digest="$(printf '%s' "$api_token" | sha256sum | awk '{print $1}')"
