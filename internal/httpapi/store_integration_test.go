@@ -397,6 +397,12 @@ func TestPostgresStoreRetrievesLatestAndPinnedTranscriptResults(t *testing.T) {
 		t.Fatal("private storage references must not be exposed in public transcript result")
 	}
 
+	laterPage, err := store.GetTranscriptByAsset(ctx, tenantID, assetID, nil, nil, 1, 1)
+	if err != nil { t.Fatal(err) }
+	if _, exposed := laterPage["text"]; exposed {
+		t.Fatal("full transcript text must not be repeated on subsequent result pages")
+	}
+
 	firstRevision := 1
 	empty, err := store.GetTranscriptByAsset(ctx, tenantID, assetID, &transcriptID, &firstRevision, 100, 0)
 	if err != nil { t.Fatal(err) }
