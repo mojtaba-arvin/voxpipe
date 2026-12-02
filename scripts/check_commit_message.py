@@ -12,7 +12,7 @@ from typing import Any
 
 ALLOWED_TYPES = {
     "feat", "fix", "docs", "refactor", "test", "build", "ci", "chore",
-    "perf", "revert", "eval", "research", "ops", "style",
+    "perf", "revert", "eval", "research", "ops", "style", "security",
 }
 HEADER = re.compile(
     r"^(?P<type>[a-z][a-z0-9-]*)"
