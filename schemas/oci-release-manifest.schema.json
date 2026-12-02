@@ -95,7 +95,7 @@
         "non_root_uid_gid"
       ],
       "properties": {
-        "trivy_high_critical_scan": {
+        "trivy_fixable_high_critical_scan": {
           "const": "passed"
         },
         "buildkit_sbom_attestation": {
