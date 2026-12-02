@@ -128,7 +128,7 @@ class OCIDistributionContractTests(unittest.TestCase):
                 "reason": "Not yet multi-architecture accepted.",
             },
             "security": {
-                "trivy_high_critical_scan": "passed",
+                "trivy_fixable_high_critical_scan": "passed",
                 "buildkit_sbom_attestation": True,
                 "buildkit_provenance": True,
                 "github_provenance_attestation": True,
