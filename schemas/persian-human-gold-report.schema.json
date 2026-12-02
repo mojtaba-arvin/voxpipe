@@ -14,7 +14,10 @@
     "inter_annotator_a_reference_b_hypothesis",
     "inter_annotator_b_reference_a_hypothesis",
     "model",
-    "warnings"
+    "warnings",
+    "pack_zip_sha256",
+    "selection_seed",
+    "selection_algorithm"
   ],
   "properties": {
     "schema_version": {
@@ -191,6 +194,31 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "pack_zip_sha256": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assignment_a",
+        "assignment_b"
+      ],
+      "properties": {
+        "assignment_a": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "assignment_b": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "selection_seed": {
+      "type": "string",
+      "minLength": 1
+    },
+    "selection_algorithm": {
+      "const": "sha256-sort-v1"
     }
   },
   "$defs": {
