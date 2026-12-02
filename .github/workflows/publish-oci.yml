@@ -36,10 +36,10 @@ jobs:
       GHCR_OWNER: ${{ github.repository_owner }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Check out the exact release-tag commit
+      - name: Check out trusted main before validating the release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: main
           fetch-depth: 0
           persist-credentials: false
 
@@ -63,6 +63,10 @@ jobs:
             exit 1
           }
           echo "Verified $RELEASE_TAG at $SOURCE_SHA on main."
+
+      - name: Check out the verified release source commit
+        shell: bash
+        run: git checkout --detach "$SOURCE_SHA"
 
       - name: Require owner confirmation of protected version tags
         shell: bash
