@@ -42,8 +42,8 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _clip_id(source_id: int) -> str:
-    material = f"{REVISION}:{CONFIG}:{SPLIT}:voxpipe-human-gold-v1:{source_id}".encode()
+def _clip_id(source_path: str) -> str:
+    material = f"{REVISION}:{CONFIG}:{SPLIT}:voxpipe-human-gold-v1:{source_path}".encode()
     return f"fa-{_sha256(material)[:12]}"
 
 
@@ -60,20 +60,20 @@ def _audio_metadata(raw: bytes) -> tuple[int, int, int]:
     return sample_rate, channels, round(frames * 1000 / sample_rate)
 
 
-def _select_source_ids(dataset: Iterable[dict], sample_count: int, seed: str) -> list[int]:
-    ids: list[int] = []
+def _select_source_paths(dataset: Iterable[dict], sample_count: int, seed: str) -> list[str]:
+    paths: list[str] = []
     for row in dataset:
-        source_id = row.get("id")
-        if not isinstance(source_id, int) or isinstance(source_id, bool):
-            raise ValueError("FLEURS row is missing its integer source id")
-        ids.append(source_id)
-    if len(ids) != len(set(ids)):
-        raise ValueError("FLEURS source split contains duplicate row ids")
-    if len(ids) < sample_count:
-        raise ValueError(f"FLEURS {CONFIG}/{SPLIT} has only {len(ids)} rows; {sample_count} required")
+        source_path = row.get("path")
+        if not isinstance(source_path, str) or not source_path.strip():
+            raise ValueError("FLEURS row is missing its non-empty audio path")
+        paths.append(source_path)
+    if len(paths) != len(set(paths)):
+        raise ValueError("FLEURS source split contains duplicate audio paths")
+    if len(paths) < sample_count:
+        raise ValueError(f"FLEURS {CONFIG}/{SPLIT} has only {len(paths)} rows; {sample_count} required")
     return sorted(
-        ids,
-        key=lambda source_id: _sha256(f"{REVISION}:{seed}:{source_id}".encode()),
+        paths,
+        key=lambda source_path: _sha256(f"{REVISION}:{seed}:{source_path}".encode()),
     )[:sample_count]
 
 
@@ -181,20 +181,20 @@ def export_annotation_packs(
         streaming=True,
     )
     dataset = dataset.cast_column("audio", audio_type(decode=False))
-    source_ids = _select_source_ids(dataset.select_columns(["id"]), sample_count, seed)
-    wanted = set(source_ids)
+    source_paths = _select_source_paths(dataset.select_columns(["path"]), sample_count, seed)
+    wanted = set(source_paths)
 
     audio_by_clip: dict[str, bytes] = {}
     clips: list[dict] = []
-    for row in dataset:
-        source_id = row["id"]
-        if source_id not in wanted:
+    for row in dataset.select_columns(["path", "audio"]):
+        source_path = row["path"]
+        if source_path not in wanted:
             continue
         audio = row.get("audio")
         raw = audio.get("bytes") if isinstance(audio, dict) else None
         if not raw:
-            raise RuntimeError(f"FLEURS source row {source_id} has no raw audio bytes")
-        clip_id = _clip_id(source_id)
+            raise RuntimeError("selected FLEURS audio path has no raw audio bytes")
+        clip_id = _clip_id(source_path)
         sample_rate, channels, duration_ms = _audio_metadata(raw)
         audio_file = f"audio/{clip_id}.wav"
         audio_by_clip[clip_id] = raw
@@ -212,7 +212,7 @@ def export_annotation_packs(
         len(clips) != sample_count
         or len(audio_by_clip) != sample_count
         or len({clip["clip_id"] for clip in clips}) != sample_count
-        or set(audio_by_clip) != {_clip_id(item) for item in source_ids}
+        or set(audio_by_clip) != {_clip_id(item) for item in source_paths}
     ):
         raise RuntimeError(f"selected FLEURS sample mismatch: expected {sample_count}, found {len(clips)}")
     clips.sort(key=lambda item: item["clip_id"])
