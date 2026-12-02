@@ -143,7 +143,7 @@ func (s *Server) getIngestionResult(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "RESULT_TOO_LARGE", "The transcript result page exceeds the response limit")
 		return
 	}
-	metadata := map[string]any{"state": resultState, "limit": limit, "offset": offset}
+	metadata := map[string]any{"result_state": resultState, "limit": limit, "offset": offset}
 	if revision != nil {
 		metadata["revision"] = *revision
 	}
