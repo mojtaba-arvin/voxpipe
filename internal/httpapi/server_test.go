@@ -730,3 +730,121 @@ func TestHealthEndpointsSeparateLivenessAndReadiness(t *testing.T) {
 		t.Fatal("readiness response leaked dependency details")
 	}
 }
+
+
+func TestIngestionResultStatesRevisionPagingAndAudit(t *testing.T) {
+	server, store, tenant, token := testServer(t)
+	sessionID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	assetID := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	transcriptID := "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	store.sessions[sessionKey(tenant, sessionID)] = map[string]any{
+		"session_id": sessionID, "state": "created",
+	}
+
+	read := func(path string) *httptest.ResponseRecorder {
+		return request(server.Handler(), http.MethodGet, path, token, nil)
+	}
+	notReady := read("/v1/ingestions/" + sessionID + "/result")
+	if notReady.Code != http.StatusOK || decodeResponse(t, notReady)["state"] != "not_ready" {
+		t.Fatalf("created ingestion result state: %d %s", notReady.Code, notReady.Body.String())
+	}
+
+	store.sessions[sessionKey(tenant, sessionID)]["state"] = "processing"
+	pending := read("/v1/ingestions/" + sessionID + "/result")
+	if pending.Code != http.StatusOK || decodeResponse(t, pending)["state"] != "pending" {
+		t.Fatalf("processing ingestion result state: %d %s", pending.Code, pending.Body.String())
+	}
+
+	store.sessions[sessionKey(tenant, sessionID)]["state"] = "failed"
+	store.sessions[sessionKey(tenant, sessionID)]["failure"] = map[string]any{"code": "STT_FAILED"}
+	failed := read("/v1/ingestions/" + sessionID + "/result")
+	failedBody := decodeResponse(t, failed)
+	if failed.Code != http.StatusOK || failedBody["state"] != "failed" || failedBody["error_code"] != "STT_FAILED" {
+		t.Fatalf("failed ingestion result: %d %#v", failed.Code, failedBody)
+	}
+
+	store.sessions[sessionKey(tenant, sessionID)]["state"] = "completed"
+	store.sessions[sessionKey(tenant, sessionID)]["asset_id"] = assetID
+	store.transcriptResult = map[string]any{
+		"schema_version": "1.0.0", "transcript_id": transcriptID, "revision": 3,
+		"asset_id": assetID, "language": "fa-IR", "text": "",
+		"provider": "fixture-provider", "model": "fixture-model",
+		"generated_at": time.Now().UTC(), "speakers": []map[string]any{},
+		"segments": []map[string]any{}, "total_segments": 0, "offset": 0, "limit": 25,
+	}
+	completed := read("/v1/ingestions/" + sessionID + "/result?transcript_id=" + transcriptID + "&revision=3&limit=25&offset=0")
+	body := decodeResponse(t, completed)
+	if completed.Code != http.StatusOK || body["state"] != "completed" {
+		t.Fatalf("completed empty transcript: %d %#v", completed.Code, body)
+	}
+	result := body["result"].(map[string]any)
+	if result["text"] != "" || len(result["segments"].([]any)) != 0 || result["revision"] != float64(3) {
+		t.Fatalf("empty transcript result was not preserved: %#v", result)
+	}
+	if store.lastResultAsset != assetID || store.lastResultTranscriptID == nil ||
+		*store.lastResultTranscriptID != transcriptID || store.lastResultRevision == nil ||
+		*store.lastResultRevision != 3 || store.lastResultLimit != 25 || store.lastResultOffset != 0 {
+		t.Fatalf("result selector/pagination was not passed to storage")
+	}
+	replayed := read("/v1/ingestions/" + sessionID + "/result?transcript_id=" + transcriptID + "&revision=3&limit=25&offset=0")
+	if replayed.Code != http.StatusOK || replayed.Body.String() != completed.Body.String() {
+		t.Fatalf("read-only result retry changed: %d %s", replayed.Code, replayed.Body.String())
+	}
+	if len(store.auditEvents) != 5 {
+		t.Fatalf("expected one audit event for each read, got %d", len(store.auditEvents))
+	}
+	lastAudit := store.auditEvents[len(store.auditEvents)-1]
+	if lastAudit["event_type"] != "transcript.result.read" || lastAudit["tenant_id"] != tenant {
+		t.Fatalf("result read was not tenant-audited: %#v", lastAudit)
+	}
+}
+
+func TestIngestionResultRequiresDedicatedCapabilityAndHidesOtherTenants(t *testing.T) {
+	server, store, tenant, _ := testServer(t)
+	sessionID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	store.sessions[sessionKey(tenant, sessionID)] = map[string]any{"session_id": sessionID, "state": "created"}
+
+	readToken := "ingestion-read-only-result-test"
+	digest := sha256.Sum256([]byte(readToken))
+	auth, err := NewStaticTokenAuthenticator([]string{fmt.Sprintf("%x:%s:ingestion:read", digest, tenant)})
+	if err != nil { t.Fatal(err) }
+	readOnly, err := NewServer(store, auth, server.stager, 1024, time.Hour, 3)
+	if err != nil { t.Fatal(err) }
+	forbidden := request(readOnly.Handler(), http.MethodGet, "/v1/ingestions/"+sessionID+"/result", readToken, nil)
+	if forbidden.Code != http.StatusForbidden {
+		t.Fatalf("ingestion read must not imply transcript result access, got %d", forbidden.Code)
+	}
+
+	otherTenant := "33333333-3333-4333-8333-333333333333"
+	otherToken := "other-tenant-result-reader"
+	otherDigest := sha256.Sum256([]byte(otherToken))
+	otherAuth, err := NewStaticTokenAuthenticator([]string{fmt.Sprintf("%x:%s:transcript:result:read", otherDigest, otherTenant)})
+	if err != nil { t.Fatal(err) }
+	otherServer, err := NewServer(store, otherAuth, server.stager, 1024, time.Hour, 3)
+	if err != nil { t.Fatal(err) }
+	hidden := request(otherServer.Handler(), http.MethodGet, "/v1/ingestions/"+sessionID+"/result", otherToken, nil)
+	if hidden.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant result must be hidden as not found, got %d", hidden.Code)
+	}
+}
+
+func TestIngestionResultRejectsOversizedResponse(t *testing.T) {
+	server, store, tenant, token := testServer(t)
+	sessionID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	assetID := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	store.sessions[sessionKey(tenant, sessionID)] = map[string]any{
+		"session_id": sessionID, "state": "completed", "asset_id": assetID,
+	}
+	store.transcriptResult = map[string]any{
+		"schema_version": "1.0.0", "transcript_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+		"revision": 1, "asset_id": assetID, "text": strings.Repeat("x", maxTranscriptResultResponseBytes+1),
+		"segments": []map[string]any{}, "speakers": []map[string]any{},
+	}
+	response := request(server.Handler(), http.MethodGet, "/v1/ingestions/"+sessionID+"/result", token, nil)
+	if response.Code != http.StatusRequestEntityTooLarge || !strings.Contains(response.Body.String(), "RESULT_TOO_LARGE") {
+		t.Fatalf("oversized transcript result should be rejected, got %d: %s", response.Code, response.Body.String())
+	}
+	if len(store.auditEvents) != 1 || store.auditEvents[0]["error_code"] != "RESULT_TOO_LARGE" {
+		t.Fatalf("oversized result access was not audited: %#v", store.auditEvents)
+	}
+}
