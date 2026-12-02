@@ -52,6 +52,8 @@ class OCIDistributionContractTests(unittest.TestCase):
                 self.assertIn(variable, overlay["services"][service]["image"])
                 self.assertIn("@sha256", overlay["services"][service]["image"])
                 self.assertEqual(overlay["services"][service]["pull_policy"], "always")
+        self.assertIn("@sha256:", base["services"]["postgres"]["image"])
+        self.assertIn("@sha256:", base["services"]["storage-init"]["image"])
         retrieval = overlay["services"]["retrieval"]
         self.assertEqual(retrieval["profiles"], ["retrieval-local-build"])
         self.assertIn("build", base["services"]["retrieval"])
@@ -143,6 +145,10 @@ class OCIDistributionContractTests(unittest.TestCase):
                 "api_builder": "golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3",
                 "api_runtime": "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
                 "worker_runtime": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+            },
+            "compose_infrastructure": {
+                "postgres": "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f",
+                "storage_init": "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e",
             },
         }
         Draft202012Validator(schema, format_checker=FormatChecker()).validate(manifest)
