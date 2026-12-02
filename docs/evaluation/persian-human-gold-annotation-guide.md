@@ -48,7 +48,9 @@ License: Creative Commons Attribution 4.0 International (CC BY 4.0). Retain the 
 Conneau et al. (2022), *FLEURS: Few-shot Learning Evaluation of Universal Representations of Speech*, arXiv:2205.12446, Google FLEURS dataset, CC BY 4.0.
 
 Dataset: https://huggingface.co/datasets/google/fleurs  
-License: https://creativecommons.org/licenses/by/4.0/  
+License: https://creativecommons.org/licenses/by/4.0/
+
+Audio clips are redistributed unchanged; VoxPipe adds only manifest metadata, blank annotation templates and the annotation guide.  
 Paper: https://arxiv.org/abs/2205.12446
 
 The dataset card lists expert-generated, crowdsourced and machine-generated annotation sources. Its original transcription fields are therefore not accepted as human gold for this project; they are excluded from the task packs and from adjudication.
