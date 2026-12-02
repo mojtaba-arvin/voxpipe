@@ -109,6 +109,25 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
         self.assertEqual(schema["properties"]["state"]["enum"],
                          ["created", "receiving", "finalizing", "queued", "processing", "completed", "failed", "cancelled", "expired"])
 
+    def test_nullable_response_fields_match_runtime_payloads(self) -> None:
+        schemas = self.spec["components"]["schemas"]
+        self.assertEqual(
+            schemas["IngestionStatus"]["properties"]["job"]["properties"]["last_error_code"]["type"],
+            ["string", "null"],
+        )
+        self.assertEqual(
+            schemas["TranscriptSearchItem"]["properties"]["speaker_id"]["type"],
+            ["string", "null"],
+        )
+        self.assertEqual(
+            schemas["HybridSearchResponse"]["properties"]["items"]["items"]["properties"]["speaker_id"]["type"],
+            ["string", "null"],
+        )
+        self.assertEqual(
+            schemas["AssetMetadata"]["properties"]["retention_expires_at"]["type"],
+            ["string", "null"],
+        )
+
     def test_public_response_schemas_do_not_expose_tenant_or_storage_internals(self) -> None:
         schemas = json.dumps(self.spec["components"]["schemas"])
         for forbidden in ('"tenant_id"', '"object_key"', '"staging_reference"', '"storage_path"', '"storage_key"'):
