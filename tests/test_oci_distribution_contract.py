@@ -69,7 +69,11 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertLess(workflow.index("git merge-base --is-ancestor"), workflow.index("git checkout --detach"))
         self.assertIn("OCI_TAG_RULESET_CONFIRMED", workflow)
         self.assertIn("Create the Protected semantic version tags ruleset", workflow)
-        self.assertIn("Refusing to overwrite immutable image tag", workflow)
+        self.assertIn("Refusing to move immutable image tag", workflow)
+        self.assertIn("promote_tag", workflow)
+        self.assertIn("gh release upload", workflow)
+        self.assertIn("--clobber", workflow)
+        self.assertIn("--verify-tag", workflow)
         self.assertNotIn(":latest", workflow)
 
     def test_oci_scan_and_attestation_precede_version_promotion(self) -> None:
