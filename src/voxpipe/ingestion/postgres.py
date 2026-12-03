@@ -432,7 +432,8 @@ class PostgresIngestionRepository:
 
     def finish_erasure(
         self, tenant_id: str, erasure_id: str, worker_id: str, *,
-        completed: bool, error_code: str | None, now: str, retry_at: str,
+        completed: bool, terminal: bool = False,
+        error_code: str | None, now: str, retry_at: str,
     ) -> bool:
         tenant = self._required_tenant(tenant_id)
         with self._tenant_connection(tenant) as connection:
@@ -451,12 +452,12 @@ class PostgresIngestionRepository:
                 row = connection.execute(
                     """
                     UPDATE ingestion_erasures
-                    SET state='accepted', lease_owner=NULL, lease_expires_at=NULL,
+                    SET state=%s, lease_owner=NULL, lease_expires_at=NULL,
                         last_error_code=%s, available_at=%s::timestamptz, updated_at=%s::timestamptz
                     WHERE tenant_id=%s AND erasure_id=%s AND state='processing' AND lease_owner=%s::uuid
                     RETURNING erasure_id
                     """,
-                    (error_code or "ERASURE_CLEANUP_FAILED", retry_at, now, tenant, erasure_id, worker_id),
+                    ("failed" if terminal else "accepted", error_code or "ERASURE_CLEANUP_FAILED", retry_at, now, tenant, erasure_id, worker_id),
                 ).fetchone()
         return row is not None
 
