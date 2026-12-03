@@ -930,7 +930,7 @@ class PostgresIngestionRepository:
 
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
             connection.execute(
-                "SELECT set_config('voxpipe.tenant_id', %s, true)",
+                "SELECT set_config('voxpipe.tenant_id', %s::text, true)",
                 (tenant_id,),
             )
             yield connection
