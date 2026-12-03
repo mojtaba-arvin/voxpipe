@@ -121,6 +121,8 @@ class TranscriptProvenance:
     audio_sha256: str
     generated_at: datetime
     model_version: str | None = None
+    provider_request_id: str | None = None
+    provider_opt_out: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +171,15 @@ def validate_transcript(
     """Validate cross-field invariants that JSON Schema cannot express."""
     if transcript.schema_version != "1.0.0":
         raise TranscriptValidationError("unsupported transcript schema_version")
+    if transcript.provenance.provider_request_id is not None and (
+        not isinstance(transcript.provenance.provider_request_id, str)
+        or not transcript.provenance.provider_request_id.strip()
+        or len(transcript.provenance.provider_request_id) > 256
+    ):
+        raise TranscriptValidationError("provider_request_id must be a bounded opaque string or null")
+    if not isinstance(transcript.provenance.provider_opt_out, bool):
+        raise TranscriptValidationError("provider_opt_out must be boolean")
+
     _require_uuid(transcript.transcript_id, "transcript_id")
     _require_uuid(transcript.asset_id, "asset_id")
     if expected_asset_id is not None:
