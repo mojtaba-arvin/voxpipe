@@ -7,9 +7,25 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/voxpipe-api ./cmd/voxpipe-api
 
 FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
-# Keep the digest-pinned base while applying current Debian security updates.
-# This avoids shipping the stale package snapshot embedded in the pinned base digest.
-RUN apt-get update \
+# Pin both Debian archive endpoints to one immutable snapshot timestamp.
+# Refresh this timestamp only in a reviewed security-update change.
+RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
+    && printf '%s\\n' \
+       'Types: deb' \
+       'URIs: https://snapshot.debian.org/archive/debian/20261203T000000Z/' \
+       'Suites: bookworm bookworm-updates' \
+       'Components: main' \
+       'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+       'Check-Valid-Until: no' \
+       '' \
+       'Types: deb' \
+       'URIs: https://snapshot.debian.org/archive/debian-security/20261203T000000Z/' \
+       'Suites: bookworm-security' \
+       'Components: main' \
+       'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+       'Check-Valid-Until: no' \
+       > /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 voxpipe \
