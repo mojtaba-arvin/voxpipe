@@ -1058,7 +1058,14 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                 "SELECT state FROM ingestion_erasures WHERE tenant_id=%s AND erasure_id=%s",
                 (tenant_a, erasure_id),
             ).fetchone()
+            success_audit = connection.execute(
+                """SELECT event_type FROM ingestion_audit_events
+                WHERE tenant_id=%s AND session_id=%s AND outcome='succeeded'
+                ORDER BY occurred_at DESC LIMIT 1""",
+                (tenant_a, session["session_id"]),
+            ).fetchone()
             self.assertEqual(state[0], "completed")
+            self.assertEqual(success_audit[0], "asset.erasure_local_data_verified")
             tombstone = connection.execute(
                 "SELECT payload FROM ingestion_sessions WHERE tenant_id=%s AND session_id=%s",
                 (tenant_a, session["session_id"]),
