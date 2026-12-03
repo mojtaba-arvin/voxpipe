@@ -127,3 +127,7 @@ Never assume an older image can read a newer database schema. Each release must 
 - Images use non-root UID/GID 10001. API health check is preserved.
 - The worker's S3 extra is installed at build time; all S3 credentials, database credentials and API tokens are injected at runtime only.
 - Retrieval is deliberately excluded from published OCI images until its runtime dependency and multi-architecture contract has its own acceptance evidence.
+
+## Compose smoke gate implementation
+
+The publisher's candidate-digest Compose startup gate is implemented in PR #309. It is intentionally before immutable version/commit tag promotion and checks the resolved digest-only overlay, full-stack startup, readiness endpoint and cleanup. The successful pre-sync validation run #46999326645 is historical evidence only; the synchronized branch must pass validation again before PR #309 is merged. This PR does not itself publish stable OCI tags or images.
