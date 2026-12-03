@@ -150,10 +150,12 @@ class IngestionOrphanReconciler:
             object_deleted = not bool(asset_id)
             asset_deleted = False
             error_code: str | None = None
+            failure_stage = "load_session"
             try:
                 session = self._repository.get_session(tenant, session_id)
                 if session is None:
                     raise ValueError("erasure session metadata is missing")
+                failure_stage = "delete_staging"
                 reference = session.get("staging_reference")
                 if reference:
                     backend = session.get("staging_backend", "local")
@@ -179,6 +181,7 @@ class IngestionOrphanReconciler:
                         raise ValueError("unsupported staging backend")
 
                 if asset_id:
+                    failure_stage = "delete_source_object"
                     asset = self._repository.get_asset(tenant, asset_id)
                     storage = (asset or {}).get("storage") or {}
                     object_key = storage.get("object_key") or f"tenant/{tenant}/assets/{asset_id}/source"
@@ -193,6 +196,7 @@ class IngestionOrphanReconciler:
                     asset_deleted = self._repository.delete_asset(tenant, asset_id)
                     if self._repository.get_asset(tenant, asset_id) is not None:
                         raise OSError("asset metadata remains after delete")
+                failure_stage = "record_completion_audit"
                 self._repository.record_audit_event(
                     tenant, session_id, asset_id, "asset.erasure_completed", "succeeded", None,
                     {"staging_deleted": staging_deleted, "asset_deleted": asset_deleted,
@@ -211,9 +215,11 @@ class IngestionOrphanReconciler:
                     "staging_cleanup_completed_at": now_text,
                     "updated_at": now_text,
                 }
+                failure_stage = "redact_session"
                 self._repository.update_session(
                     tenant, session_id, session["state"], tombstone,
                 )
+                failure_stage = "finalize_ledger"
                 finished = self._repository.finish_erasure(
                     tenant, erasure["erasure_id"], worker_id,
                     completed=True, error_code=None, now=now_text, retry_at=now_text,
@@ -228,7 +234,8 @@ class IngestionOrphanReconciler:
                     self._repository.record_audit_event(
                         tenant, session_id, asset_id, "asset.erasure_cleanup", "failed",
                         error_code, {"staging_deleted": staging_deleted,
-                                     "asset_deleted": asset_deleted, "object_deleted": object_deleted},
+                                     "asset_deleted": asset_deleted, "object_deleted": object_deleted,
+                                     "failure_stage": failure_stage},
                     )
                 except Exception:
                     pass
