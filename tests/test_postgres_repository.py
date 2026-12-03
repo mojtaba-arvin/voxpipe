@@ -435,7 +435,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
             ).fetchall()
             self.assertEqual(len(rows), 3)
             by_category = {row["data_category"]: row for row in rows}
-            self.assertEqual(by_category["audio_transcript_content"]["status"], "policy_opt_out_applied")
+            self.assertEqual(by_category["audio_transcript_content"]["status"], "policy_opt_out_requested")
             self.assertEqual(by_category["request_metadata"]["status"], "retained_by_policy")
             self.assertIsNotNone(by_category["request_metadata"]["review_after"])
             self.assertIsNone(by_category["request_metadata"]["expires_at"])
