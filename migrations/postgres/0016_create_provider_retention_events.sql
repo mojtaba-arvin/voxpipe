@@ -37,6 +37,10 @@ CREATE TABLE ingestion_provider_retention_events (
 CREATE INDEX idx_provider_retention_tenant_asset
     ON ingestion_provider_retention_events (tenant_id, asset_id, created_at DESC);
 
+CREATE UNIQUE INDEX uq_provider_retention_request_category
+    ON ingestion_provider_retention_events (tenant_id, provider, provider_request_id, data_category)
+    WHERE provider_request_id IS NOT NULL;
+
 CREATE INDEX idx_provider_retention_tenant_transcript
     ON ingestion_provider_retention_events (tenant_id, transcript_id, revision, created_at DESC);
 
