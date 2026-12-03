@@ -500,6 +500,11 @@ if __name__ == "__main__":
         self.assertEqual(report.erasure_completed, 1)
         self.assertEqual(report.erasure_errors, 0)
         self.assertIsNone(self.repository.get_asset(session["tenant_id"], session["asset_id"]))
+        tombstone = self.repository.get_session(session["tenant_id"], session["session_id"])
+        self.assertEqual(tombstone["state"], "cancelled")
+        self.assertNotIn("source", tombstone)
+        self.assertNotIn("upload", tombstone)
+        self.assertNotIn("staging_reference", tombstone)
         with self.assertRaises(ObjectNotFoundError):
             self.object_store.head(result.asset["storage"]["object_key"])
         with sqlite3.connect(self.database) as connection:
