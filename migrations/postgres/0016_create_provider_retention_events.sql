@@ -54,6 +54,6 @@ CREATE POLICY ingestion_provider_retention_tenant_isolation
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'voxpipe_app') THEN
-        GRANT SELECT, INSERT ON ingestion_provider_retention_events TO voxpipe_app;
+        EXECUTE 'GRANT SELECT, INSERT ON ingestion_provider_retention_events TO voxpipe_app';
     END IF;
 END $$;
