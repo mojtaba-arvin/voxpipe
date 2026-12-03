@@ -15,6 +15,7 @@ Deepgram's current Nova-3 multilingual API documents Persian (`fa`) among 55 lan
 Implement `DeepgramNova3Adapter` behind the existing `SpeechToTextPort` and canonical transcript contract.
 
 - Use the HTTPS batch `/v1/listen` endpoint with `model=nova-3&language=multi` and `utterances=true`.
+- Always send `mip_opt_out=true`. Deepgram documents this as Zero Data Retention for audio, text and transcripts after the response; request metadata and usage logs remain outside that guarantee. Do not permit a runtime override to re-enable Model Improvement Program retention.
 - Reduce a BCP-47 request hint to its base language code and pass it as `language_hint`; leave language auto-detection enabled when no hint is supplied.
 - Enable batch diarization only when explicitly requested, using `diarize_model=latest`.
 - Convert provider utterances, words, language and speaker labels into canonical VoxPipe records. Derive opaque, asset-scoped speaker UUIDs; do not expose provider SDK types.
