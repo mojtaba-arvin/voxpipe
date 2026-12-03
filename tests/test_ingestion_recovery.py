@@ -534,5 +534,37 @@ class IngestionRecoveryTests(unittest.TestCase):
         self.assertEqual(second, [])
 
 
+    def test_erasure_retry_exhaustion_is_reported_as_failed(self) -> None:
+        result = self.service.ingest(self.request())
+        session = result.session
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        erasure_id = str(uuid4())
+        worker_id = str(uuid4())
+        with sqlite3.connect(self.database) as connection:
+            connection.execute(
+                """INSERT INTO ingestion_erasures
+                (erasure_id, tenant_id, session_id, asset_id, idempotency_key, state,
+                 attempts, lease_owner, lease_expires_at, requested_at, available_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'processing', 10, ?, ?, ?, ?, ?)""",
+                (erasure_id, session["tenant_id"], session["session_id"], session["asset_id"],
+                 "erasure-test-idempotency-0003", worker_id, now, now, now, now),
+            )
+
+        finished = self.repository.finish_erasure(
+            session["tenant_id"], erasure_id, worker_id,
+            completed=False, terminal=True, error_code="ASSET_ERASURE_CLEANUP_FAILED",
+            now=now, retry_at=now,
+        )
+        self.assertTrue(finished)
+        with sqlite3.connect(self.database) as connection:
+            row = connection.execute(
+                "SELECT state, last_error_code, completed_at FROM ingestion_erasures WHERE erasure_id = ?",
+                (erasure_id,),
+            ).fetchone()
+        self.assertEqual(row[0], "failed")
+        self.assertEqual(row[1], "ASSET_ERASURE_CLEANUP_FAILED")
+        self.assertIsNone(row[2])
+
+
 if __name__ == "__main__":
     unittest.main()
