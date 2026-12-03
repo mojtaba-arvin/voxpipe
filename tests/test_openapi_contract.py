@@ -131,6 +131,21 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             ["string", "null"],
         )
 
+    def test_erasure_contract_separates_local_provider_backup_and_legal_hold_state(self) -> None:
+        schemas = self.spec["components"]["schemas"]
+        erasure = schemas["ErasureStatus"]["properties"]
+        self.assertIn("local_state", erasure)
+        self.assertIn("end_to_end_state", erasure)
+        self.assertIn("provider_state", erasure)
+        self.assertIn("provider_retention", erasure)
+        self.assertIn("backup_retention", erasure)
+        self.assertIn("legal_hold", erasure)
+        self.assertIn("ProviderRetentionEvent", schemas)
+        self.assertIn("BackupRetentionStatus", schemas)
+        self.assertIn("LegalHoldStatus", schemas)
+        self.assertIn("policy_opt_out_requested", erasure["provider_state"]["enum"])
+        self.assertIn("retention_exception", erasure["end_to_end_state"]["enum"])
+
     def test_public_response_schemas_do_not_expose_tenant_or_storage_internals(self) -> None:
         schemas = json.dumps(self.spec["components"]["schemas"])
         for forbidden in ('"tenant_id"', '"object_key"', '"staging_reference"', '"storage_path"', '"storage_key"'):
