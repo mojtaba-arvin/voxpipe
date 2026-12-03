@@ -199,7 +199,7 @@ class IngestionOrphanReconciler:
                         raise OSError("asset metadata remains after delete")
                 failure_stage = "record_completion_audit"
                 self._repository.record_audit_event(
-                    tenant, session_id, asset_id, "asset.erasure_completed", "succeeded", None,
+                    tenant, session_id, asset_id, "asset.erasure_local_data_verified", "succeeded", None,
                     {"staging_deleted": staging_deleted, "asset_deleted": asset_deleted,
                      "object_deleted": object_deleted},
                 )
