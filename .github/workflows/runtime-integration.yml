@@ -256,6 +256,15 @@ jobs:
           }
           build_cached Dockerfile.worker voxpipe-worker-s3-e2e:ci /tmp/voxpipe-buildx-worker
           build_cached Dockerfile.api voxpipe-api-s3-e2e:ci /tmp/voxpipe-buildx-api
+      - name: Verify reproducible Debian runtime package inventories
+        run: bash scripts/verify_debian_runtime_reproducibility.sh
+      - name: Upload Debian runtime package inventories
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: debian-runtime-package-inventories
+          path: eval/artifacts/ci/debian-runtime-packages/
+          if-no-files-found: error
+          retention-days: 30
       - name: Stop adapter-level Silo before isolated deployment E2E
         run: docker rm -f voxpipe-silo || true
       - name: Prepare ephemeral S3 deployment credentials
