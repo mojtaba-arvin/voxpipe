@@ -436,12 +436,12 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                 (tenant_id, asset["asset_id"]),
             ).fetchall()
             self.assertEqual(len(rows), 3)
-            by_category = {row["data_category"]: row for row in rows}
-            self.assertEqual(by_category["audio_transcript_content"]["status"], "policy_opt_out_requested")
-            self.assertEqual(by_category["request_metadata"]["status"], "retained_by_policy")
-            self.assertIsNotNone(by_category["request_metadata"]["review_after"])
-            self.assertIsNone(by_category["request_metadata"]["expires_at"])
-            self.assertEqual(by_category["summarized_usage"]["status"], "retained_by_policy")
+            by_category = {row[1]: row for row in rows}
+            self.assertEqual(by_category["audio_transcript_content"][2], "policy_opt_out_requested")
+            self.assertEqual(by_category["request_metadata"][2], "retained_by_policy")
+            self.assertIsNotNone(by_category["request_metadata"][4])
+            self.assertIsNone(by_category["request_metadata"][5])
+            self.assertEqual(by_category["summarized_usage"][2], "retained_by_policy")
             self.assertEqual(
                 connection.execute(
                     "SELECT count(*) FROM ingestion_provider_retention_events WHERE tenant_id=%s",
@@ -454,6 +454,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                     "UPDATE ingestion_provider_retention_events SET status='verified_deleted' WHERE tenant_id=%s",
                     (tenant_id,),
                 )
+            connection.rollback()
 
         self.assertTrue(self.repository.delete_asset(tenant_id, asset["asset_id"]))
         with psycopg.connect(self.app_dsn) as connection:
