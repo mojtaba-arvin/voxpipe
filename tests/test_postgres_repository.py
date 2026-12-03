@@ -901,7 +901,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         self.assertEqual(store.get(tenant_id, first["extraction_id"]), first)
         self.assertIsNone(store.get(str(uuid4()), first["extraction_id"]))
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_id,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (tenant_id,))
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
                 connection.execute("UPDATE structured_extractions SET result='{}'::jsonb WHERE extraction_id=%s",
                                    (first["extraction_id"],))
@@ -1124,7 +1124,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
             tenant_id, str(uuid4()), expired_now, second_lease, 1
         )
         self.assertEqual(len(second), 1)
-        self.assertEqual(second[0]["erasure_id"], erasure_id)
+        self.assertEqual(str(second[0]["erasure_id"]), erasure_id)
         self.assertEqual(second[0]["attempts"], 2)
 
     def test_postgres_erasure_partial_object_failure_retries_to_completion(self) -> None:
@@ -1234,7 +1234,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         worker_id = str(uuid4())
         now = self.now()
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (session["tenant_id"],))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (session["tenant_id"],))
             connection.execute(
                 """INSERT INTO ingestion_erasures
                 (erasure_id, tenant_id, session_id, asset_id, idempotency_key, state,
@@ -1251,7 +1251,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
             now=now, retry_at=now,
         ))
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (session["tenant_id"],))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (session["tenant_id"],))
             row = connection.execute(
                 "SELECT state, last_error_code, completed_at FROM ingestion_erasures WHERE erasure_id=%s",
                 (erasure_id,),
