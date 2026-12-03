@@ -210,7 +210,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         transcript_id, segment_id, speaker_id = str(uuid4()), str(uuid4()), str(uuid4())
         second_segment_id = str(uuid4())
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_a,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
             connection.execute(
                 """INSERT INTO transcripts
                 (tenant_id, transcript_id, asset_id, revision, language, text, provider, model,
@@ -276,7 +276,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
 
         # A tenant cannot attach its transcript to another tenant's source asset.
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_b,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_b),))
             with self.assertRaises(psycopg.errors.ForeignKeyViolation):
                 with connection.transaction():
                     connection.execute(
@@ -1023,7 +1023,22 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                 staging_root=None,
             ).run(tenant_id=tenant_a, limit=20)
 
-            self.assertEqual(report.erasure_completed, 1)
+            with psycopg.connect(self.app_dsn) as connection:
+                connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
+                erasure_state = connection.execute(
+                    "SELECT state, last_error_code FROM ingestion_erasures WHERE tenant_id=%s AND erasure_id=%s",
+                    (tenant_a, erasure_id),
+                ).fetchone()
+                last_cleanup = connection.execute(
+                    """SELECT metadata FROM ingestion_audit_events
+                    WHERE tenant_id=%s AND session_id=%s AND event_type='asset.erasure_cleanup'
+                    ORDER BY occurred_at DESC LIMIT 1""",
+                    (tenant_a, session["session_id"]),
+                ).fetchone()
+            self.assertEqual(
+                report.erasure_completed, 1,
+                f"erasure did not complete: state={erasure_state!r}, cleanup={last_cleanup!r}",
+            )
             self.assertEqual(report.erasure_errors, 0)
             with self.assertRaises(ObjectNotFoundError):
                 object_store.head(object_key)
