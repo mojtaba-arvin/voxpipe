@@ -916,7 +916,7 @@ func TestIngestionErasureIsTenantScopedAndIdempotent(t *testing.T) {
 	}
 	firstBody := decodeResponse(t, first)
 	erasureID, _ := firstBody["erasure_id"].(string)
-	if !isUUID(erasureID) || firstBody["state"] != "pending" {
+	if !isUUID(erasureID) || firstBody["state"] != "accepted" {
 		t.Fatalf("unexpected erasure response: %#v", firstBody)
 	}
 
@@ -929,11 +929,36 @@ func TestIngestionErasureIsTenantScopedAndIdempotent(t *testing.T) {
 	}
 
 	status := request(handler, http.MethodGet, "/v1/erasures/"+erasureID, token, nil)
-	if status.Code != http.StatusOK || decodeResponse(t, status)["state"] != "pending" {
+	if status.Code != http.StatusOK || decodeResponse(t, status)["state"] != "accepted" {
 		t.Fatalf("erasure status: got %d: %s", status.Code, status.Body.String())
 	}
 	if _, err := store.GetErasure(context.Background(), "44444444-4444-4444-8444-444444444444", erasureID); err != ErrNotFound {
 		t.Fatalf("cross-tenant erasure lookup should be not found, got %v", err)
+	}
+}
+
+
+func TestErasureResponsePreservesLifecycleStates(t *testing.T) {
+	requestedAt := "2026-12-03T06:00:00Z"
+	for _, test := range []struct {
+		internal string
+		public   string
+	}{
+		{internal: "accepted", public: "accepted"},
+		{internal: "processing", public: "in_progress"},
+		{internal: "completed", public: "completed"},
+		{internal: "failed", public: "failed"},
+	} {
+		t.Run(test.internal, func(t *testing.T) {
+			response := erasureResponse(
+				"11111111-1111-4111-8111-111111111111",
+				"22222222-2222-4222-8222-222222222222",
+				test.internal, &requestedAt, nil, 1, "",
+			)
+			if response["state"] != test.public {
+				t.Fatalf("public state = %v, want %s", response["state"], test.public)
+			}
+		})
 	}
 }
 
