@@ -471,10 +471,6 @@ class IngestionRecoveryTests(unittest.TestCase):
             self.object_store.head(result.asset["storage"]["object_key"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_explicit_erasure_removes_source_asset_and_derived_data(self) -> None:
         result = self.service.ingest(self.request())
         session = result.session
@@ -536,3 +532,7 @@ if __name__ == "__main__":
         self.assertEqual(len(first), 1)
         second = self.repository.claim_pending_erasures(tenant_id, str(uuid4()), now_text, lease, 1)
         self.assertEqual(second, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
