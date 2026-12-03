@@ -108,6 +108,9 @@ class ReconciliationReport:
         return sum(item.error_code is not None for item in self.items) + self.retention_errors + self.erasure_errors
 
 
+MAX_ERASURE_ATTEMPTS = 10
+
+
 class IngestionOrphanReconciler:
     """Reconcile terminal session artifacts and server-assigned asset retention."""
 
@@ -235,7 +238,9 @@ class IngestionOrphanReconciler:
                 try:
                     self._repository.finish_erasure(
                         tenant, erasure["erasure_id"], worker_id,
-                        completed=False, error_code=error_code, now=now_text, retry_at=retry_at,
+                        completed=False,
+                        terminal=int(erasure.get("attempts", 1)) >= MAX_ERASURE_ATTEMPTS,
+                        error_code=error_code, now=now_text, retry_at=retry_at,
                     )
                 except Exception:
                     pass
@@ -281,6 +286,9 @@ class IngestionOrphanReconciler:
 
         items: list[ReconciliationItem] = []
         for session in sessions:
+            # Erasure tombstones intentionally retain no asset_id or source metadata.
+            if session.get("erasure_id"):
+                continue
             tenant = session["tenant_id"]
             session_id = session["session_id"]
             asset_id = session["asset_id"]
