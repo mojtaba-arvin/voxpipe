@@ -81,12 +81,30 @@ on:
 
   pull_request:
     paths:
+      - ".github/workflows/eval.yml"
+      - ".github/workflows/common-voice-asr.yml"
+      - ".github/workflows/fleurs-lid-calibration.yml"
+      - "eval/issue47/**"
+      - "eval/issue32/templates.py"
+      - "scripts/run_fleurs_lid_benchmark.py"
+      - "scripts/run_fleurs_whisper_lid_benchmark.py"
+      - "src/voxpipe/speech/language_id.py"
+      - "tests/test_common_voice_archive.py"
+      - "tests/test_common_voice_workflow_privacy.py"
+      - "tests/test_common_voice_dispatch_guard.py"
+      - "tests/test_eval_qwen_transcription.py"
+      - "tests/test_persian_alignment.py"
+      - "tests/test_fleurs_lid_benchmark.py"
+      - "tests/test_fleurs_whisper_lid_benchmark.py"
+      - "requirements-eval-asr.txt"
+      - "requirements-eval-align.txt"
+      - "requirements-eval-lid.txt"
+      - "requirements-lid-benchmark.txt"
       - "eval/issue47/synthetic_overlap.py"
       - "eval/issue47/overlap_manifest.schema.json"
       - "eval/issue47/overlap_annotation.schema.json"
       - "requirements-eval-tts.txt"
       - "tests/test_eval_synthetic_overlap.py"
-      - "eval/issue32/templates.py"
 
 permissions:
   actions: read
@@ -395,7 +413,7 @@ jobs:
       - name: Install report validation dependencies
         run: uv pip install --system -r requirements-dev.txt
       - name: Download Persian read-speech aggregate
-        if: ${{ needs.common-voice-asr.result == 'success' }}
+        if: ${{ always() && needs.common-voice-asr.result != 'skipped' }}
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

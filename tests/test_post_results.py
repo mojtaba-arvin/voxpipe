@@ -32,7 +32,7 @@ def speech_report():
     return {
         "schema_version":1,"status":"success","run_id":123,"commit_sha":"a"*40,
         "workflow_run_url":"https://github.com/mojtaba-arvin/voxpipe/actions/runs/123",
-        "read_speech":{"status":"success","artifact_name":"persian-read-speech-evaluation","metrics":{"wer":0.1}},
+        "read_speech":{"status":"success","artifact_name":"persian-read-speech-evaluation","metrics":{"wer":0.1},"failure_summary":None},
         "synthetic_overlap":{"status":"success","artifact_name":"synthetic-overlap-annotations","metrics":{"overlap_count":50}},
         "natural_conversation_evidence":False,"medical_readiness_claim":False,"warnings":["not natural audio"]
     }
