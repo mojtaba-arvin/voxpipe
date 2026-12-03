@@ -136,7 +136,7 @@ func (s *Server) getIngestionResult(w http.ResponseWriter, r *http.Request) {
 	if len(encoded) > maxTranscriptResultResponseBytes {
 		if auditErr := s.store.RecordAuditEvent(r.Context(), principal.TenantID, sessionID, assetID,
 			"transcript.result.read", "rejected", "RESULT_TOO_LARGE",
-			map[string]any{"limit": limit, "offset": offset}); auditErr != nil {
+			map[string]any{"limit": limit, "offset": offset, "actor_ref": principal.ActorRef}); auditErr != nil {
 			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "The result request could not be audited")
 			return
 		}
@@ -144,6 +144,9 @@ func (s *Server) getIngestionResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	metadata := map[string]any{"result_state": resultState, "limit": limit, "offset": offset}
+	if principal.ActorRef != "" {
+		metadata["actor_ref"] = principal.ActorRef
+	}
 	if revision != nil {
 		metadata["revision"] = *revision
 	}
