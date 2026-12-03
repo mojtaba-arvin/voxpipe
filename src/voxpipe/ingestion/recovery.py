@@ -193,6 +193,7 @@ class IngestionOrphanReconciler:
                     else:
                         raise OSError("durable object remains after delete")
 
+                    failure_stage = "delete_asset_metadata"
                     asset_deleted = self._repository.delete_asset(tenant, asset_id)
                     if self._repository.get_asset(tenant, asset_id) is not None:
                         raise OSError("asset metadata remains after delete")
