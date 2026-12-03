@@ -194,6 +194,22 @@ class IngestionOrphanReconciler:
                     {"staging_deleted": staging_deleted, "asset_deleted": asset_deleted,
                      "object_deleted": object_deleted},
                 )
+                # Replace the session payload with a minimal tombstone so source
+                # metadata, checksums and private staging references do not linger.
+                tombstone = {
+                    "schema_version": "1.0.0",
+                    "session_id": session_id,
+                    "tenant_id": tenant,
+                    "state": "cancelled",
+                    "erasure_id": erasure["erasure_id"],
+                    "erasure_requested_at": session.get("erasure_requested_at"),
+                    "erasure_completed_at": now_text,
+                    "staging_cleanup_completed_at": now_text,
+                    "updated_at": now_text,
+                }
+                self._repository.update_session(
+                    tenant, session_id, session["state"], tombstone,
+                )
                 finished = self._repository.finish_erasure(
                     tenant, erasure["erasure_id"], worker_id,
                     completed=True, error_code=None, now=now_text, retry_at=now_text,
