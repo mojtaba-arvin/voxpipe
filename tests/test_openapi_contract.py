@@ -73,7 +73,7 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
 
     def test_consumer_contract_version_and_authentication_boundaries(self) -> None:
         self.assertEqual(self.spec["openapi"], "3.1.0")
-        self.assertEqual(self.spec["info"]["version"], "1.4.0")
+        self.assertEqual(self.spec["info"]["version"], "1.5.0")
         self.assertEqual(self.spec["security"], [{"bearerAuth": []}])
         self.assertEqual(
             self.spec["paths"]["/health/live"]["get"]["security"], []
