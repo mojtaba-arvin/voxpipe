@@ -6,6 +6,8 @@ Local runs skip unless VOXPIPE_TEST_POSTGRES_ADMIN_DSN is configured.
 
 from __future__ import annotations
 
+import psycopg
+
 import io
 import os
 import shutil
