@@ -72,3 +72,7 @@ Keep the two raw annotation CSVs and adjudicated transcript in a restricted loca
 FLEURS is read speech. The resulting human-gold pilot can support a bounded read-speech ASR comparison only; it does not establish spontaneous/conversational Persian accuracy, dialect coverage or production quality. Fifty clips are a pilot acceptance sample, not a population-level estimate. FLEURS is a public corpus and may overlap with training or development data used by evaluated models; this pilot must not be described as a leakage-free or unseen-corpus benchmark.
 
 The M1 Common Voice run #46841551923 remains a separate model-filtered scripted-read-speech baseline. It is not human gold and must not be relabeled as such.
+
+## First real pack export (2026-12-03)
+
+The synchronized exporter completed against the pinned FLEURS source in GitHub Actions run [#46999172532](https://github.com/mojtaba-arvin/voxpipe/actions/runs/46999172532). It uploaded `fleurs-fa-ir-human-gold-annotation-packs` (73,388,495 bytes; artifact SHA-256 `972492b16e6edb1c2ae4ff2fd5a2df79eb4e42d756230dbe98361cea3256c734`). The artifact contains the two assignment ZIPs and pack index only. This proves export/distribution readiness, not annotation completion. Issue #301 remains blocked until two independent annotators and an adjudicator complete the protocol; no human-gold metric is claimed.
