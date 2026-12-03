@@ -533,6 +533,16 @@ class IngestionRecoveryTests(unittest.TestCase):
         second = self.repository.claim_pending_erasures(tenant_id, str(uuid4()), now_text, lease, 1)
         self.assertEqual(second, [])
 
+        # A restarted repository instance must reclaim the row after its lease expires.
+        restarted_repository = SQLiteIngestionRepository(self.database)
+        expired_now = (now + timedelta(minutes=6)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        next_lease = (now + timedelta(minutes=11)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        reclaimed = restarted_repository.claim_pending_erasures(
+            tenant_id, str(uuid4()), expired_now, next_lease, 1
+        )
+        self.assertEqual(len(reclaimed), 1)
+        self.assertEqual(reclaimed[0]["attempts"], 2)
+
 
     def test_erasure_retry_exhaustion_is_reported_as_failed(self) -> None:
         result = self.service.ingest(self.request())
@@ -564,6 +574,66 @@ class IngestionRecoveryTests(unittest.TestCase):
         self.assertEqual(row[0], "failed")
         self.assertEqual(row[1], "ASSET_ERASURE_CLEANUP_FAILED")
         self.assertIsNone(row[2])
+
+
+    def test_partial_erasure_failure_is_retryable_and_idempotent(self) -> None:
+        result = self.service.ingest(self.request())
+        session = result.session
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        erasure_id = str(uuid4())
+        with sqlite3.connect(self.database) as connection:
+            connection.execute(
+                """INSERT INTO ingestion_erasures
+                (erasure_id, tenant_id, session_id, asset_id, idempotency_key, state,
+                 attempts, requested_at, available_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'accepted', 0, ?, ?, ?)""",
+                (erasure_id, session["tenant_id"], session["session_id"], session["asset_id"],
+                 "erasure-test-idempotency-0004", now, now, now),
+            )
+
+        class FailFirstDelete:
+            def __init__(self, delegate):
+                self.delegate = delegate
+                self.failed = False
+
+            def delete(self, key: str) -> bool:
+                if not self.failed:
+                    self.failed = True
+                    raise OSError("simulated object-store outage")
+                return self.delegate.delete(key)
+
+            def head(self, key: str):
+                return self.delegate.head(key)
+
+            def put(self, key: str, stream):
+                return self.delegate.put(key, stream)
+
+        store = FailFirstDelete(self.object_store)
+        reconciler = IngestionOrphanReconciler(
+            repository=self.repository, object_store=store, staging_root=self.staging,
+        )
+        first = reconciler.run(tenant_id=session["tenant_id"], limit=10)
+        self.assertEqual(first.erasure_completed, 0)
+        self.assertEqual(first.erasure_errors, 1)
+        self.assertIsNotNone(self.repository.get_asset(session["tenant_id"], session["asset_id"]))
+        self.assertIsNotNone(self.object_store.head(result.asset["storage"]["object_key"]))
+        with sqlite3.connect(self.database) as connection:
+            row = connection.execute(
+                "SELECT state, last_error_code FROM ingestion_erasures WHERE erasure_id=?",
+                (erasure_id,),
+            ).fetchone()
+            self.assertEqual(row, ("accepted", "ASSET_ERASURE_CLEANUP_FAILED"))
+            connection.execute(
+                "UPDATE ingestion_erasures SET available_at=? WHERE erasure_id=?",
+                ("2000-01-01T00:00:00.000Z", erasure_id),
+            )
+
+        second = reconciler.run(tenant_id=session["tenant_id"], limit=10)
+        self.assertEqual(second.erasure_completed, 1)
+        self.assertEqual(second.erasure_errors, 0)
+        self.assertIsNone(self.repository.get_asset(session["tenant_id"], session["asset_id"]))
+        with self.assertRaises(ObjectNotFoundError):
+            self.object_store.head(result.asset["storage"]["object_key"])
 
 
 if __name__ == "__main__":
