@@ -514,6 +514,92 @@ class PostgresIngestionRepository:
             ).fetchall()
         return [self._payload(row["payload"]) for row in rows]
 
+    def record_provider_retention_events(self, event: dict[str, Any]) -> None:
+        """Persist provider-only retention evidence without transcript/audio payloads."""
+        import uuid
+        from datetime import datetime, timedelta
+
+        if not isinstance(event, dict):
+            raise ValueError("provider retention event must be an object")
+        normalized: dict[str, str] = {}
+        for field in ("tenant_id", "asset_id", "transcript_id"):
+            try:
+                normalized[field] = str(uuid.UUID(str(event[field])))
+            except (KeyError, ValueError, TypeError, AttributeError):
+                raise ValueError(f"{field} must be a UUID") from None
+        revision = event.get("revision")
+        if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
+            raise ValueError("revision must be a positive integer")
+        provider = event.get("provider")
+        if not isinstance(provider, str) or not provider.strip() or len(provider) > 128:
+            raise ValueError("provider must be a bounded non-empty string")
+        request_id = event.get("provider_request_id")
+        if request_id is not None and (
+            not isinstance(request_id, str) or not request_id.strip() or len(request_id) > 256
+        ):
+            raise ValueError("provider_request_id must be a bounded opaque string or null")
+        opt_out = event.get("provider_opt_out", False)
+        if not isinstance(opt_out, bool):
+            raise ValueError("provider_opt_out must be boolean")
+        generated_at = event.get("generated_at")
+        if not isinstance(generated_at, str) or not generated_at.strip():
+            raise ValueError("generated_at must be an ISO-8601 timestamp")
+        try:
+            generated_at_value = datetime.fromisoformat(generated_at.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError("generated_at must be an ISO-8601 timestamp") from None
+        if generated_at_value.tzinfo is None or generated_at_value.utcoffset() is None:
+            raise ValueError("generated_at must include a timezone")
+
+        if provider == "deepgram":
+            content_status = "policy_opt_out_requested" if opt_out else "failed"
+            content_reason = "DEEPGRAM_MIP_OPT_OUT_TRUE_SENT" if opt_out else "DEEPGRAM_MIP_OPT_OUT_NOT_CONFIRMED"
+            events = [
+                (
+                    "audio_transcript_content", content_status, content_reason,
+                    "https://developers.deepgram.com/trust-security/your-data", None, None,
+                ),
+                (
+                    "request_metadata", "retained_by_policy",
+                    "DEEPGRAM_REQUEST_LOG_ACCESS_WINDOW_90D_NO_DELETION_GUARANTEE",
+                    "https://developers.deepgram.com/docs/using-logs-usage",
+                    generated_at_value + timedelta(days=90), None,
+                ),
+                (
+                    "summarized_usage", "retained_by_policy",
+                    "DEEPGRAM_SUMMARIZED_USAGE_NO_EXPIRY_DOCUMENTED",
+                    "https://developers.deepgram.com/docs/using-logs-usage", None, None,
+                ),
+            ]
+        elif provider == "faster-whisper":
+            events = [(
+                "external_provider_data", "not_required",
+                "LOCAL_FASTER_WHISPER_NO_EXTERNAL_PROVIDER",
+                "voxpipe_local_runtime", None, None,
+            )]
+        else:
+            events = [(
+                "all_provider_data", "unsupported",
+                "PROVIDER_CAPABILITY_UNREGISTERED",
+                "voxpipe_provider_capability_register", None, None,
+            )]
+
+        with self._tenant_connection(normalized["tenant_id"]) as connection:
+            for category, status, reason, evidence, review_after, expires_at in events:
+                connection.execute(
+                    """INSERT INTO ingestion_provider_retention_events
+                    (event_id, tenant_id, asset_id, transcript_id, revision, provider,
+                     provider_request_id, data_category, status, reason_code,
+                     evidence_source, review_after, expires_at)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT DO NOTHING""",
+                    (
+                        str(uuid.uuid4()), normalized["tenant_id"], normalized["asset_id"],
+                        normalized["transcript_id"], revision, provider, request_id,
+                        category, status, reason, evidence, review_after, expires_at,
+                    ),
+                )
+
     def create_transcript_revision(self, transcript: dict[str, Any]) -> dict[str, Any]:
         """Append one immutable transcript revision and all its derived rows.
 

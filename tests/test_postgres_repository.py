@@ -6,6 +6,8 @@ Local runs skip unless VOXPIPE_TEST_POSTGRES_ADMIN_DSN is configured.
 
 from __future__ import annotations
 
+import psycopg
+
 import io
 import os
 import shutil
@@ -406,6 +408,65 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         self.assertEqual(original["revision"], 1)
         self.assertEqual(original["text"], "سلام جلسه شروع شد")
 
+    def test_provider_retention_ledger_survives_local_asset_erasure(self) -> None:
+        tenant_id = str(uuid4())
+        asset = self.asset(tenant_id)
+        self.repository.create_asset({**asset, "sha256": "a" * 64, "content_type": "audio/wav", "size_bytes": 1})
+        transcript_id = str(uuid4())
+        event = {
+            "tenant_id": tenant_id,
+            "asset_id": asset["asset_id"],
+            "transcript_id": transcript_id,
+            "revision": 1,
+            "provider": "deepgram",
+            "provider_request_id": "deepgram-request-123",
+            "provider_opt_out": True,
+            "generated_at": self.now(),
+        }
+        self.repository.record_provider_retention_events(event)
+
+        with psycopg.connect(self.app_dsn) as connection:
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (tenant_id,))
+            rows = connection.execute(
+                """SELECT provider_request_id, data_category, status, reason_code,
+                          review_after, expires_at
+                   FROM ingestion_provider_retention_events
+                   WHERE tenant_id=%s AND asset_id=%s
+                   ORDER BY data_category""",
+                (tenant_id, asset["asset_id"]),
+            ).fetchall()
+            self.assertEqual(len(rows), 3)
+            by_category = {row[1]: row for row in rows}
+            self.assertEqual(by_category["audio_transcript_content"][2], "policy_opt_out_requested")
+            self.assertEqual(by_category["request_metadata"][2], "retained_by_policy")
+            self.assertIsNotNone(by_category["request_metadata"][4])
+            self.assertIsNone(by_category["request_metadata"][5])
+            self.assertEqual(by_category["summarized_usage"][2], "retained_by_policy")
+            self.assertEqual(
+                connection.execute(
+                    "SELECT count(*) FROM ingestion_provider_retention_events WHERE tenant_id=%s",
+                    (str(uuid4()),),
+                ).fetchone()[0],
+                0,
+            )
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                connection.execute(
+                    "UPDATE ingestion_provider_retention_events SET status='verified_deleted' WHERE tenant_id=%s",
+                    (tenant_id,),
+                )
+            connection.rollback()
+
+        self.assertTrue(self.repository.delete_asset(tenant_id, asset["asset_id"]))
+        with psycopg.connect(self.app_dsn) as connection:
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (tenant_id,))
+            self.assertEqual(
+                connection.execute(
+                    "SELECT count(*) FROM ingestion_provider_retention_events WHERE tenant_id=%s AND asset_id=%s",
+                    (tenant_id, asset["asset_id"]),
+                ).fetchone()[0],
+                3,
+            )
+
     def test_concurrent_transcript_revision_writes_allow_exactly_one_winner(self) -> None:
         tenant_id = str(uuid4())
         asset = self.asset(tenant_id)
@@ -501,7 +562,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         import psycopg
 
         self.assertEqual(self.initial_versions, (1,))
-        self.assertEqual(self.upgrade_versions, (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15))
+        self.assertEqual(self.upgrade_versions, (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16))
         self.assertEqual(self.noop_versions, ())
         with psycopg.connect(self.admin_dsn) as connection:
             for table in ("ingestion_sessions", "audio_assets", "ingestion_jobs", "ingestion_upload_leases", "ingestion_audit_events", "ingestion_worker_heartbeats"):

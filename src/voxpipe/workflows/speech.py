@@ -39,6 +39,7 @@ class SpeechAssetTranscriptRepository(Protocol):
     def get_asset(self, tenant_id: str, asset_id: str) -> dict[str, Any] | None: ...
     def get_transcript_revision(self, tenant_id: str, transcript_id: str, revision: int) -> dict[str, Any] | None: ...
     def create_transcript_revision(self, transcript: dict[str, Any]) -> dict[str, Any]: ...
+    def record_provider_retention_events(self, event: dict[str, Any]) -> None: ...
 
 
 class _LeaseHeartbeat:
@@ -307,6 +308,19 @@ class SpeechTranscriptionWorkflowHandler:
                 context.tenant_id, stable_transcript, revision,
             )
             try:
+                self._repository.record_provider_retention_events({
+                    "tenant_id": context.tenant_id,
+                    "asset_id": stable_transcript.asset_id,
+                    "transcript_id": stable_transcript.transcript_id,
+                    "revision": revision,
+                    "provider": stable_transcript.provenance.provider,
+                    "provider_request_id": stable_transcript.provenance.provider_request_id,
+                    "provider_opt_out": stable_transcript.provenance.provider_opt_out,
+                    "generated_at": stable_transcript.provenance.generated_at.isoformat().replace("+00:00", "Z"),
+                })
+            except Exception:
+                raise self._retry_failure(context, "STT_PROVIDER_RETENTION_LEDGER_UNAVAILABLE", retryable=True) from None
+            try:
                 self._repository.create_transcript_revision(payload)
             except Exception as exc:
                 from voxpipe.ingestion.repository import IngestionRepositoryConflict
@@ -344,6 +358,8 @@ class SpeechTranscriptionWorkflowHandler:
             "model_version": transcript.provenance.model_version,
             "audio_sha256": transcript.provenance.audio_sha256,
             "generated_at": transcript.provenance.generated_at.isoformat().replace("+00:00", "Z"),
+            "provider_request_id": transcript.provenance.provider_request_id,
+            "provider_opt_out": transcript.provenance.provider_opt_out,
             "speakers": [
                 {
                     "speaker_id": speaker.speaker_id,

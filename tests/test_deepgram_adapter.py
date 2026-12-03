@@ -34,6 +34,7 @@ class FakeResponse:
 class FakeTransport:
     def __init__(self, payload=None, error=None):
         self.payload = payload if payload is not None else {
+            "metadata": {"request_id": "deepgram-request-123"},
             "results": {
                 "channels": [{"alternatives": [{
                     "transcript": "سلام hello",
@@ -82,6 +83,8 @@ class DeepgramAdapterTests(unittest.TestCase):
         self.assertEqual(result.provenance.provider, "deepgram")
         self.assertEqual(result.provenance.model, "nova-3")
         self.assertEqual(result.provenance.audio_sha256, DIGEST)
+        self.assertEqual(result.provenance.provider_request_id, "deepgram-request-123")
+        self.assertTrue(result.provenance.provider_opt_out)
         self.assertEqual(len(result.segments), 2)
         self.assertEqual(len(result.speakers), 2)
         self.assertEqual(result.segments[0].words[0].text, "سلام")

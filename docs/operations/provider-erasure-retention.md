@@ -1,49 +1,82 @@
-# Provider erasure and retention register
+# Provider and backup retention register
 
-**Last verified:** 2026-12-03  
-**Scope:** VoxPipe's built-in local speech path, optional Deepgram hosted STT path, active object storage, and repository-managed PostgreSQL records. This register records documented capabilities, not a claim that a production deployment has been configured or verified.
+This register separates three independent facts:
 
-## Provider inventory
+1. **Local erasure** — VoxPipe's active staging objects, durable source objects, database asset rows and derived transcript data have been verified absent.
+2. **Provider retention** — each external provider's content, request metadata and usage records have their own status and evidence.
+3. **Backup/legal-hold retention** — copies in backups and records subject to legal hold are tracked independently.
 
-| Component | Content sent/stored | Deletion or retention evidence | Status boundary |
-|---|---|---|---|
-| Faster-Whisper local adapter | Audio is processed by the VoxPipe worker; no hosted STT request is required. | No third-party provider copy is created by this adapter. VoxPipe's active staging/object/database cleanup applies. | Local cleanup can be verified by storage and database checks; host snapshots and backups remain operator-managed. |
-| Deepgram Nova-3 hosted adapter | Audio is sent to Deepgram's hosted /v1/listen endpoint only when the optional adapter is explicitly activated. | VoxPipe now always sends mip_opt_out=true. Deepgram documents this as Zero Data Retention: audio, text and transcripts are not stored after the response. Request metadata and usage logs are still recorded. The published logs/usage documentation says logs are available for up to 90 days; summarized usage is not limited to 90 days. | Content deletion after response is covered by the provider's documented ZDR behavior when the flag is accepted. Metadata/usage records are not deleted by VoxPipe. No per-request content deletion endpoint or automatic metadata-log purge guarantee is established here. No live request, API key, account setting or provider-side audit has been verified for this repository. |
-| S3-compatible staging/object storage | Staged audio and durable source objects, when S3 storage is configured. | VoxPipe issues idempotent delete operations and verifies the current object key is absent with HEAD. ADR-0046 requires the active tenant-object bucket to remain unversioned until an all-version hard-delete path exists. | A missing current key does not prove that historical versions, object-lock copies, provider snapshots or backups are gone. Versioned active buckets are not accepted for completed erasure. |
-| PostgreSQL | Sessions, asset metadata, transcript revisions, speakers, segments, words, embeddings, structured extractions and workflow records. | Deleting the tenant-scoped audio asset cascades through transcript and source-linked derived rows via declared foreign keys. RLS and tenant-scoped repository operations remain in force. | Active database rows can be checked after deletion. Database backups/snapshots are not purged by the erasure worker and no repository-defined backup expiry schedule was found. |
-| Local filesystem | Local staging and object-store roots, when selected. | The worker removes the staged source and durable object and verifies object-store absence through the storage adapter. | Filesystem snapshots, host backups, replicas and operator copies are outside the application's verified deletion boundary. |
+A successful local erasure is not an end-to-end erasure receipt.
 
-## Deepgram request policy
+## Public API semantics
 
-The adapter must not rely on the provider's default Model Improvement Program setting. Deepgram documents that mip_opt_out=true opts a pre-recorded transcription request out of MIP and provides Zero Data Retention for audio, text and transcripts after the response. It still records request metadata and usage logs. VoxPipe therefore sends this flag unconditionally and does not expose a caller-controlled switch.
+OpenAPI contract version: `1.5.0`.
 
-References:
-- [Deepgram — Your Data at Deepgram](https://developers.deepgram.com/trust-security/your-data)
-- [Deepgram — Logs & usage data](https://developers.deepgram.com/docs/using-logs-usage)
+- `state` is a backward-compatible alias for `local_state`.
+- `local_state=completed` means VoxPipe verified active local absence only.
+- `provider_state` summarizes provider-specific records.
+- `backup_retention.state` and `legal_hold.state` are independent.
+- `end_to_end_state=completed` is permitted only when local deletion is complete, all applicable provider data is verified deleted or not required, applicable backup expiry is verified, and legal-hold status is resolved.
+- `end_to_end_state=retention_exception` means local deletion may be complete but provider, backup or legal-hold evidence remains unresolved.
+- `review_after` is a review date, not an expiry guarantee. `expires_at` is populated only when the provider explicitly documents expiry and VoxPipe can verify it.
 
-VoxPipe does not currently persist a provider deletion receipt or prove a project-level account configuration. The optional hosted adapter remains disabled by default; no live Deepgram request or production credential is evidenced by repository CI. If a deployment overrides the adapter, removes the opt-out flag, or cannot verify that the flag was accepted, it must treat provider retention as unresolved and must not report end-to-end erasure completion.
+No audio, transcript text, embeddings, provider response bodies or credentials are stored in the provider-retention event ledger. It stores opaque provider request references, data categories, status, reason codes, evidence URLs and policy review/expiry timestamps. The ledger is tenant-scoped and append-only.
 
-## Backup expiry and legal exceptions
+## Provider capability register
 
-- The repository contains PostgreSQL backup/restore rehearsal tooling, but no configured production backup schedule, retention period, immutable-backup expiry, or deletion API for historical backup snapshots.
-- ADR-0046 explicitly keeps the active tenant-object bucket unversioned until a verified hard-delete path covers historical versions. The separate versioned recovery bucket is a recovery test boundary, not a production customer-data retention guarantee.
-- Deepgram request metadata and usage logs remain under the provider's own retention/access rules even when ZDR is used for content. The published documentation describes a 90-day log access window and unbounded summarized usage history; it does not establish a VoxPipe-controlled deletion mechanism for those records.
-- No application-level legal-hold model or legal-exception registry is implemented. A deployment subject to a legal hold must record the applicable basis, data category, owner and expiry outside this API until a versioned exception field and audit workflow are implemented. Do not silently convert a legal hold into a successful deletion.
-- Operators must configure and document database backup, filesystem snapshot, object-store versioning/object-lock and disaster-recovery expiry before offering an end-to-end deletion SLA. If an applicable backup can still contain the data and its expiry cannot be verified, report an explicit retention exception or keep erasure non-terminal; do not claim completed deletion.
+| Provider / data category | Status recorded | Evidence and limits |
+|---|---|---|
+| Deepgram audio/transcript content | `policy_opt_out_requested` when `mip_opt_out=true` is sent | This records the request flag, not a deletion receipt or provider confirmation. |
+| Deepgram request metadata / logs | `retained_by_policy` | Deepgram documents a 90-day request-log access window. This is recorded as `review_after`, not a guaranteed deletion timestamp. |
+| Deepgram summarized usage | `retained_by_policy` | Deepgram documents summarized usage beyond the request-log window; no expiry is asserted. |
+| Local Faster-Whisper | `not_required` | Inference runs inside the VoxPipe-controlled runtime; no external speech provider receives the audio. |
+| Any unregistered provider | `unsupported` | No provider deletion or retention behavior is assumed without documented capability and tests. |
 
-## Erasure lifecycle and verification
+First-party Deepgram evidence:
+- [Your Data at Deepgram](https://developers.deepgram.com/trust-security/your-data) documents request-level `mip_opt_out=true` behavior for Speech-to-Text content and separately describes retained request metadata and usage.
+- [Logs and usage data](https://developers.deepgram.com/docs/using-logs-usage) documents the request-log access window and usage summaries.
+- [Redact usage](https://developers.deepgram.com/docs/redact-usage) is distinct from MIP opt-out; it must not be described as deletion of request metadata.
 
-1. **accepted** — the tenant-scoped request and idempotency key are durably recorded. No deletion is implied.
-2. **pending / processing** — a worker has a lease or the request is waiting for bounded retry. The request remains non-terminal.
-3. **completed** — only after the active staging object is absent, the active durable object is absent, the asset row is absent, and the database cascade has been verified for all source-linked transcript/derived rows. Provider content must either be absent under an evidenced ZDR policy or have a verified provider deletion receipt. Applicable backup/legal exceptions must be returned explicitly; without an implemented exception response, do not claim end-to-end completion while such copies may remain.
-4. **failed** — a permanent or exhausted retry failure. It is not a synonym for deleted; the response must retain a stable error code and indicate that data may remain.
+The current adapter sends `mip_opt_out=true` and records the returned opaque request ID when available. VoxPipe does **not** have a documented per-request Deepgram deletion API or a deletion receipt for usage metadata. Do not mark those categories `verified_deleted`.
 
-Deletion retries must be idempotent. Workers claim rows with tenant-scoped leases; expired leases are reclaimable after restart. Each delete is followed by an absence check where the storage interface supports it. A failure at any step must keep the request non-terminal, record a sanitized machine error and retry with bounded backoff. Never log audio, transcript text, provider response bodies, credentials, object keys or tenant identifiers.
+## Backup retention
 
-## Open acceptance gaps
+Current repository evidence does not establish a production PostgreSQL backup expiry policy, object-store backup expiry, immutable backup purge, or restore-point deletion workflow. Therefore the API reports:
 
-- Add real PostgreSQL integration assertions proving that transcript revisions, segments, words, speakers, embeddings, structured extractions and workflow rows are absent after an erasure, while a second tenant remains unchanged.
-- Add a durable retention-exception representation to the versioned erasure response before claiming backup/legal-hold-aware end-to-end completion.
-- Verify retry exhaustion transitions to failed and that restart/lease reclamation cannot produce a false completed.
-- Verify active S3 deployment bucket versioning/object-lock policy and backup expiry in the actual deployment environment.
-- Record provider request references and a verified Deepgram project policy only if a deployment enables the hosted adapter. Do not invent historical request receipts.
+- `backup_retention.state=unknown`
+- `reason_code=NO_CONFIGURED_BACKUP_EXPIRY_POLICY`
+- `expires_at=null`
+
+A successful test backup/restore rehearsal is not evidence that production backups expire or are purged. Do not set `expired` until the configured policy and an operational verification prove it.
+
+## Legal holds
+
+There is no configured legal-hold registry or verified release workflow in this repository. Therefore the API reports:
+
+- `legal_hold.state=unknown`
+- `reason_code=NO_LEGAL_HOLD_REGISTRY`
+
+Unknown is not equivalent to no hold. An active hold must be represented explicitly with authority/reference, scope, reason code, start time, review/expiry date and release evidence before any end-to-end completion claim.
+
+## State model
+
+Provider retention events support:
+
+- `pending` — provider operation or evidence is outstanding.
+- `policy_opt_out_requested` — a documented opt-out flag was sent; provider deletion is not proven.
+- `verified_deleted` — a documented provider deletion operation completed and a verifiable receipt/reference exists.
+- `retained_by_policy` — provider retains this data category under its documented policy.
+- `unsupported` — no documented/testable provider operation exists.
+- `failed` — an attempted operation failed.
+- `not_required` — no external provider copy exists for this category.
+
+Backup states support `unknown`, `pending`, `expired`, `retained_by_policy`, `failed`, and `not_required`. Legal-hold states support `unknown`, `active`, `released`, and `not_required`.
+
+The API never upgrades `policy_opt_out_requested`, `retained_by_policy`, `unsupported`, or `unknown` to `verified_deleted`. Local completion remains separately observable even when end-to-end status is a retention exception.
+
+## Operational acceptance gaps
+
+1. Obtain written provider capability and deletion/retention guarantees for Deepgram metadata and summarized usage; implement deletion only if the provider documents a testable operation.
+2. Configure and verify PostgreSQL and object-store backup expiry, including immutable snapshots and restore points.
+3. Establish an authorized legal-hold registry and release process.
+4. Keep Ghif's account-erasure contract bound to `local_state`, `provider_state`, `backup_retention`, `legal_hold`, and `end_to_end_state`; never map local completion to end-to-end deletion.

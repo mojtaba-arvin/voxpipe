@@ -458,6 +458,18 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	transcriptID, _ := newUUID()
+	eventID, _ := newUUID()
+	_, err = tx.Exec(ctx, `INSERT INTO ingestion_provider_retention_events
+		(event_id, tenant_id, asset_id, transcript_id, revision, provider, provider_request_id,
+		 data_category, status, reason_code, evidence_source, review_after)
+		VALUES ($1,$2,$3,$4,1,'deepgram','deepgram-request-123','request_metadata',
+		 'retained_by_policy','DEEPGRAM_REQUEST_LOG_ACCESS_WINDOW_90D_NO_DELETION_GUARANTEE',
+		 'https://developers.deepgram.com/docs/using-logs-usage',now() + interval '90 days')`,
+		eventID, tenantID, assetID, transcriptID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -485,8 +497,36 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 		t.Fatalf("idempotent replay: created=%v response=%#v err=%v", created, second, err)
 	}
 	status, err := store.GetErasure(ctx, tenantID, erasureID)
-	if err != nil || status["state"] != "accepted" {
-		t.Fatalf("erasure status: %#v %v", status, err)
+	if err != nil || status["state"] != "accepted" || status["provider_state"] != "retained_by_policy" || status["end_to_end_state"] != "pending" {
+		t.Fatalf("erasure status must expose local acceptance and provider retention: %#v %v", status, err)
+	}
+	providerEvents, ok := status["provider_retention"].([]map[string]any)
+	if !ok || len(providerEvents) != 1 || providerEvents[0]["request_reference"] != "deepgram-request-123" {
+		t.Fatalf("provider retention references missing from status: %#v", status["provider_retention"])
+	}
+	completedTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = completedTx.Exec(ctx, "UPDATE ingestion_erasures SET state='completed', completed_at=now() WHERE tenant_id=$1::uuid AND erasure_id=$2::uuid", tenantID, erasureID)
+	if err != nil {
+		completedTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := completedTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	status, err = store.GetErasure(ctx, tenantID, erasureID)
+	if err != nil || status["local_state"] != "completed" || status["end_to_end_state"] != "retention_exception" {
+		t.Fatalf("local completion must not imply end-to-end deletion: %#v %v", status, err)
+	}
+	backup, ok := status["backup_retention"].(map[string]any)
+	if !ok || backup["state"] != "unknown" {
+		t.Fatalf("unconfigured backup expiry must remain unknown: %#v", status["backup_retention"])
+	}
+	legalHold, ok := status["legal_hold"].(map[string]any)
+	if !ok || legalHold["state"] != "unknown" {
+		t.Fatalf("unconfigured legal hold registry must remain unknown: %#v", status["legal_hold"])
 	}
 	otherTenant, _ := newUUID()
 	if _, err := store.GetErasure(ctx, otherTenant, erasureID); err != ErrNotFound {

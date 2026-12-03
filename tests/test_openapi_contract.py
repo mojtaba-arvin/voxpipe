@@ -73,7 +73,7 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
 
     def test_consumer_contract_version_and_authentication_boundaries(self) -> None:
         self.assertEqual(self.spec["openapi"], "3.1.0")
-        self.assertEqual(self.spec["info"]["version"], "1.4.0")
+        self.assertEqual(self.spec["info"]["version"], "1.5.0")
         self.assertEqual(self.spec["security"], [{"bearerAuth": []}])
         self.assertEqual(
             self.spec["paths"]["/health/live"]["get"]["security"], []
@@ -130,6 +130,21 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             schemas["AssetMetadata"]["properties"]["retention_expires_at"]["type"],
             ["string", "null"],
         )
+
+    def test_erasure_contract_separates_local_provider_backup_and_legal_hold_state(self) -> None:
+        schemas = self.spec["components"]["schemas"]
+        erasure = schemas["ErasureStatus"]["properties"]
+        self.assertIn("local_state", erasure)
+        self.assertIn("end_to_end_state", erasure)
+        self.assertIn("provider_state", erasure)
+        self.assertIn("provider_retention", erasure)
+        self.assertIn("backup_retention", erasure)
+        self.assertIn("legal_hold", erasure)
+        self.assertIn("ProviderRetentionEvent", schemas)
+        self.assertIn("BackupRetentionStatus", schemas)
+        self.assertIn("LegalHoldStatus", schemas)
+        self.assertIn("policy_opt_out_requested", erasure["provider_state"]["enum"])
+        self.assertIn("retention_exception", erasure["end_to_end_state"]["enum"])
 
     def test_public_response_schemas_do_not_expose_tenant_or_storage_internals(self) -> None:
         schemas = json.dumps(self.spec["components"]["schemas"])

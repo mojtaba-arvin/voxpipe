@@ -45,6 +45,7 @@ def main() -> None:
             "GRANT SELECT, INSERT, DELETE ON transcripts, transcript_speakers, transcript_segments, transcript_words TO voxpipe_app"
         )
         connection.execute("GRANT SELECT, INSERT, DELETE ON structured_extractions TO voxpipe_app")
+        connection.execute("GRANT SELECT, INSERT ON ingestion_provider_retention_events TO voxpipe_app")
         connection.execute(
             "GRANT SELECT, INSERT, UPDATE ON workflow_runs, workflow_steps TO voxpipe_app"
         )

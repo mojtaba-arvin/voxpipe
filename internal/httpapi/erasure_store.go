@@ -48,7 +48,8 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 		if err := tx.Commit(ctx); err != nil {
 			return nil, false, err
 		}
-		return erasureResponse(existingID, existingSession, existingState, &requestedAt, completedAt, attempts, ""), false, nil
+		result, err := s.GetErasure(ctx, tenantID, existingID)
+        return result, false, err
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, err
@@ -123,61 +124,193 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 	if err := tx.Commit(ctx); err != nil {
 		return nil, false, err
 	}
-	return erasureResponse(erasureID, sessionID, "accepted", &requested, nil, 0, ""), true, nil
+	result, err := s.GetErasure(ctx, tenantID, erasureID)
+    return result, true, err
 }
 
 func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID string) (map[string]any, error) {
-	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-	var id, sessionID, state string
-	var requestedAt string
-	var completedAt *string
-	var lastError *string
-	var attempts int
-	err = tx.QueryRow(ctx, `SELECT erasure_id::text, session_id::text, state,
-		requested_at::text, completed_at::text, last_error_code, attempts
-		FROM ingestion_erasures WHERE tenant_id=$1::uuid AND erasure_id=$2::uuid`,
-		tenantID, erasureID).Scan(&id, &sessionID, &state, &requestedAt, &completedAt, &lastError, &attempts)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-	errorCode := ""
-	if lastError != nil {
-		errorCode = *lastError
-	}
-	return erasureResponse(id, sessionID, state, &requestedAt, completedAt, attempts, errorCode), nil
+    tx, err := s.beginTenant(ctx, tenantID)
+    if err != nil {
+        return nil, err
+    }
+    defer tx.Rollback(ctx)
+    var id, sessionID, state string
+    var requestedAt string
+    var completedAt, lastError, assetID *string
+    var attempts int
+    err = tx.QueryRow(ctx, `SELECT erasure_id::text, session_id::text, state,
+        requested_at::text, completed_at::text, last_error_code, attempts, asset_id::text
+        FROM ingestion_erasures WHERE tenant_id=$1::uuid AND erasure_id=$2::uuid`,
+        tenantID, erasureID).Scan(&id, &sessionID, &state, &requestedAt, &completedAt, &lastError, &attempts, &assetID)
+    if errors.Is(err, pgx.ErrNoRows) {
+        return nil, ErrNotFound
+    }
+    if err != nil {
+        return nil, err
+    }
+
+    providerRetention := []map[string]any{}
+    providerState := "not_required"
+    if assetID != nil && *assetID != "" {
+        rows, queryErr := tx.Query(ctx, `SELECT provider, provider_request_id, data_category,
+            status, reason_code, evidence_source, review_after::text, expires_at::text
+            FROM ingestion_provider_retention_events
+            WHERE tenant_id=$1::uuid AND asset_id=$2::uuid
+            ORDER BY created_at ASC, event_id ASC`, tenantID, *assetID)
+        if queryErr != nil {
+            return nil, queryErr
+        }
+        for rows.Next() {
+            var provider, category, status, reason, evidence string
+            var requestReference, reviewAfter, expiresAt *string
+            if scanErr := rows.Scan(&provider, &requestReference, &category, &status, &reason, &evidence, &reviewAfter, &expiresAt); scanErr != nil {
+                rows.Close()
+                return nil, scanErr
+            }
+            var requestReferenceValue, reviewAfterValue, expiresAtValue any
+            if requestReference != nil {
+                requestReferenceValue = *requestReference
+            }
+            if reviewAfter != nil {
+                reviewAfterValue = *reviewAfter
+            }
+            if expiresAt != nil {
+                expiresAtValue = *expiresAt
+            }
+            item := map[string]any{
+                "provider": provider,
+                "data_category": category,
+                "status": status,
+                "reason_code": reason,
+                "evidence_source": evidence,
+                "request_reference": requestReferenceValue,
+                "review_after": reviewAfterValue,
+                "expires_at": expiresAtValue,
+            }
+            providerRetention = append(providerRetention, item)
+        }
+        if rowsErr := rows.Err(); rowsErr != nil {
+            rows.Close()
+            return nil, rowsErr
+        }
+        rows.Close()
+        if len(providerRetention) == 0 {
+            providerState = "unknown"
+        } else {
+            providerState = aggregateProviderRetentionState(providerRetention)
+        }
+    }
+    if err := tx.Commit(ctx); err != nil {
+        return nil, err
+    }
+    errorCode := ""
+    if lastError != nil {
+        errorCode = *lastError
+    }
+    return erasureResponse(id, sessionID, state, &requestedAt, completedAt, attempts, errorCode, providerRetention, providerState), nil
 }
 
-func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string) map[string]any {
-	publicState := state
-	if state == "processing" {
-		publicState = "in_progress"
-	}
-	result := map[string]any{
-		"erasure_id": id,
-		"session_id": sessionID,
-		"state": publicState,
-		"attempts": attempts,
-	}
-	if requestedAt != nil {
-		result["requested_at"] = *requestedAt
-	}
-	if completedAt != nil {
-		result["completed_at"] = *completedAt
-	} else {
-		result["completed_at"] = nil
-	}
-	if errorCode != "" {
-		result["error_code"] = errorCode
-	}
-	return result
+func aggregateProviderRetentionState(events []map[string]any) string {
+    if len(events) == 0 {
+        return "unknown"
+    }
+    latestByKey := make(map[string]map[string]any, len(events))
+    for _, event := range events {
+        provider, _ := event["provider"].(string)
+        category, _ := event["data_category"].(string)
+        requestReference := ""
+        if value, ok := event["request_reference"].(*string); ok && value != nil {
+            requestReference = *value
+        }
+        key := provider + "\x00" + requestReference + "\x00" + category
+        latestByKey[key] = event
+    }
+
+    state := "not_required"
+    sawVerifiedDeleted := false
+    for _, event := range latestByKey {
+        status, _ := event["status"].(string)
+        switch status {
+        case "failed":
+            return "failed"
+        case "pending":
+            state = "pending"
+        case "unsupported":
+            if state != "pending" {
+                state = "unsupported"
+            }
+        case "retained_by_policy":
+            if state != "pending" && state != "unsupported" {
+                state = "retained_by_policy"
+            }
+        case "policy_opt_out_requested":
+            if state == "not_required" {
+                state = "policy_opt_out_requested"
+            }
+        case "verified_deleted":
+            sawVerifiedDeleted = true
+        case "not_required":
+        default:
+            return "unknown"
+        }
+    }
+    if state == "not_required" && sawVerifiedDeleted {
+        return "verified_deleted"
+    }
+    return state
+}
+
+func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string, providerRetention []map[string]any, providerState string) map[string]any {
+    publicState := state
+    if state == "processing" {
+        publicState = "in_progress"
+    }
+    endToEndState := "pending"
+    if publicState == "failed" {
+        endToEndState = "failed"
+    } else if publicState == "completed" {
+        if providerState == "pending" {
+            endToEndState = "pending"
+        } else {
+            // Provider metadata, backups and legal holds are independently tracked.
+            // Unknown or policy-retained copies prevent end-to-end completion.
+            endToEndState = "retention_exception"
+            if providerState == "failed" {
+                endToEndState = "failed"
+            }
+        }
+    }
+    result := map[string]any{
+        "erasure_id": id,
+        "session_id": sessionID,
+        "state": publicState,
+        "local_state": publicState,
+        "end_to_end_state": endToEndState,
+        "provider_state": providerState,
+        "provider_retention": providerRetention,
+        "backup_retention": map[string]any{
+            "state": "unknown",
+            "reason_code": "NO_CONFIGURED_BACKUP_EXPIRY_POLICY",
+            "evidence_source": "repository_inventory",
+            "expires_at": nil,
+        },
+        "legal_hold": map[string]any{
+            "state": "unknown",
+            "reason_code": "NO_LEGAL_HOLD_REGISTRY",
+            "evidence_source": "repository_inventory",
+        },
+        "attempts": attempts,
+    }
+    if requestedAt != nil {
+        result["requested_at"] = *requestedAt
+    }
+    if completedAt != nil {
+        result["completed_at"] = *completedAt
+    } else {
+        result["completed_at"] = nil
+    }
+    if errorCode != "" {
+        result["error_code"] = errorCode
+    }
+    return result
 }

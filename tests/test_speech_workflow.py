@@ -44,6 +44,11 @@ class FakeRepository:
             "storage": {"object_key": "tenant/audio/source"},
         } if asset == "default" else asset
         self.saved = []
+        self.retention_events = []
+        self.calls = []
+    def record_provider_retention_events(self, event):
+        self.retention_events.append(event)
+        self.calls.append("retention")
     def get_transcript_revision(self, tenant_id, transcript_id, revision):
         for item in self.saved:
             if item["tenant_id"] == tenant_id and item["transcript_id"] == transcript_id and item["revision"] == revision:
@@ -54,6 +59,7 @@ class FakeRepository:
             return self.asset
         return None
     def create_transcript_revision(self, payload):
+        self.calls.append("transcript")
         self.saved.append(payload)
         return payload
 
@@ -115,6 +121,9 @@ class SpeechTranscriptionWorkflowTests(unittest.TestCase):
         self.assertEqual(result["word_count"], 2)
         self.assertEqual(repo.saved[0]["transcript_id"], TRANSCRIPT)
         self.assertEqual(repo.saved[0]["segments"][0]["words"][1]["text"], "world")
+        self.assertEqual(repo.calls, ["retention", "transcript"])
+        self.assertEqual(repo.retention_events[0]["provider"], "fake-local-stt")
+        self.assertIsNone(repo.retention_events[0]["provider_request_id"])
         self.assertEqual(adapter.requests[0].idempotency_key, hashlib.sha256(
             f"voxpipe-stt:{TENANT}:{WORKFLOW}:{STEP}:{TRANSCRIPT}:1".encode()
         ).hexdigest())

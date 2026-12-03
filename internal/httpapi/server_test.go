@@ -119,7 +119,7 @@ func (m *memoryStore) RequestErasure(_ context.Context, tenant, sessionID, erasu
 		}
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	result := map[string]any{"erasure_id": erasureID, "session_id": sessionID, "state": "accepted", "requested_at": now, "completed_at": nil, "attempts": 0}
+	result := erasureResponse(erasureID, sessionID, "accepted", &now, nil, 0, "", []map[string]any{}, "pending")
 	m.erasures[key] = cloneMap(result)
 	m.erasureKeys[sessionKey(tenant, idempotencyKey)] = sessionID
 	return cloneMap(result), true, nil
@@ -953,15 +953,41 @@ func TestErasureResponsePreservesLifecycleStates(t *testing.T) {
 			response := erasureResponse(
 				"11111111-1111-4111-8111-111111111111",
 				"22222222-2222-4222-8222-222222222222",
-				test.internal, &requestedAt, nil, 1, "",
+				test.internal, &requestedAt, nil, 1, "", []map[string]any{}, "pending",
 			)
-			if response["state"] != test.public {
-				t.Fatalf("public state = %v, want %s", response["state"], test.public)
+			if response["state"] != test.public || response["local_state"] != test.public {
+				t.Fatalf("public/local state = %v/%v, want %s", response["state"], response["local_state"], test.public)
+			}
+			if test.public != "failed" && response["end_to_end_state"] != "pending" {
+				t.Fatalf("end-to-end state = %v, want pending before local completion", response["end_to_end_state"])
 			}
 		})
 	}
 }
 
+
+func TestErasureResponseDoesNotClaimEndToEndCompletionWithRetentionExceptions(t *testing.T) {
+    requestedAt := "2026-12-03T06:00:00Z"
+    response := erasureResponse(
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+        "completed", &requestedAt, nil, 1, "",
+        []map[string]any{}, "retained_by_policy",
+    )
+    if response["local_state"] != "completed" || response["end_to_end_state"] != "retention_exception" {
+        t.Fatalf("local completion must remain distinct from end-to-end status: %#v", response)
+    }
+}
+
+func TestAggregateProviderRetentionUsesLatestStatusPerRequest(t *testing.T) {
+    events := []map[string]any{
+        {"provider": "deepgram", "request_reference": "request-1", "data_category": "request_metadata", "status": "retained_by_policy"},
+        {"provider": "deepgram", "request_reference": "request-1", "data_category": "request_metadata", "status": "verified_deleted"},
+    }
+    if got := aggregateProviderRetentionState(events); got != "verified_deleted" {
+        t.Fatalf("provider state = %s, want verified_deleted after a later receipt", got)
+    }
+}
 
 func TestIngestionErasureRequiresDedicatedScope(t *testing.T) {
 	tenantID := "11111111-1111-4111-8111-111111111111"
