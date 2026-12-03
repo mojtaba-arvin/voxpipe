@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
+	"encoding/hex"
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
@@ -221,7 +222,7 @@ func TestOIDCPrivilegedScopeRequiresStableTenantAdminSubject(t *testing.T) {
 		t.Fatalf("privileged principal lacks admin scope or actor reference: %#v", principal)
 	}
 	expected := sha256.Sum256([]byte(issuer + "\x00" + "operator-123"))
-	if principal.ActorRef != base64.RawURLEncoding.EncodeToString(expected[:]) && len(principal.ActorRef) != 64 {
+	if principal.ActorRef != hex.EncodeToString(expected[:]) {
 		t.Fatalf("actor reference is not a stable SHA-256 reference: %q", principal.ActorRef)
 	}
 	claims["voxpipe_roles"] = []string{"operator"}
