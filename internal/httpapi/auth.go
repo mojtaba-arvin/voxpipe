@@ -28,9 +28,10 @@ type Authenticator interface {
 }
 
 type tokenGrant struct {
-	digest  [sha256.Size]byte
-	tenant  string
-	scopes  map[string]struct{}
+	digest   [sha256.Size]byte
+	tenant   string
+	actorRef string
+	scopes   map[string]struct{}
 }
 
 type StaticTokenAuthenticator struct {
@@ -55,11 +56,21 @@ func NewStaticTokenAuthenticator(entries []string) (*StaticTokenAuthenticator, e
 		if !isUUID(parts[1]) {
 			return nil, fmt.Errorf("token grant tenant must be a UUID")
 		}
+		scopeList, actorGrantID, hasActorGrant := strings.Cut(parts[2], ":actor=")
+		if hasActorGrant && !validActorGrantID(actorGrantID) {
+			return nil, fmt.Errorf("invalid static operator grant identifier")
+		}
+		if !hasActorGrant {
+			scopeList = parts[2]
+		}
 		scopes := make(map[string]struct{})
-		for _, scope := range strings.Split(parts[2], ",") {
+		for _, scope := range strings.Split(scopeList, ",") {
 			scope = strings.TrimSpace(scope)
 			if scope != "" {
-				if scope != "ingestion:read" && scope != "ingestion:write" && scope != "transcript:read" && scope != "transcript:index" && scope != "transcript:result:read" && scope != "operations:read" && scope != "ingestion:erase" { return nil, fmt.Errorf("unsupported token scope") }
+				if scope == scopeOperationsAdmin && !hasActorGrant {
+					return nil, fmt.Errorf("operations:admin requires a stable static operator grant identifier")
+				}
+				if scope != "ingestion:read" && scope != "ingestion:write" && scope != "transcript:read" && scope != "transcript:index" && scope != "transcript:result:read" && scope != "operations:read" && scope != "operations:admin" && scope != "ingestion:erase" { return nil, fmt.Errorf("unsupported token scope") }
 				scopes[scope] = struct{}{}
 			}
 		}
@@ -70,9 +81,15 @@ func NewStaticTokenAuthenticator(entries []string) (*StaticTokenAuthenticator, e
 		copy(digest[:], rawDigest)
 		if _, exists := seen[digest]; exists { return nil, fmt.Errorf("duplicate token digest grant") }
 		seen[digest] = struct{}{}
+		actorRef := ""
+		if hasActorGrant {
+			actorDigest := sha256.Sum256([]byte("voxpipe-static-operator\x00" + actorGrantID))
+			actorRef = hex.EncodeToString(actorDigest[:])
+		}
 		auth.grants = append(auth.grants, tokenGrant{
 			digest: digest,
 			tenant: strings.ToLower(parts[1]),
+			actorRef: actorRef,
 			scopes: scopes,
 		})
 	}
@@ -113,10 +130,23 @@ func (a *StaticTokenAuthenticator) Authenticate(token string) (Principal, error)
 	candidate := sha256.Sum256([]byte(token))
 	for _, grant := range a.grants {
 		if subtle.ConstantTimeCompare(candidate[:], grant.digest[:]) == 1 {
-			return Principal{TenantID: grant.tenant, Scopes: grant.scopes}, nil
+			return Principal{TenantID: grant.tenant, ActorRef: grant.actorRef, Scopes: grant.scopes}, nil
 		}
 	}
 	return Principal{}, ErrUnauthenticated
+}
+
+func validActorGrantID(value string) bool {
+	if len(value) < 1 || len(value) > 128 {
+		return false
+	}
+	for _, character := range value {
+		if !((character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+			(character >= '0' && character <= '9') || character == '.' || character == '_' || character == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func isUUID(value string) bool {
