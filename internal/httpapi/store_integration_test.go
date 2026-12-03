@@ -459,13 +459,14 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 		t.Fatal(err)
 	}
 	transcriptID, _ := newUUID()
+	eventID, _ := newUUID()
 	_, err = tx.Exec(ctx, `INSERT INTO ingestion_provider_retention_events
 		(event_id, tenant_id, asset_id, transcript_id, revision, provider, provider_request_id,
 		 data_category, status, reason_code, evidence_source, review_after)
 		VALUES ($1,$2,$3,$4,1,'deepgram','deepgram-request-123','request_metadata',
 		 'retained_by_policy','DEEPGRAM_REQUEST_LOG_ACCESS_WINDOW_90D_NO_DELETION_GUARANTEE',
 		 'https://developers.deepgram.com/docs/using-logs-usage',now() + interval '90 days')`,
-		mustUUID(t), tenantID, assetID, transcriptID)
+		eventID, tenantID, assetID, transcriptID)
 	if err != nil {
 		t.Fatal(err)
 	}
