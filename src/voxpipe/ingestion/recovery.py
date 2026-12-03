@@ -147,7 +147,7 @@ class IngestionOrphanReconciler:
             session_id = erasure["session_id"]
             asset_id = erasure["asset_id"]
             staging_deleted = False
-            object_deleted = False
+            object_deleted = not bool(asset_id)
             asset_deleted = False
             error_code: str | None = None
             try:
@@ -178,20 +178,21 @@ class IngestionOrphanReconciler:
                     else:
                         raise ValueError("unsupported staging backend")
 
-                asset = self._repository.get_asset(tenant, asset_id)
-                storage = (asset or {}).get("storage") or {}
-                object_key = storage.get("object_key") or f"tenant/{tenant}/assets/{asset_id}/source"
-                self._object_store.delete(object_key)
-                try:
-                    self._object_store.head(object_key)
-                except ObjectNotFoundError:
-                    object_deleted = True
-                else:
-                    raise OSError("durable object remains after delete")
+                if asset_id:
+                    asset = self._repository.get_asset(tenant, asset_id)
+                    storage = (asset or {}).get("storage") or {}
+                    object_key = storage.get("object_key") or f"tenant/{tenant}/assets/{asset_id}/source"
+                    self._object_store.delete(object_key)
+                    try:
+                        self._object_store.head(object_key)
+                    except ObjectNotFoundError:
+                        object_deleted = True
+                    else:
+                        raise OSError("durable object remains after delete")
 
-                asset_deleted = self._repository.delete_asset(tenant, asset_id)
-                if self._repository.get_asset(tenant, asset_id) is not None:
-                    raise OSError("asset metadata remains after delete")
+                    asset_deleted = self._repository.delete_asset(tenant, asset_id)
+                    if self._repository.get_asset(tenant, asset_id) is not None:
+                        raise OSError("asset metadata remains after delete")
                 self._repository.record_audit_event(
                     tenant, session_id, asset_id, "asset.erasure_completed", "succeeded", None,
                     {"staging_deleted": staging_deleted, "asset_deleted": asset_deleted,
