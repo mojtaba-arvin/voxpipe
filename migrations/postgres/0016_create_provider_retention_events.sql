@@ -20,7 +20,7 @@ CREATE TABLE ingestion_provider_retention_events (
     )),
     status TEXT NOT NULL CHECK (status IN (
         'not_required',
-        'policy_opt_out_applied',
+        'policy_opt_out_requested',
         'pending',
         'verified_deleted',
         'failed',
