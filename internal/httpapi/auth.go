@@ -14,6 +14,7 @@ var ErrUnauthenticated = errors.New("unauthenticated")
 
 type Principal struct {
 	TenantID string
+	ActorRef string
 	Scopes   map[string]struct{}
 }
 
