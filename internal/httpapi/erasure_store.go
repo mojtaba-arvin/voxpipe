@@ -204,9 +204,21 @@ func aggregateProviderRetentionState(events []map[string]any) string {
     if len(events) == 0 {
         return "unknown"
     }
+    latestByKey := make(map[string]map[string]any, len(events))
+    for _, event := range events {
+        provider, _ := event["provider"].(string)
+        category, _ := event["data_category"].(string)
+        requestReference := ""
+        if value, ok := event["request_reference"].(*string); ok && value != nil {
+            requestReference = *value
+        }
+        key := provider + "\x00" + requestReference + "\x00" + category
+        latestByKey[key] = event
+    }
+
     state := "not_required"
     sawVerifiedDeleted := false
-    for _, event := range events {
+    for _, event := range latestByKey {
         status, _ := event["status"].(string)
         switch status {
         case "failed":
