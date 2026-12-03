@@ -13,7 +13,7 @@ from typing import Any, Iterator
 
 from voxpipe.ingestion.repository import IngestionRepositoryConflict
 
-_AUDIT_STRING_FIELDS = frozenset({"from", "to", "prior_state", "retention_expires_at", "failure_stage"})
+_AUDIT_STRING_FIELDS = frozenset({"from", "to", "prior_state", "retention_expires_at", "failure_stage", "failure_class"})
 _AUDIT_BOOLEAN_FIELDS = frozenset({"staging_deleted", "asset_deleted", "object_deleted"})
 
 
