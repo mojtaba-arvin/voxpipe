@@ -167,15 +167,25 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
                 rows.Close()
                 return nil, scanErr
             }
+            var requestReferenceValue, reviewAfterValue, expiresAtValue any
+            if requestReference != nil {
+                requestReferenceValue = *requestReference
+            }
+            if reviewAfter != nil {
+                reviewAfterValue = *reviewAfter
+            }
+            if expiresAt != nil {
+                expiresAtValue = *expiresAt
+            }
             item := map[string]any{
                 "provider": provider,
                 "data_category": category,
                 "status": status,
                 "reason_code": reason,
                 "evidence_source": evidence,
-                "request_reference": requestReference,
-                "review_after": reviewAfter,
-                "expires_at": expiresAt,
+                "request_reference": requestReferenceValue,
+                "review_after": reviewAfterValue,
+                "expires_at": expiresAtValue,
             }
             providerRetention = append(providerRetention, item)
         }
