@@ -101,6 +101,7 @@ class DeepgramNova3Adapter:
             ("model", self.model),
             ("language", "multi"),
             ("utterances", "true"),
+            ("mip_opt_out", "true"),
         ]
         if request.language_hint:
             params.append(("language_hint", request.language_hint.split("-", 1)[0].lower()))
