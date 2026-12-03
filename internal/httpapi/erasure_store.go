@@ -219,34 +219,40 @@ func aggregateProviderRetentionState(events []map[string]any) string {
         provider, _ := event["provider"].(string)
         category, _ := event["data_category"].(string)
         requestReference := ""
-        if value, ok := event["request_reference"].(*string); ok && value != nil {
-            requestReference = *value
+        switch value := event["request_reference"].(type) {
+        case string:
+            requestReference = value
+        case *string:
+            if value != nil {
+                requestReference = *value
+            }
         }
         key := provider + "\x00" + requestReference + "\x00" + category
         latestByKey[key] = event
     }
 
-    state := "not_required"
+    sawFailed := false
+    sawPending := false
+    sawRetryable := false
+    sawUnsupported := false
+    sawRetained := false
+    sawOptOut := false
     sawVerifiedDeleted := false
     for _, event := range latestByKey {
         status, _ := event["status"].(string)
         switch status {
         case "failed":
-            return "failed"
-        case "pending":
-            state = "pending"
+            sawFailed = true
+        case "accepted", "pending":
+            sawPending = true
+        case "retryable":
+            sawRetryable = true
         case "unsupported":
-            if state != "pending" {
-                state = "unsupported"
-            }
+            sawUnsupported = true
         case "retained_by_policy":
-            if state != "pending" && state != "unsupported" {
-                state = "retained_by_policy"
-            }
+            sawRetained = true
         case "policy_opt_out_requested":
-            if state == "not_required" {
-                state = "policy_opt_out_requested"
-            }
+            sawOptOut = true
         case "verified_deleted":
             sawVerifiedDeleted = true
         case "not_required":
@@ -254,10 +260,26 @@ func aggregateProviderRetentionState(events []map[string]any) string {
             return "unknown"
         }
     }
-    if state == "not_required" && sawVerifiedDeleted {
+    // Use deterministic precedence: an active/pending operation dominates
+    // retryable work; any failure prevents a successful aggregate.
+    switch {
+    case sawFailed:
+        return "failed"
+    case sawPending:
+        return "pending"
+    case sawRetryable:
+        return "retryable"
+    case sawUnsupported:
+        return "unsupported"
+    case sawRetained:
+        return "retained_by_policy"
+    case sawOptOut:
+        return "policy_opt_out_requested"
+    case sawVerifiedDeleted:
         return "verified_deleted"
+    default:
+        return "not_required"
     }
-    return state
 }
 
 func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string, providerRetention []map[string]any, providerState string) map[string]any {
