@@ -17,10 +17,10 @@ verify_image() {
   local second_inventory="$tmp_dir/${inventory_name}.b.txt"
 
   docker buildx build --platform linux/amd64 --no-cache --load "$@" -f "$dockerfile" -t "$first_image" .
-  docker run --rm --entrypoint /bin/sh "$first_image" -ec "dpkg-query -W -f='\${binary:Package}=\${Version}\\n' | LC_ALL=C sort" > "$first_inventory"
+  docker run --rm --entrypoint /bin/sh "$first_image" -ec "dpkg-query -W -f='\${binary:Package}=\${Version}\n' | LC_ALL=C sort" > "$first_inventory"
 
   docker buildx build --platform linux/amd64 --no-cache --load "$@" -f "$dockerfile" -t "$second_image" .
-  docker run --rm --entrypoint /bin/sh "$second_image" -ec "dpkg-query -W -f='\${binary:Package}=\${Version}\\n' | LC_ALL=C sort" > "$second_inventory"
+  docker run --rm --entrypoint /bin/sh "$second_image" -ec "dpkg-query -W -f='\${binary:Package}=\${Version}\n' | LC_ALL=C sort" > "$second_inventory"
 
   if ! cmp -s "$first_inventory" "$second_inventory"; then
     diff -u "$first_inventory" "$second_inventory" || true
