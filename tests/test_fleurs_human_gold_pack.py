@@ -221,7 +221,7 @@ class FleursHumanGoldPackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "packs"
             self.rows[0]["audio"]["bytes"] = b"not-a-wave"
-            with self.assertRaisesRegex(ValueError, "readable WAV"):
+            with self.assertRaisesRegex(ValueError, "RIFF/RIFX/RF64 WAV file"):
                 self._export(output)
             self.assertFalse(output.exists())
 
