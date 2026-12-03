@@ -13,7 +13,7 @@ The API and worker are built from the same protected version tag and commit. Ret
 2. Create a new semantic version tag `vMAJOR.MINOR.PATCH` pointing to a commit already on `main`.
 3. A successful `Release candidate artifacts` workflow triggers `.github/workflows/publish-oci.yml`. It rechecks the tag/commit relationship before building.
 4. The workflow builds linux/amd64 and linux/arm64 API and worker images, creates BuildKit SBOM/provenance attestations, runs pinned Trivy 0.70.0 OS/library vulnerability scans for fixable HIGH/CRITICAL findings across all eight runtime image/platform combinations (API, worker, PostgreSQL and BusyBox on amd64 and arm64), and generates downloadable CycloneDX SBOMs. Unfixed findings remain visible in scan output; a passing gate is not a zero-vulnerability claim.
-5. Only after scans succeed does it promote the candidate index to immutable `vX.Y.Z` and `sha-<full-commit-sha>` tags. It refuses to move an existing version or commit tag to a different digest; a retry is accepted only when the existing tag already points to the exact expected digest. Release asset upload is retryable with the same workflow-run artifacts. There is deliberately no mutable `latest` tag.
+5. Before promotion, the publisher starts the full default Compose stack with the candidate API/worker digests via `compose.yaml` + `compose.images.yaml`, verifies that application services have no build contexts, waits for health, and checks `/health/ready`; the stack and temporary volumes are always removed. Only after scans succeed does it promote the candidate index to immutable `vX.Y.Z` and `sha-<full-commit-sha>` tags. It refuses to move an existing version or commit tag to a different digest; a retry is accepted only when the existing tag already points to the exact expected digest. Release asset upload is retryable with the same workflow-run artifacts. There is deliberately no mutable `latest` tag.
 6. It verifies both architecture manifests and creates a GitHub Release containing the binary release-candidate artifacts, OCI release manifest and image SBOMs. Provenance attestations are pushed to GHCR and referenced by image digest.
 
 Do not force-move or reuse a version tag. A failed candidate may leave a run-specific `candidate-<sha>-<run-id>` tag in GHCR; it is not a supported release reference.
@@ -127,3 +127,7 @@ Never assume an older image can read a newer database schema. Each release must 
 - Images use non-root UID/GID 10001. API health check is preserved.
 - The worker's S3 extra is installed at build time; all S3 credentials, database credentials and API tokens are injected at runtime only.
 - Retrieval is deliberately excluded from published OCI images until its runtime dependency and multi-architecture contract has its own acceptance evidence.
+
+## Compose smoke gate implementation
+
+The publisher's candidate-digest Compose startup gate is implemented in PR #309. It is intentionally before immutable version/commit tag promotion and checks the resolved digest-only overlay, full-stack startup, readiness endpoint and cleanup. The successful pre-sync validation run #46999326645 is historical evidence only; the synchronized branch must pass validation again before PR #309 is merged. This PR does not itself publish stable OCI tags or images.
