@@ -7,7 +7,13 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/voxpipe-api ./cmd/voxpipe-api
 
 FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
-RUN groupadd --gid 10001 voxpipe && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin voxpipe \
+# Keep the digest-pinned base while applying current Debian security updates.
+# This avoids shipping the stale package snapshot embedded in the pinned base digest.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 voxpipe \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin voxpipe \
     && mkdir -p /var/lib/voxpipe/staging \
     && chown -R 10001:10001 /var/lib/voxpipe
 COPY --from=build /out/voxpipe-api /usr/local/bin/voxpipe-api
