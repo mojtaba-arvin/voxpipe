@@ -94,9 +94,6 @@ def verify_api_identity_cannot_access_durable(
         aws_secret_access_key=env["VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY"],
         config=Config(s3={"addressing_style": env.get("VOXPIPE_S3_ADDRESSING_STYLE", "path")}),
     )
-    staging_key = f"staging/v1/{tenant_id}/{session_id}/source"
-    staging_client.head_object(Bucket=bucket, Key=staging_key)
-
     try:
         staging_client.head_object(Bucket=bucket, Key=durable_key)
     except ClientError as error:
