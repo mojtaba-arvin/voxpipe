@@ -4,7 +4,7 @@ CREATE TABLE ingestion_erasures (
     erasure_id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     session_id UUID NOT NULL,
-    asset_id UUID NOT NULL,
+    asset_id UUID,
     idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 16 AND 128),
     state TEXT NOT NULL CHECK (state IN ('accepted', 'processing', 'completed', 'failed')),
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
