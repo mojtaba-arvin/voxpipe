@@ -966,6 +966,29 @@ func TestErasureResponsePreservesLifecycleStates(t *testing.T) {
 }
 
 
+func TestErasureResponseDoesNotClaimEndToEndCompletionWithRetentionExceptions(t *testing.T) {
+    requestedAt := "2026-12-03T06:00:00Z"
+    response := erasureResponse(
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+        "completed", &requestedAt, nil, 1, "",
+        []map[string]any{}, "retained_by_policy",
+    )
+    if response["local_state"] != "completed" || response["end_to_end_state"] != "retention_exception" {
+        t.Fatalf("local completion must remain distinct from end-to-end status: %#v", response)
+    }
+}
+
+func TestAggregateProviderRetentionUsesLatestStatusPerRequest(t *testing.T) {
+    events := []map[string]any{
+        {"provider": "deepgram", "request_reference": "request-1", "data_category": "request_metadata", "status": "retained_by_policy"},
+        {"provider": "deepgram", "request_reference": "request-1", "data_category": "request_metadata", "status": "verified_deleted"},
+    }
+    if got := aggregateProviderRetentionState(events); got != "verified_deleted" {
+        t.Fatalf("provider state = %s, want verified_deleted after a later receipt", got)
+    }
+}
+
 func TestIngestionErasureRequiresDedicatedScope(t *testing.T) {
 	tenantID := "11111111-1111-4111-8111-111111111111"
 	token := "voxpipe-read-only-token"
