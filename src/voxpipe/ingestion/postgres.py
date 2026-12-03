@@ -400,7 +400,7 @@ class PostgresIngestionRepository:
         with self._tenant_connection(tenant) as connection:
             rows = connection.execute(
                 """
-                SELECT erasure_id, tenant_id, session_id, asset_id, state, attempts,
+                SELECT erasure_id, tenant_id, session_id, coalesce(asset_id::text, '') AS asset_id, state, attempts,
                        last_error_code, requested_at, available_at
                 FROM ingestion_erasures
                 WHERE tenant_id = %s AND (
@@ -421,7 +421,7 @@ class PostgresIngestionRepository:
                     SET state='processing', attempts=attempts+1, lease_owner=%s::uuid,
                         lease_expires_at=%s::timestamptz, updated_at=%s::timestamptz
                     WHERE tenant_id=%s AND erasure_id=%s
-                    RETURNING erasure_id, tenant_id, session_id, asset_id, state, attempts,
+                    RETURNING erasure_id, tenant_id, session_id, coalesce(asset_id::text, '') AS asset_id, state, attempts,
                               last_error_code, requested_at, available_at
                     """,
                     (worker_id, lease_expires_at, now, tenant, row["erasure_id"]),
