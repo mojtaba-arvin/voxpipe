@@ -45,7 +45,8 @@
       "required": [
         "status",
         "artifact_name",
-        "metrics"
+        "metrics",
+        "failure_summary"
       ],
       "properties": {
         "status": {
@@ -62,6 +63,13 @@
           ]
         },
         "metrics": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "failure_summary": {
           "type": [
             "object",
             "null"

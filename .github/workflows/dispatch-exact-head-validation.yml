@@ -1,0 +1,22 @@
+name: Dispatch exact-head validation
+
+on:
+  push:
+    branches:
+      - feat/issue-279-fleurs-human-gold-pack
+      - fix/issue-286-compose-image-smoke
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    if: contains(github.event.head_commit.message, '[run-validation]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch the repository's full validation workflow for this exact branch head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_REF: ${{ github.ref_name }}
+        run: gh workflow run validate.yml --repo "$GH_REPO" --ref "$GH_REF"
