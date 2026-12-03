@@ -581,6 +581,11 @@ class IngestionRecoveryTests(unittest.TestCase):
         session = result.session
         now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         erasure_id = str(uuid4())
+        session["erasure_id"] = erasure_id
+        session["erasure_requested_at"] = now
+        self.repository.update_session(
+            session["tenant_id"], session["session_id"], session["state"], session
+        )
         with sqlite3.connect(self.database) as connection:
             connection.execute(
                 """INSERT INTO ingestion_erasures
