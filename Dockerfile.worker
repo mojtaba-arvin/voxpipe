@@ -4,7 +4,7 @@ ARG VOXPIPE_INSTALL_S3=0
 # Pin both Debian archive endpoints to one immutable snapshot timestamp.
 # Refresh this timestamp only in a reviewed security-update change.
 RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
-    && printf '%s\\n' \
+    && printf '%s\n' \
        'Types: deb' \
        'URIs: https://snapshot.debian.org/archive/debian/20261203T000000Z/' \
        'Suites: bookworm bookworm-updates' \
