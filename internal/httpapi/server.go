@@ -22,6 +22,7 @@ const (
 	scopeTranscriptResultRead = "transcript:result:read"
 	scopeTranscriptIndex = "transcript:index"
 	scopeOperationsRead = "operations:read"
+	scopeOperationsAdmin = "operations:admin"
 	scopeIngestionErase = "ingestion:erase"
 )
 
