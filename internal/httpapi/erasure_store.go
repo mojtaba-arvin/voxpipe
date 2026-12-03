@@ -204,7 +204,8 @@ func aggregateProviderRetentionState(events []map[string]any) string {
     if len(events) == 0 {
         return "unknown"
     }
-    state := "verified_deleted"
+    state := "not_required"
+    sawVerifiedDeleted := false
     for _, event := range events {
         status, _ := event["status"].(string)
         switch status {
@@ -220,14 +221,19 @@ func aggregateProviderRetentionState(events []map[string]any) string {
             if state != "pending" && state != "unsupported" {
                 state = "retained_by_policy"
             }
-        case "policy_opt_out_applied":
-            if state == "verified_deleted" {
-                state = "policy_opt_out_applied"
+        case "policy_opt_out_requested":
+            if state == "not_required" {
+                state = "policy_opt_out_requested"
             }
-        case "not_required", "verified_deleted":
+        case "verified_deleted":
+            sawVerifiedDeleted = true
+        case "not_required":
         default:
             return "unknown"
         }
+    }
+    if state == "not_required" && sawVerifiedDeleted {
+        return "verified_deleted"
     }
     return state
 }
