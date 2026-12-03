@@ -32,7 +32,7 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 		return nil, false, err
 	}
 	assetID, _ := session["asset_id"].(string)
-	if !isUUID(assetID) {
+	if assetID != "" && !isUUID(assetID) {
 		return nil, false, ErrConflict
 	}
 
@@ -97,16 +97,18 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 	}
 	// The retention worker may race this request. Both paths use idempotent
 	// object deletion; the erasure ledger is the authoritative completion state.
-	_, err = tx.Exec(ctx, `UPDATE audio_assets SET
-		payload=jsonb_set(payload, '{retention_expires_at}', to_jsonb(now()::text), true),
-		updated_at=now()
-		WHERE tenant_id=$1::uuid AND asset_id=$2::uuid`, tenantID, assetID)
-	if err != nil {
-		return nil, false, err
+	if assetID != "" {
+		_, err = tx.Exec(ctx, `UPDATE audio_assets SET
+			payload=jsonb_set(payload, '{retention_expires_at}', to_jsonb(now()::text), true),
+			updated_at=now()
+			WHERE tenant_id=$1::uuid AND asset_id=$2::uuid`, tenantID, assetID)
+		if err != nil {
+			return nil, false, err
+		}
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO ingestion_erasures
 		(erasure_id, tenant_id, session_id, asset_id, idempotency_key, state, requested_at, updated_at, available_at)
-		VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'accepted',now(),now(),now())`,
+		VALUES ($1::uuid,$2::uuid,$3::uuid,nullif($4,'')::uuid,$5,'accepted',now(),now(),now())`,
 		erasureID, tenantID, sessionID, assetID, idempotencyKey)
 	if err != nil {
 		return nil, false, err
