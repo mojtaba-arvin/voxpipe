@@ -263,6 +263,18 @@ class DeepgramNova3Adapter:
                 ))
                 text_parts.append(segment_text.strip())
 
+            provider_metadata = payload.get("metadata")
+            provider_request_id = (
+                provider_metadata.get("request_id")
+                if isinstance(provider_metadata, dict) else None
+            )
+            if (
+                not isinstance(provider_request_id, str)
+                or not provider_request_id.strip()
+                or len(provider_request_id) > 256
+            ):
+                provider_request_id = None
+
             transcript = Transcript(
                 transcript_id=str(uuid.uuid4()),
                 asset_id=request.asset_id,
@@ -276,6 +288,8 @@ class DeepgramNova3Adapter:
                     audio_sha256=request.audio_sha256,
                     generated_at=now,
                     model_version=None,
+                    provider_request_id=provider_request_id,
+                    provider_opt_out=True,
                 ),
                 created_at=now,
             )
