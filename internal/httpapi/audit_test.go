@@ -13,6 +13,8 @@ func TestSanitizeAuditMetadataKeepsOnlyAllowlistedNonSensitiveFields(t *testing.
 		"staging_deleted": true,
 		"asset_deleted": false,
 		"object_deleted": true,
+		"actor_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"invalid_actor_ref": "not-a-digest",
 		"access_token": "secret-token",
 		"authorization": "Bearer secret",
 		"transcript": "private transcript",
@@ -27,6 +29,7 @@ func TestSanitizeAuditMetadataKeepsOnlyAllowlistedNonSensitiveFields(t *testing.
 		"staging_deleted": true,
 		"asset_deleted": false,
 		"object_deleted": true,
+		"actor_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 	}
 	if actual := sanitizeAuditMetadata(input); !reflect.DeepEqual(actual, expected) {
 		t.Fatalf("unexpected sanitized audit metadata: %#v", actual)
