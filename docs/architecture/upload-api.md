@@ -18,11 +18,12 @@ Every authenticated route requires a bearer token and an explicit capability:
 - transcript:index: index an immutable transcript revision for the configured local embedding model.
 - operations:read: read tenant-safe ingestion, job, queue, and worker aggregates.
 
-Production mode requires `VOXPIPE_AUTH_MODE=oidc`: the API validates RS256 JWT signatures against trusted JWKS, exact issuer and audience, expiry/not-before, UUID tenant mapping, and scopes, then performs per-request token introspection. Unknown key IDs trigger a JWKS refresh; inactive/revoked tokens and identity-provider failures fail closed. Configure the OIDC issuer, audience, JWKS URL, introspection URL, client ID and client secret as described below.
+Production mode requires `VOXPIPE_AUTH_MODE=oidc`: the API validates RS256 JWT signatures against trusted JWKS, exact issuer and audience, expiry/not-before, UUID tenant mapping, and scopes, then performs per-request token introspection. Unknown key IDs trigger a JWKS refresh; inactive/revoked tokens and identity-provider failures fail closed. The privileged `operations:admin` scope is accepted only when the trusted issuer includes a non-empty `sub` and the signed `voxpipe_roles` claim contains `tenant_admin`. The API derives a stable SHA-256 actor reference from issuer plus subject; it never stores the raw subject. Configure the OIDC issuer, audience, JWKS URL, introspection URL, client ID and client secret as described below.
 
-`VOXPIPE_AUTH_MODE=static` is limited to controlled development/bootstrap use. It accepts SHA-256 token digests mapped to tenant UUIDs and scopes. Configure `VOXPIPE_API_TOKEN_HASHES` as semicolon-separated entries:
+`VOXPIPE_AUTH_MODE=static` is limited to controlled development/bootstrap use. It accepts SHA-256 token digests mapped to tenant UUIDs and scopes. A static grant cannot receive `operations:admin` unless the trusted configuration also supplies a stable operator grant identifier using the `:actor=<identifier>` suffix. The identifier is hashed before it enters the principal or audit metadata. Configure `VOXPIPE_API_TOKEN_HASHES` as semicolon-separated entries:
 
     <sha256-token-digest>:<tenant-uuid>:ingestion:read,ingestion:write,transcript:read
+    <sha256-token-digest>:<tenant-uuid>:operations:admin:actor=production-operator-01
 
 Generate the digest without writing the raw token to a file:
 
@@ -94,7 +95,7 @@ The unauthenticated, content-free `GET /health/live` and `GET /health/ready` pro
 | VOXPIPE_MAX_INGESTIONS_PER_MINUTE_PER_TENANT | 60 | New ingestion sessions per rolling minute |
 | VOXPIPE_UPLOAD_INACTIVITY_TIMEOUT_SECONDS | 60 | Maximum idle interval between body reads |
 | VOXPIPE_UPLOAD_MAX_DURATION_SECONDS | 1800 | Absolute upload body-read duration |
-| VOXPIPE_API_TOKEN_HASHES | required in static mode | SHA-256 digest to tenant/scope map; never plaintext tokens |
+| VOXPIPE_API_TOKEN_HASHES | required in static mode | SHA-256 digest to tenant/scope map; `operations:admin` additionally requires a stable `:actor=<identifier>` grant; never plaintext tokens |
 | VOXPIPE_STAGING_ROOT | ./var/staging | Private shared upload staging directory |
 | VOXPIPE_MAX_UPLOAD_BYTES | 536870912 | Maximum upload size |
 | VOXPIPE_SESSION_TTL_SECONDS | 86400 | Session lifetime |
@@ -106,7 +107,7 @@ The unauthenticated, content-free `GET /health/live` and `GET /health/ready` pro
 
 ## Known limitations before production
 
-- Production identity uses OIDC RS256 JWT validation plus per-request token introspection. Static token mapping is an explicit bootstrap/development mode only.
+- Production identity uses OIDC RS256 JWT validation plus per-request token introspection. Static token mapping is limited to controlled deployments; privileged static grants require an explicit stable operator identifier.
 - Local staging and object storage require API/worker co-location and a private service-owned filesystem.
 - Cancellation in the created/receiving states removes staged bytes immediately. The tenant-scoped reconciler expires stale unleased sessions and removes staging artifacts for completed and terminal sessions; it also deletes object data and asset metadata for failed/cancelled/expired sessions and retention-expired assets. Schedule reconciliation per tenant with the documented command. Asset expiry remains disabled by default (VOXPIPE_DEFAULT_RETENTION_DAYS=0) unless the deployment sets a positive retention period.
 - Upload retry is whole-file and idempotent, not byte-range resumable.

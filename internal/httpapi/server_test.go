@@ -775,6 +775,33 @@ func TestHealthEndpointsSeparateLivenessAndReadiness(t *testing.T) {
 }
 
 
+
+type fixedPrincipalAuthenticator struct { principal Principal }
+
+func (a fixedPrincipalAuthenticator) Authenticate(token string) (Principal, error) {
+	if token == "" { return Principal{}, ErrUnauthenticated }
+	return a.principal, nil
+}
+
+func TestIngestionResultAuditIncludesPrivacyPreservingActorReference(t *testing.T) {
+	server, store, tenant, _ := testServer(t)
+	const actorRef = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	server.auth = fixedPrincipalAuthenticator{principal: Principal{
+		TenantID: tenant, ActorRef: actorRef, Scopes: map[string]struct{}{scopeTranscriptResultRead: {}},
+	}}
+	sessionID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	assetID := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	store.sessions[sessionKey(tenant, sessionID)] = map[string]any{
+		"session_id": sessionID, "state": "completed", "asset_id": assetID,
+	}
+	store.transcriptResult = map[string]any{"transcript_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc", "revision": 1}
+	response := request(server.Handler(), http.MethodGet, "/v1/ingestions/"+sessionID+"/result", "trusted-oidc-token", nil)
+	if response.Code != http.StatusOK { t.Fatalf("result read: %d %s", response.Code, response.Body.String()) }
+	if len(store.auditEvents) != 1 { t.Fatalf("expected one audit event, got %d", len(store.auditEvents)) }
+	metadata := store.auditEvents[0]["metadata"].(map[string]any)
+	if metadata["actor_ref"] != actorRef { t.Fatalf("audit metadata actor_ref = %#v, want %q", metadata["actor_ref"], actorRef) }
+}
+
 func TestIngestionResultStatesRevisionPagingAndAudit(t *testing.T) {
 	server, store, tenant, token := testServer(t)
 	sessionID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"

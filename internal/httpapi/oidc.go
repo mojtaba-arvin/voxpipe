@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -52,8 +53,12 @@ type oidcJWTHeader struct {
 	Type string `json:"typ"`
 }
 
+// oidcJWTClaims contains only signed identity and authorization claims used by VoxPipe.
+// `sub` is never stored directly; privileged audit records use an issuer-bound digest.
 type oidcJWTClaims struct {
 	Issuer string `json:"iss"`
+	Subject string `json:"sub"`
+	Roles []string `json:"voxpipe_roles"`
 	Audience json.RawMessage `json:"aud"`
 	ExpiresAt int64 `json:"exp"`
 	NotBefore int64 `json:"nbf"`
@@ -171,11 +176,26 @@ func (a *OIDCAuthenticator) Authenticate(token string) (Principal, error) {
 		if scope == scopeIngestionRead || scope == scopeIngestionWrite || scope == scopeTranscriptRead || scope == scopeTranscriptIndex || scope == scopeOperationsRead || scope == scopeIngestionErase {
 			scopes[scope] = struct{}{}
 		}
+		if scope == scopeOperationsAdmin && claims.Subject != "" && hasOIDCRole(claims.Roles, "tenant_admin") {
+			scopes[scope] = struct{}{}
+		}
 	}
 	if len(scopes) == 0 {
 		return Principal{}, ErrUnauthenticated
 	}
-	return Principal{TenantID: strings.ToLower(claims.TenantID), Scopes: scopes}, nil
+	actorRef := ""
+	if claims.Subject != "" {
+		digest := sha256.Sum256([]byte(claims.Issuer + "\x00" + claims.Subject))
+		actorRef = hex.EncodeToString(digest[:])
+	}
+	return Principal{TenantID: strings.ToLower(claims.TenantID), ActorRef: actorRef, Scopes: scopes}, nil
+}
+
+func hasOIDCRole(roles []string, expected string) bool {
+	for _, role := range roles {
+		if role == expected { return true }
+	}
+	return false
 }
 
 func audienceContains(raw json.RawMessage, expected, authorizedParty string) bool {

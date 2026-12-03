@@ -221,6 +221,17 @@ func sanitizeAuditMetadata(metadata map[string]any) map[string]any {
 			if text, ok := value.(string); ok && len(text) <= 64 {
 				safe[key] = text
 			}
+		case "actor_ref":
+			if text, ok := value.(string); ok && len(text) == 64 {
+				valid := true
+				for _, character := range text {
+					if !((character >= '0' && character <= '9') || (character >= 'a' && character <= 'f')) {
+						valid = false
+						break
+					}
+				}
+				if valid { safe[key] = text }
+			}
 		case "limit", "offset", "revision":
 			if number, ok := value.(int); ok && number >= 0 && number <= 10000 {
 				safe[key] = number
