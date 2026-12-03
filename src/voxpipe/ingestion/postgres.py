@@ -552,8 +552,8 @@ class PostgresIngestionRepository:
             raise ValueError("generated_at must include a timezone")
 
         if provider == "deepgram":
-            content_status = "policy_opt_out_applied" if opt_out else "failed"
-            content_reason = "DEEPGRAM_MIP_OPT_OUT_TRUE" if opt_out else "DEEPGRAM_MIP_OPT_OUT_NOT_CONFIRMED"
+            content_status = "policy_opt_out_requested" if opt_out else "failed"
+            content_reason = "DEEPGRAM_MIP_OPT_OUT_TRUE_SENT" if opt_out else "DEEPGRAM_MIP_OPT_OUT_NOT_CONFIRMED"
             events = [
                 (
                     "audio_transcript_content", content_status, content_reason,
