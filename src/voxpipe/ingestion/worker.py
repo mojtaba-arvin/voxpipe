@@ -329,7 +329,7 @@ def run_forever(
     )
     heartbeat_thread.start()
     failure_streak = 0
-    last_reconciliation = 0.0
+    last_reconciliation = time.monotonic() - reconciliation_interval_seconds
     try:
         while not stop_event.is_set():
             did_work = False
