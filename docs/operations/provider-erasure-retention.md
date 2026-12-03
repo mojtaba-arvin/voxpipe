@@ -62,13 +62,17 @@ Unknown is not equivalent to no hold. An active hold must be represented explici
 
 Provider retention events support:
 
+- `accepted` — provider acknowledged a deletion request; this is not proof that deletion completed and is exposed as aggregate `pending`.
 - `pending` — provider operation or evidence is outstanding.
+- `retryable` — the provider operation failed transiently and can be retried under its documented idempotency contract.
 - `policy_opt_out_requested` — a documented opt-out flag was sent; provider deletion is not proven.
 - `verified_deleted` — a documented provider deletion operation completed and a verifiable receipt/reference exists.
 - `retained_by_policy` — provider retains this data category under its documented policy.
 - `unsupported` — no documented/testable provider operation exists.
 - `failed` — an attempted operation failed.
 - `not_required` — no external provider copy exists for this category.
+
+The aggregate provider state is deterministic: `failed` dominates; otherwise accepted/pending work remains `pending`, then `retryable`, `unsupported`, `retained_by_policy`, `policy_opt_out_requested`, and finally `verified_deleted`/`not_required`. Separate provider request references are aggregated independently; acceptance is never promoted to `verified_deleted`.
 
 Backup states support `unknown`, `pending`, `expired`, `retained_by_policy`, `failed`, and `not_required`. Legal-hold states support `unknown`, `active`, `released`, and `not_required`.
 
