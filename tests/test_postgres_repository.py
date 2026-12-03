@@ -288,7 +288,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                     )
 
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_b,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_b),))
             self.assertEqual(connection.execute("SELECT count(*) FROM transcripts").fetchone()[0], 0)
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
                 connection.execute("UPDATE transcripts SET text='tampered' WHERE transcript_id=%s", (transcript_id,))
@@ -340,7 +340,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         # Asset deletion cascades transcript revisions, segments, speakers and words.
         self.assertTrue(self.repository.delete_asset(tenant_a, asset_a))
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_a,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
             self.assertEqual(connection.execute("SELECT count(*) FROM transcripts").fetchone()[0], 0)
             self.assertEqual(connection.execute("SELECT count(*) FROM transcript_words").fetchone()[0], 0)
 
@@ -845,7 +845,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                 [],
                 "forced RLS must hide worker rows without tenant context",
             )
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_a,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
             row = connection.execute(
                 "SELECT state, last_job_started_at, stopped_at FROM ingestion_worker_heartbeats WHERE worker_id=%s",
                 (worker_a,),
@@ -857,7 +857,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         self.queue.set_worker_state(tenant_a, worker_a, "idle")
         self.queue.stop_worker(tenant_a, worker_a)
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_a,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
             row = connection.execute(
                 "SELECT state, stopped_at FROM ingestion_worker_heartbeats WHERE worker_id=%s",
                 (worker_a,),
@@ -973,7 +973,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
 
         workflow_id, step_id = str(uuid4()), str(uuid4())
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_a,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
             vector = "[" + ",".join(["0"] * 384) + "]"
             connection.execute(
                 """INSERT INTO transcript_segment_embeddings
@@ -1044,7 +1044,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                 object_store.head(object_key)
 
         with psycopg.connect(self.app_dsn) as connection:
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_a,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
             for table in (
                 "audio_assets", "transcripts", "transcript_speakers", "transcript_segments",
                 "transcript_words", "transcript_segment_embeddings", "structured_extractions",
@@ -1069,7 +1069,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
             self.assertNotIn("upload", tombstone)
             self.assertNotIn("staging_reference", tombstone)
 
-            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_b,))
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_b),))
             other_tenant_assets = connection.execute(
                 "SELECT count(*) FROM audio_assets WHERE tenant_id=%s", (tenant_b,)
             ).fetchone()[0]
