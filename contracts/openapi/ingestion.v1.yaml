@@ -768,7 +768,7 @@ components:
           format: uuid
         state:
           type: string
-          enum: [pending, completed, failed]
+          enum: [accepted, in_progress, completed, failed]
         requested_at:
           type: string
           format: date-time
