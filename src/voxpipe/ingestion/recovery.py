@@ -143,9 +143,10 @@ class IngestionOrphanReconciler:
         completed = 0
         errors = 0
         for erasure in claimed:
-            tenant = erasure["tenant_id"]
-            session_id = erasure["session_id"]
-            asset_id = erasure["asset_id"]
+            tenant = str(erasure["tenant_id"])
+            session_id = str(erasure["session_id"])
+            asset_id = str(erasure["asset_id"]) if erasure.get("asset_id") is not None else None
+            erasure_id = str(erasure["erasure_id"])
             staging_deleted = False
             object_deleted = not bool(asset_id)
             asset_deleted = False
@@ -210,7 +211,7 @@ class IngestionOrphanReconciler:
                     "session_id": session_id,
                     "tenant_id": tenant,
                     "state": "cancelled",
-                    "erasure_id": erasure["erasure_id"],
+                    "erasure_id": erasure_id,
                     "erasure_requested_at": session.get("erasure_requested_at"),
                     "erasure_completed_at": now_text,
                     "staging_cleanup_completed_at": now_text,
@@ -222,7 +223,7 @@ class IngestionOrphanReconciler:
                 )
                 failure_stage = "finalize_ledger"
                 finished = self._repository.finish_erasure(
-                    tenant, erasure["erasure_id"], worker_id,
+                    tenant, erasure_id, worker_id,
                     completed=True, error_code=None, now=now_text, retry_at=now_text,
                 )
                 if not finished:
