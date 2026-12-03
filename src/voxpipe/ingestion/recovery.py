@@ -228,7 +228,7 @@ class IngestionOrphanReconciler:
                 if not finished:
                     raise RuntimeError("erasure lease was lost before completion was recorded")
                 completed += 1
-            except Exception:
+            except Exception as error:
                 error_code = "ASSET_ERASURE_CLEANUP_FAILED"
                 errors += 1
                 try:
@@ -236,7 +236,7 @@ class IngestionOrphanReconciler:
                         tenant, session_id, asset_id, "asset.erasure_cleanup", "failed",
                         error_code, {"staging_deleted": staging_deleted,
                                      "asset_deleted": asset_deleted, "object_deleted": object_deleted,
-                                     "failure_stage": failure_stage},
+                                     "failure_stage": failure_stage, "failure_class": type(error).__name__},
                     )
                 except Exception:
                     pass
