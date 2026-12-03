@@ -90,6 +90,7 @@ class DeepgramAdapterTests(unittest.TestCase):
         query = parse_qs(urlparse(request.full_url).query)
         self.assertEqual(query["model"], ["nova-3"])
         self.assertEqual(query["language"], ["multi"])
+        self.assertEqual(query["mip_opt_out"], ["true"])
         self.assertEqual(query["language_hint"], ["fa"])
         self.assertEqual(query["diarize_model"], ["latest"])
         self.assertEqual(timeout, 60.0)
