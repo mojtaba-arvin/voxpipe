@@ -47,3 +47,11 @@ func TestSanitizeAuditErrorCodeRejectsFreeFormSensitiveText(t *testing.T) {
 		t.Fatalf("empty error code changed: %q", got)
 	}
 }
+
+func TestSanitizeAuditMetadataRejectsMalformedActorReference(t *testing.T) {
+	for _, value := range []any{"short", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaZ", 123} {
+		if actual := sanitizeAuditMetadata(map[string]any{"actor_ref": value}); len(actual) != 0 {
+			t.Fatalf("malformed actor reference was retained: %#v", actual)
+		}
+	}
+}
