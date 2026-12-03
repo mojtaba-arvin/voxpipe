@@ -1060,7 +1060,8 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
             ).fetchone()
             success_audit = connection.execute(
                 """SELECT event_type FROM ingestion_audit_events
-                WHERE tenant_id=%s AND session_id=%s AND outcome='succeeded'
+                WHERE tenant_id=%s AND session_id=%s
+                  AND event_type='asset.erasure_local_data_verified' AND outcome='succeeded'
                 ORDER BY occurred_at DESC LIMIT 1""",
                 (tenant_a, session["session_id"]),
             ).fetchone()
