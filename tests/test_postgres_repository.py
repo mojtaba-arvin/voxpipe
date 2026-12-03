@@ -1061,5 +1061,41 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
             self.assertEqual(other_tenant_assets, 1)
 
 
+    def test_erasure_retry_exhaustion_transitions_to_failed_under_app_role(self) -> None:
+        import psycopg
+
+        session = self.session(key="postgres-erasure-retry-0001")
+        session["state"] = "completed"
+        session["asset_id"] = str(uuid4())
+        self.repository.create_or_get_session(session)
+        erasure_id = str(uuid4())
+        worker_id = str(uuid4())
+        now = self.now()
+        with psycopg.connect(self.app_dsn) as connection:
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (session["tenant_id"],))
+            connection.execute(
+                """INSERT INTO ingestion_erasures
+                (erasure_id, tenant_id, session_id, asset_id, idempotency_key, state,
+                 attempts, lease_owner, lease_expires_at, requested_at, available_at, updated_at)
+                VALUES (%s,%s,%s,%s,'postgres-erasure-retry-idem-0001','processing',
+                        10,%s,%s::timestamptz,%s::timestamptz,%s::timestamptz,%s::timestamptz)""",
+                (erasure_id, session["tenant_id"], session["session_id"], session["asset_id"],
+                 worker_id, now, now, now, now),
+            )
+
+        self.assertTrue(self.repository.finish_erasure(
+            session["tenant_id"], erasure_id, worker_id,
+            completed=False, terminal=True, error_code="ASSET_ERASURE_CLEANUP_FAILED",
+            now=now, retry_at=now,
+        ))
+        with psycopg.connect(self.app_dsn) as connection:
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (session["tenant_id"],))
+            row = connection.execute(
+                "SELECT state, last_error_code, completed_at FROM ingestion_erasures WHERE erasure_id=%s",
+                (erasure_id,),
+            ).fetchone()
+        self.assertEqual(row, ("failed", "ASSET_ERASURE_CLEANUP_FAILED", None))
+
+
 if __name__ == "__main__":
     unittest.main()
