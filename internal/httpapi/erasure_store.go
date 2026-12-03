@@ -159,8 +159,8 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
 
 func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string) map[string]any {
 	publicState := state
-	if state == "accepted" || state == "processing" {
-		publicState = "pending"
+	if state == "processing" {
+		publicState = "in_progress"
 	}
 	result := map[string]any{
 		"erasure_id": id,
