@@ -44,6 +44,11 @@ class FakeRepository:
             "storage": {"object_key": "tenant/audio/source"},
         } if asset == "default" else asset
         self.saved = []
+        self.retention_events = []
+        self.calls = []
+    def record_provider_retention_events(self, event):
+        self.retention_events.append(event)
+        self.calls.append("retention")
     def get_transcript_revision(self, tenant_id, transcript_id, revision):
         for item in self.saved:
             if item["tenant_id"] == tenant_id and item["transcript_id"] == transcript_id and item["revision"] == revision:
@@ -54,6 +59,7 @@ class FakeRepository:
             return self.asset
         return None
     def create_transcript_revision(self, payload):
+        self.calls.append("transcript")
         self.saved.append(payload)
         return payload
 
