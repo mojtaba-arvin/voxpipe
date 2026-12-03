@@ -84,3 +84,8 @@ The API never upgrades `policy_opt_out_requested`, `retained_by_policy`, `unsupp
 2. Configure and verify PostgreSQL and object-store backup expiry, including immutable snapshots and restore points.
 3. Establish an authorized legal-hold registry and release process.
 4. Keep Ghif's account-erasure contract bound to `local_state`, `provider_state`, `backup_retention`, `legal_hold`, and `end_to_end_state`; never map local completion to end-to-end deletion.
+
+
+### Deployment note
+
+Apply PostgreSQL migration `0017_provider_retention_deletion_outcomes.sql` before deploying an API build that writes `accepted` or `retryable` provider events. The migration changes only the event-status constraint; existing event rows and request references are retained. Roll out the schema before the application so older instances continue to read the expanded status set safely. Do not mark an event `verified_deleted` unless the provider's documented deletion operation has completed and its receipt/reference has been verified.
