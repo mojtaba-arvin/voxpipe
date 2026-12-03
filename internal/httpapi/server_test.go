@@ -953,10 +953,13 @@ func TestErasureResponsePreservesLifecycleStates(t *testing.T) {
 			response := erasureResponse(
 				"11111111-1111-4111-8111-111111111111",
 				"22222222-2222-4222-8222-222222222222",
-				test.internal, &requestedAt, nil, 1, "",
+				test.internal, &requestedAt, nil, 1, "", []map[string]any{}, "pending",
 			)
-			if response["state"] != test.public {
-				t.Fatalf("public state = %v, want %s", response["state"], test.public)
+			if response["state"] != test.public || response["local_state"] != test.public {
+				t.Fatalf("public/local state = %v/%v, want %s", response["state"], response["local_state"], test.public)
+			}
+			if test.public != "failed" && response["end_to_end_state"] != "pending" {
+				t.Fatalf("end-to-end state = %v, want pending before local completion", response["end_to_end_state"])
 			}
 		})
 	}
