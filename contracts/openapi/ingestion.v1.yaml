@@ -780,7 +780,9 @@ components:
           minimum: 0
         error_code:
           type: string
-          pattern: '^[A-Z0-9_]{1,64}
+          pattern: '^[A-Z0-9_]{1,64}$'
+    AssetMetadata:
+      type: object
       additionalProperties: false
       required: [asset_id, source, media, integrity, state, created_at, updated_at]
       properties:
