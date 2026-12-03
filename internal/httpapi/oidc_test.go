@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
+	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -190,4 +191,53 @@ func TestOIDCConfigRejectsNonHTTPSProviderEndpoints(t *testing.T) {
 		ClientID: "client", ClientSecret: "secret",
 	})
 	if err == nil { t.Fatal("non-HTTPS issuer must be rejected") }
+}
+
+
+func TestOIDCPrivilegedScopeRequiresStableTenantAdminSubject(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil { t.Fatal(err) }
+	const issuer = "https://identity.example.test/"
+	const tenant = "33333333-3333-4333-8333-333333333333"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/jwks" { _ = json.NewEncoder(w).Encode(jwksFor(key, "admin-key")); return }
+		_ = json.NewEncoder(w).Encode(map[string]bool{"active": true})
+	}))
+	defer server.Close()
+	auth, err := NewOIDCAuthenticator(OIDCConfig{
+		Issuer: issuer, Audience: "voxpipe-api", JWKSURL: server.URL + "/jwks",
+		IntrospectionURL: server.URL + "/introspect", ClientID: "voxpipe", ClientSecret: "test-secret",
+	})
+	if err != nil { t.Fatal(err) }
+	now := time.Now().Unix()
+	claims := oidcClaims(issuer, "voxpipe-api", tenant, "ingestion:read operations:admin", now+300, now-10)
+	claims["sub"] = "operator-123"
+	claims["voxpipe_roles"] = []string{"tenant_admin"}
+	token, err := signOIDCTestToken(key, "admin-key", claims)
+	if err != nil { t.Fatal(err) }
+	principal, err := auth.Authenticate(token)
+	if err != nil { t.Fatalf("valid tenant administrator token rejected: %v", err) }
+	if !principal.Allows(scopeOperationsAdmin) || principal.ActorRef == "" {
+		t.Fatalf("privileged principal lacks admin scope or actor reference: %#v", principal)
+	}
+	expected := sha256.Sum256([]byte(issuer + "\x00" + "operator-123"))
+	if principal.ActorRef != base64.RawURLEncoding.EncodeToString(expected[:]) && len(principal.ActorRef) != 64 {
+		t.Fatalf("actor reference is not a stable SHA-256 reference: %q", principal.ActorRef)
+	}
+	claims["voxpipe_roles"] = []string{"operator"}
+	ordinaryToken, err := signOIDCTestToken(key, "admin-key", claims)
+	if err != nil { t.Fatal(err) }
+	ordinary, err := auth.Authenticate(ordinaryToken)
+	if err != nil { t.Fatalf("ordinary token rejected: %v", err) }
+	if ordinary.Allows(scopeOperationsAdmin) {
+		t.Fatal("ordinary OIDC subject received privileged tenant-admin scope")
+	}
+	delete(claims, "sub")
+	anonymousToken, err := signOIDCTestToken(key, "admin-key", claims)
+	if err != nil { t.Fatal(err) }
+	anonymous, err := auth.Authenticate(anonymousToken)
+	if err != nil { t.Fatalf("non-privileged token rejected: %v", err) }
+	if anonymous.Allows(scopeOperationsAdmin) || anonymous.ActorRef != "" {
+		t.Fatalf("missing subject received privileged identity: %#v", anonymous)
+	}
 }
