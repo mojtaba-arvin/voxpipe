@@ -53,6 +53,8 @@ type oidcJWTHeader struct {
 	Type string `json:"typ"`
 }
 
+// oidcJWTClaims contains only signed identity and authorization claims used by VoxPipe.
+// `sub` is never stored directly; privileged audit records use an issuer-bound digest.
 type oidcJWTClaims struct {
 	Issuer string `json:"iss"`
 	Subject string `json:"sub"`
