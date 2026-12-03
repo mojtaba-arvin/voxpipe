@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: common-voice-asr-${{ github.ref }}
+  group: common-voice-asr-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -37,11 +37,15 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/huggingface
-          key: voxpipe-qwen3-asr-persian-v3-${{ hashFiles('requirements-eval-asr.txt', 'requirements-eval-align.txt', 'eval/issue47/persian_alignment.py') }}
+          key: voxpipe-qwen3-asr-persian-align-v6-${{ hashFiles('requirements-eval-asr.txt', 'requirements-eval-lid.txt', 'requirements-eval-align.txt', 'eval/issue47/qwen_transcription.py', 'eval/issue47/persian_alignment.py') }}
       - name: Install pinned CPU-only PyTorch wheel from the official index
-        run: python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch==2.15.0+cpu
+        run: python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch==2.15.0+cpu setuptools==84.2.1
       - name: Install native Transformers ASR and Mozilla SDK dependencies
         run: uv pip install --system -r requirements-eval-asr.txt -r requirements-eval-mdc.txt
+      - name: Install pinned CPU-only torchaudio and independent language-ID runtime
+        run: |
+          python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torchaudio==2.11.1+cpu
+          uv pip install --system -r requirements-eval-lid.txt
       - name: Install FFmpeg for bounded audio duration probing
         run: |
           sudo apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
@@ -68,6 +72,7 @@ jobs:
           archive_dir="$RUNNER_TEMP/voxpipe-common-voice-archive"
           python -m eval.issue47.common_voice_archive \
             --output eval/artifacts/issue47/common_voice_archive.json \
+            --failure-output eval/artifacts/issue47/common_voice_archive_failure.json \
             --download-directory "$archive_dir"
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import json
@@ -77,9 +82,14 @@ jobs:
           report = json.loads(Path("eval/artifacts/issue47/common_voice_archive.json").read_text(encoding="utf-8"))
           if report["status"] != "downloaded":
               raise SystemExit(f"Full Common Voice archive download failed: {report['status']}")
-          archive_path = Path(os.environ["RUNNER_TEMP"]) / "voxpipe-common-voice-archive" / report["archive_name"]
-          if not archive_path.is_file():
-              raise SystemExit("Validated full Common Voice archive is missing from the job-local directory")
+          archive_root = Path(os.environ["RUNNER_TEMP"]) / "voxpipe-common-voice-archive"
+          matches = list(archive_root.glob(f"attempt-*/{report['archive_name']}"))
+          if len(matches) != 1 or not matches[0].is_file():
+              raise SystemExit(
+                  "Expected exactly one validated Common Voice archive in an isolated download attempt; "
+                  f"found {len(matches)}"
+              )
+          archive_path = matches[0]
           print(f"archive={archive_path.resolve()}")
           PY
       - name: Run bounded Persian Qwen3-ASR evaluation
@@ -87,6 +97,7 @@ jobs:
           python -m eval.issue47.qwen_transcription \
             --archive "${{ steps.archive.outputs.archive }}" \
             --max-clips 50 \
+            --candidate-scan-limit 100 \
             --intermediate-dir "$RUNNER_TEMP/voxpipe-qwen-alignment-input"
       - name: Remove the full archive before WhisperX runtime installation
         if: always()
@@ -104,7 +115,14 @@ jobs:
             -r "$RUNNER_TEMP/voxpipe-align-requirements.txt"
           uv pip install --python "$RUNNER_TEMP/voxpipe-align-venv/bin/python" \
             --index-url https://pypi.org/simple --no-deps whisperx==3.8.6
-      - name: Run Persian WhisperX forced alignment on temporary Qwen hypotheses
+          uv pip install --python "$RUNNER_TEMP/voxpipe-align-venv/bin/python" pip-audit==2.9.0
+          "$RUNNER_TEMP/voxpipe-align-venv/bin/python" -m pip freeze --all > "$RUNNER_TEMP/align-installed.txt"
+          sed -E -i \
+            -e 's/^(torch|torchaudio)==([^+]+)\+cpu$/\1==\2/' \
+            "$RUNNER_TEMP/align-installed.txt"
+          grep -v '^whisperx==' "$RUNNER_TEMP/align-installed.txt" > "$RUNNER_TEMP/align-installed-audit.txt"
+          "$RUNNER_TEMP/voxpipe-align-venv/bin/pip-audit" --strict --no-deps -r "$RUNNER_TEMP/align-installed-audit.txt"
+      - name: Run Persian WhisperX forced alignment on the exact Qwen hypotheses
         run: |
           "$RUNNER_TEMP/voxpipe-align-venv/bin/python" -m eval.issue47.persian_alignment \
             --manifest "$RUNNER_TEMP/voxpipe-qwen-alignment-input/alignment_input.jsonl" \
@@ -112,6 +130,11 @@ jobs:
             --speaker-output eval/artifacts/issue47/speaker_segments.json \
             --cache-dir "$HOME/.cache/huggingface" \
             --max-clips 50
+      - name: Remove temporary full publisher archive and alignment intermediates
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/voxpipe-common-voice-archive"
+          rm -rf "$RUNNER_TEMP/voxpipe-qwen-alignment-input"
       - name: Upload aggregate metrics and provenance only
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -119,6 +142,7 @@ jobs:
           name: persian-read-speech-evaluation
           path: |
             eval/artifacts/issue47/common_voice_archive.json
+            eval/artifacts/issue47/common_voice_archive_failure.json
             eval/artifacts/issue47/qwen3_asr_persian.json
             eval/artifacts/issue47/alignment_cv.json
             eval/artifacts/issue47/speaker_segments.json

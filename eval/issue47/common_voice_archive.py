@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import email.utils
 import hashlib
 import json
+import shutil
 import tarfile
 import time
 from datetime import UTC, datetime
@@ -20,6 +22,8 @@ DATASET_VERSION = "cv-corpus-27.0-2026-09-11"
 RELEASE_DATE = "2026-09-17"
 DATASET_URL = f"https://mozilladatacollective.com/datasets/{DATASET_ID}"
 DEFAULT_OUTPUT = ROOT / "eval" / "artifacts" / "issue47" / "common_voice_archive.json"
+DEFAULT_FAILURE_OUTPUT = ROOT / "eval" / "artifacts" / "issue47" / "common_voice_archive_failure.json"
+FAILURE_SCHEMA = ROOT / "eval" / "issue47" / "common_voice_archive_failure.schema.json"
 OUTPUT_SCHEMA = ROOT / "eval" / "issue47" / "common_voice_archive.schema.json"
 MAX_ARCHIVE_BYTES = 12 * 1024 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 128 * 1024 * 1024 * 1024
@@ -110,7 +114,7 @@ def build_report(*, archive_name: str, archive_size_bytes: int, archive_sha256: 
         "download_seconds": round(download_seconds, 4),
         "warnings": [
             "The complete official Common Voice Persian archive was downloaded to job-local temporary storage.",
-            "Only 50 selected read-speech clips are used for Qwen/WhisperX evaluation; the full archive is not extracted.",
+            "Only aggregate archive provenance is recorded here. The separate evaluation stage runs WhisperX on the exact accepted Qwen hypotheses; read-speech diarization remains not evaluated.",
             "Common Voice is scripted read-speech, not natural conversation or human gold.",
             "Raw audio, transcripts, speaker identifiers and the archive are never uploaded or committed.",
             "Dataset license is CC0-1.0; this does not establish individual consent for natural-conversation use.",
@@ -122,17 +126,136 @@ def build_report(*, archive_name: str, archive_size_bytes: int, archive_sha256: 
     return result
 
 
+def _is_rate_limit_error(error: Exception) -> bool:
+    """Recognize only explicit publisher/API rate-limit responses."""
+    if type(error).__name__ == "RateLimitError":
+        return True
+    status = getattr(error, "status_code", None)
+    response = getattr(error, "response", None)
+    return status == 429 or getattr(response, "status_code", None) == 429
+
+
+class RateLimitDeferredError(RuntimeError):
+    """Publisher requested a wait longer than this job's bounded retry budget."""
+
+    def __init__(self, retry_after_seconds: int | None, attempts_used: int):
+        super().__init__("publisher rate limit requires deferred retry")
+        self.retry_after_seconds = retry_after_seconds
+        self.attempts_used = attempts_used
+
+
+def _retry_after_seconds(error: Exception, *, now: datetime | None = None) -> int | None:
+    """Read Retry-After from common SDK exception/response shapes without logging it."""
+    candidates: list[Any] = [getattr(error, "retry_after", None), getattr(error, "retry_after_seconds", None)]
+    response = getattr(error, "response", None)
+    for source in (error, response):
+        headers = getattr(source, "headers", None)
+        if headers is not None:
+            try:
+                candidates.append(headers.get("Retry-After") or headers.get("retry-after"))
+            except AttributeError:
+                pass
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        try:
+            return max(0, int(float(candidate)))
+        except (TypeError, ValueError, OverflowError):
+            try:
+                parsed = email.utils.parsedate_to_datetime(str(candidate))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=UTC)
+                reference = now or datetime.now(UTC)
+                return max(0, int((parsed - reference).total_seconds()))
+            except (TypeError, ValueError, OverflowError):
+                continue
+    return None
+
+
+def build_failure_report(error: Exception) -> dict[str, Any]:
+    """Build sanitized failure provenance; never serialize exception text or response data."""
+    rate_limited = _is_rate_limit_error(error) or isinstance(error, RateLimitDeferredError)
+    report: dict[str, Any] = {
+        "schema_version": 1,
+        "status": "failed",
+        "dataset_id": DATASET_ID,
+        "failure_category": "publisher_rate_limited" if rate_limited else (
+            "publisher_access_denied" if isinstance(error, PermissionError) else "download_or_validation_failed"
+        ),
+        "error_type": type(error).__name__[:80],
+    }
+    retry_after = _retry_after_seconds(error)
+    if retry_after is not None:
+        report["retry_after_seconds"] = retry_after
+    if isinstance(error, RateLimitDeferredError):
+        report["attempt_count"] = error.attempts_used
+    schema = json.loads(FAILURE_SCHEMA.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(report)
+    return report
+
+
+def _retry_rate_limited(
+    operation: Any, *, attempts: int = 5, sleep: Any = time.sleep,
+    max_inline_wait_seconds: int = 30,
+) -> Any:
+    """Honor publisher Retry-After; defer rather than retrying beyond the bounded job budget."""
+    if attempts < 1 or max_inline_wait_seconds < 0:
+        raise ValueError("attempts must be positive and max_inline_wait_seconds non-negative")
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except Exception as error:
+            if not _is_rate_limit_error(error):
+                raise
+            retry_after = _retry_after_seconds(error)
+            delay = retry_after if retry_after is not None else min(2 ** (attempt + 1), 30)
+            if delay > max_inline_wait_seconds:
+                raise RateLimitDeferredError(delay, attempt + 1) from error
+            if attempt + 1 == attempts:
+                raise RateLimitDeferredError(retry_after, attempt + 1) from error
+            print(
+                f"MDC rate limit encountered; retrying publisher request "
+                f"({attempt + 1}/{attempts - 1}) after {delay}s",
+                flush=True,
+            )
+            sleep(delay)
+    raise RuntimeError("unreachable rate-limit retry state")
+
+
+def _download_archive_with_retries(download_dataset: Any, download_directory: Path,
+                                   *, sleep: Any = time.sleep) -> Path:
+    """Retry explicit rate limits while isolating and cleaning each partial download."""
+    attempt_number = 0
+
+    def download_once() -> Path:
+        nonlocal attempt_number
+        attempt_number += 1
+        attempt_directory = download_directory / f"attempt-{attempt_number}"
+        attempt_directory.mkdir(parents=True, exist_ok=False)
+        try:
+            result = Path(download_dataset(
+                DATASET_ID, download_directory=str(attempt_directory), show_progress=False,
+                enable_logging=False, extract=False, max_download_attempts=1,
+            ))
+            if not result.is_file():
+                raise ValueError("Mozilla SDK returned a missing archive path")
+            return result
+        except Exception:
+            shutil.rmtree(attempt_directory, ignore_errors=True)
+            raise
+
+    return _retry_rate_limited(download_once, attempts=5, sleep=sleep)
+
+
 def run_download(output_path: Path, download_directory: Path) -> tuple[dict[str, Any], Path]:
     from datacollective import download_dataset, get_dataset_details
 
-    details = get_dataset_details(DATASET_ID)
+    details = _retry_rate_limited(lambda: get_dataset_details(DATASET_ID))
     metadata = _validate_dataset_details(details)
     download_directory.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
-    archive_path = Path(download_dataset(
-        DATASET_ID, download_directory=str(download_directory), show_progress=False,
-        enable_logging=False, extract=False, max_download_attempts=5,
-    ))
+    archive_path = _download_archive_with_retries(download_dataset, download_directory)
     elapsed = time.perf_counter() - started
     size, audio_count, metadata_count = _inspect_archive(archive_path)
     actual_sha256 = _sha256_file(archive_path)
@@ -157,13 +280,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--download-directory", type=Path, required=True)
+    parser.add_argument("--failure-output", type=Path, default=DEFAULT_FAILURE_OUTPUT)
     args = parser.parse_args()
     try:
         report, archive = run_download(args.output, args.download_directory)
-    except PermissionError:
-        print("MDC denied full-archive access (HTTP 403). Check the API-key owner's profile, terms acceptance and dataset access approval.", flush=True)
-        return 3
     except Exception as exc:
+        args.failure_output.parent.mkdir(parents=True, exist_ok=True)
+        failure = build_failure_report(exc)
+        args.failure_output.write_text(json.dumps(failure, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if isinstance(exc, PermissionError):
+            print("MDC denied full-archive access (HTTP 403). Check the API-key owner's profile, terms acceptance and dataset access approval.", flush=True)
+            return 3
+        if isinstance(exc, RateLimitDeferredError):
+            requested = f"; publisher requested {exc.retry_after_seconds}s" if exc.retry_after_seconds is not None else ""
+            print(f"MDC rate limit requires deferred retry after {exc.attempts_used} attempts{requested}.", flush=True)
+            return 4
         print(f"Common Voice full-archive download/validation failed: {type(exc).__name__}", flush=True)
         return 1
     print(json.dumps(report, ensure_ascii=False, indent=2))

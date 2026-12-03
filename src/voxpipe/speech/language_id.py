@@ -129,14 +129,18 @@ class SpeechBrainLanguageIdentifier:
             raise ValueError("language model returned inconsistent scores")
         if any(not math.isfinite(score) or not 0.0 <= score <= 1.0 for score in probabilities):
             raise ValueError("language model returned invalid probability scores")
-        index=max(range(len(probabilities)),key=probabilities.__getitem__)
-        confidence=probabilities[index]
+        confidence=max(probabilities)
+        top_indices=[index for index,score in enumerate(probabilities) if score==confidence]
+        index=top_indices[0]
         raw_label=self._label(labels[index])
         if not raw_label:
             raise ValueError("language model returned an empty language label")
         label=raw_label
         abstention_reason=None
-        if self.supported_languages is not None and raw_label not in self.supported_languages:
+        if confidence <= 0.0 or len(top_indices) != 1:
+            label="und"
+            abstention_reason="low_confidence"
+        elif self.supported_languages is not None and raw_label not in self.supported_languages:
             label="und"
             abstention_reason="out_of_inventory"
         elif confidence < self.threshold:
@@ -163,6 +167,130 @@ class SpeechBrainLanguageIdentifier:
             output.append(self.identify(samples[start:start+width],sample_rate=sample_rate,
                                          start_ms=round(start*1000/sample_rate)))
         return tuple(output)
+
+
+class WhisperLanguageIdentifier:
+    """Whisper multilingual decoder language-token probabilities as an independent LID gate."""
+
+    provider_name = "whisper-multilingual-lid"
+
+    def __init__(self, *, model, processor, threshold: float = 0.5,
+                 model_version: str = "unknown",
+                 supported_languages: frozenset[str] | None = None,
+                 torch_module=None):
+        if model is None or processor is None:
+            raise ValueError("Whisper model and processor are required")
+        if (not isinstance(threshold, (int, float)) or isinstance(threshold, bool)
+                or not math.isfinite(threshold) or not 0.0 <= threshold <= 1.0):
+            raise ValueError("threshold must be finite and in [0,1]")
+        if not isinstance(model_version, str) or not model_version.strip() or len(model_version) > 128:
+            raise ValueError("model_version must be a non-empty bounded string")
+        if supported_languages is not None and (
+            not isinstance(supported_languages, frozenset) or not supported_languages
+            or any(not isinstance(label, str) or not label.strip() for label in supported_languages)
+        ):
+            raise ValueError("supported_languages must be a non-empty frozenset of language labels or null")
+        language_ids = getattr(getattr(model, "generation_config", None), "lang_to_id", None)
+        if not isinstance(language_ids, dict) or not language_ids:
+            raise ValueError("Whisper model must expose a non-empty generation_config.lang_to_id mapping")
+        normalized_ids = {}
+        for label, token_id in language_ids.items():
+            if (not isinstance(label, str) or not label.strip()
+                    or not isinstance(token_id, int) or isinstance(token_id, bool) or token_id < 0):
+                raise ValueError("Whisper language-token inventory is malformed")
+            normalized_ids[label.lower()] = token_id
+        if len(set(normalized_ids.values())) != len(normalized_ids):
+            raise ValueError("Whisper language-token IDs must be unique")
+        decoder_start = getattr(getattr(model, "config", None), "decoder_start_token_id", None)
+        if not isinstance(decoder_start, int) or isinstance(decoder_start, bool) or decoder_start < 0:
+            raise ValueError("Whisper model must expose a valid decoder_start_token_id")
+        self.model = model
+        self.processor = processor
+        self.threshold = float(threshold)
+        self.model_version = model_version
+        self.supported_languages = supported_languages
+        self.language_ids = normalized_ids
+        self.decoder_start_token_id = decoder_start
+        self.torch_module = torch_module
+
+    def identify(self, samples, *, sample_rate: int, start_ms: int = 0) -> LanguagePrediction:
+        if not isinstance(sample_rate, int) or isinstance(sample_rate, bool) or sample_rate != 16000:
+            raise ValueError("language identification requires integer mono 16 kHz audio")
+        raw_values = list(samples)
+        if any(isinstance(value, bool) for value in raw_values):
+            raise ValueError("audio samples must be numeric normalized values")
+        try:
+            values = [float(value) for value in raw_values]
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("audio samples must be numeric normalized values") from None
+        if len(values) < 16000 or any(
+            not math.isfinite(value) or not -1.0 <= value <= 1.0 for value in values
+        ):
+            raise ValueError("language identification requires at least one second of finite normalized audio")
+        if not isinstance(start_ms, int) or isinstance(start_ms, bool) or start_ms < 0:
+            raise ValueError("start_ms must be a non-negative integer")
+
+        torch = self.torch_module
+        if torch is None:
+            import torch as torch_module
+            torch = torch_module
+        features = self.processor(values, sampling_rate=sample_rate, return_tensors="pt")
+        try:
+            input_features = features["input_features"]
+        except (KeyError, TypeError):
+            raise ValueError("Whisper processor did not return input_features") from None
+        decoder_input_ids = torch.tensor(
+            [[self.decoder_start_token_id]], dtype=torch.long
+        )
+        with torch.inference_mode():
+            output = self.model(
+                input_features=input_features,
+                decoder_input_ids=decoder_input_ids,
+                use_cache=False,
+            )
+            logits = output.logits[0, -1].detach().cpu().tolist()
+        if not isinstance(logits, list) or not logits:
+            raise ValueError("Whisper model returned an empty language-token logit vector")
+
+        language_scores = []
+        for label, token_id in self.language_ids.items():
+            if token_id >= len(logits):
+                raise ValueError("Whisper language-token ID exceeds model output dimensions")
+            score = logits[token_id]
+            if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score):
+                raise ValueError("Whisper model returned invalid language-token logits")
+            language_scores.append((label, float(score)))
+        peak = max(score for _, score in language_scores)
+        exponentials = [(label, math.exp(score - peak)) for label, score in language_scores]
+        total = sum(value for _, value in exponentials)
+        if not math.isfinite(total) or total <= 0.0:
+            raise ValueError("Whisper language-token probabilities could not be normalized")
+        probabilities = [(label, value / total) for label, value in exponentials]
+        confidence = max(value for _, value in probabilities)
+        winners = [label for label, value in probabilities if value == confidence]
+        raw_label = sorted(winners)[0]
+        label = raw_label
+        abstention_reason = None
+        if confidence <= 0.0 or len(winners) != 1:
+            label = "und"
+            abstention_reason = "low_confidence"
+        elif self.supported_languages is not None and raw_label not in self.supported_languages:
+            label = "und"
+            abstention_reason = "out_of_inventory"
+        elif confidence < self.threshold:
+            label = "und"
+            abstention_reason = "low_confidence"
+        return LanguagePrediction(
+            label,
+            confidence,
+            start_ms,
+            start_ms + round(len(values) * 1000 / sample_rate),
+            provider=self.provider_name,
+            model_version=self.model_version,
+            raw_language=raw_label,
+            abstention_reason=abstention_reason,
+        )
+
 
 def evaluate_language_id(references, predictions, *, bins: int=10) -> dict:
     if len(references)!=len(predictions) or not references: raise ValueError("equal non-empty reference/prediction arrays required")
@@ -208,7 +336,8 @@ def evaluate_language_id(references, predictions, *, bins: int=10) -> dict:
 
 
 def calibrate_abstention_threshold(references, predictions, *, min_selective_accuracy: float=0.90,
-                                   min_coverage: float=0.50) -> dict:
+                                   min_coverage: float=0.50,
+                                   minimum_threshold: float=0.0) -> dict:
     """Choose the lowest confidence threshold meeting validation-set accuracy and coverage floors.
 
     Run only on a calibration split disjoint from the final test split. Predictions must
@@ -218,7 +347,8 @@ def calibrate_abstention_threshold(references, predictions, *, min_selective_acc
     """
     if len(references)!=len(predictions) or not references:
         raise ValueError("equal non-empty reference/prediction arrays required")
-    for value, name in ((min_selective_accuracy, "min_selective_accuracy"), (min_coverage, "min_coverage")):
+    for value, name in ((min_selective_accuracy, "min_selective_accuracy"),
+                        (min_coverage, "min_coverage"), (minimum_threshold, "minimum_threshold")):
         if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or not 0 <= value <= 1:
             raise ValueError(f"{name} must be finite and between 0 and 1")
     for reference, prediction in zip(references, predictions):
@@ -234,8 +364,8 @@ def calibrate_abstention_threshold(references, predictions, *, min_selective_acc
         if (not isinstance(prediction.confidence, (int, float)) or isinstance(prediction.confidence, bool)
                 or not math.isfinite(prediction.confidence) or not 0 <= prediction.confidence <= 1):
             raise ValueError("prediction confidence must be finite and between 0 and 1")
-    candidates=sorted({0.0, *(float(prediction.confidence) for prediction in predictions
-                                  if prediction.language != "und")})
+    candidates=sorted({float(minimum_threshold), *(float(prediction.confidence) for prediction in predictions
+                                  if prediction.language != "und" and prediction.confidence >= minimum_threshold)})
     feasible=[]
     for threshold in candidates:
         accepted=[(reference,prediction) for reference,prediction in zip(references,predictions)
@@ -247,7 +377,9 @@ def calibrate_abstention_threshold(references, predictions, *, min_selective_acc
             feasible.append((coverage, threshold, accuracy))
     if not feasible:
         return {"feasible":False,"threshold":None,"coverage":0.0,"selective_accuracy":None,
+                "minimum_threshold":float(minimum_threshold),
                 "min_coverage":float(min_coverage),"min_selective_accuracy":float(min_selective_accuracy)}
     coverage,threshold,accuracy=max(feasible,key=lambda item:(item[0],-item[1]))
     return {"feasible":True,"threshold":threshold,"coverage":coverage,"selective_accuracy":accuracy,
+            "minimum_threshold":float(minimum_threshold),
             "min_coverage":float(min_coverage),"min_selective_accuracy":float(min_selective_accuracy)}
