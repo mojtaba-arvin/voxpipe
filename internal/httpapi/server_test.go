@@ -119,7 +119,7 @@ func (m *memoryStore) RequestErasure(_ context.Context, tenant, sessionID, erasu
 		}
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	result := map[string]any{"erasure_id": erasureID, "session_id": sessionID, "state": "accepted", "requested_at": now, "completed_at": nil, "attempts": 0}
+	result := erasureResponse(erasureID, sessionID, "accepted", &now, nil, 0, "", []map[string]any{}, "pending")
 	m.erasures[key] = cloneMap(result)
 	m.erasureKeys[sessionKey(tenant, idempotencyKey)] = sessionID
 	return cloneMap(result), true, nil
