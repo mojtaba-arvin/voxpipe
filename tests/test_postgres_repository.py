@@ -1076,6 +1076,145 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
             self.assertEqual(other_tenant_assets, 1)
 
 
+
+    def test_postgres_erasure_lease_is_reclaimed_after_repository_restart(self) -> None:
+        import psycopg
+
+        tenant_id = str(uuid4())
+        session = self.session(tenant_id=tenant_id, key="postgres-erasure-restart-0001")
+        session["state"] = "completed"
+        self.repository.create_or_get_session(session)
+        erasure_id = str(uuid4())
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        first_lease = (now + timedelta(minutes=5)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        first_worker = str(uuid4())
+        with psycopg.connect(self.app_dsn) as connection:
+            connection.execute(
+                "SELECT set_config('voxpipe.tenant_id', %s::text, true)", (tenant_id,)
+            )
+            connection.execute(
+                """INSERT INTO ingestion_erasures
+                (erasure_id, tenant_id, session_id, asset_id, idempotency_key, state,
+                 requested_at, available_at, updated_at)
+                VALUES (%s,%s,%s,NULL,'postgres-erasure-restart-idem-0001','accepted',
+                        %s::timestamptz,%s::timestamptz,%s::timestamptz)""",
+                (erasure_id, tenant_id, session["session_id"], now_text, now_text, now_text),
+            )
+
+        first = self.repository.claim_pending_erasures(
+            tenant_id, first_worker, now_text, first_lease, 1
+        )
+        self.assertEqual(len(first), 1)
+        self.assertEqual(first[0]["attempts"], 1)
+
+        # A fresh repository instance represents a restarted worker process.
+        restarted = PostgresIngestionRepository(self.app_dsn)
+        expired_now = (now + timedelta(minutes=6)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        second_lease = (now + timedelta(minutes=11)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        second = restarted.claim_pending_erasures(
+            tenant_id, str(uuid4()), expired_now, second_lease, 1
+        )
+        self.assertEqual(len(second), 1)
+        self.assertEqual(second[0]["erasure_id"], erasure_id)
+        self.assertEqual(second[0]["attempts"], 2)
+
+    def test_postgres_erasure_partial_object_failure_retries_to_completion(self) -> None:
+        import psycopg
+
+        tenant_id = str(uuid4())
+        asset = self.asset(tenant_id)
+        object_key = f"tenant/{tenant_id}/assets/{asset['asset_id']}/source"
+        asset.update({
+            "sha256": "e" * 64,
+            "content_type": "audio/wav",
+            "size_bytes": 5,
+            "storage": {"object_key": object_key},
+        })
+        self.repository.create_asset(asset)
+
+        session = self.session(tenant_id=tenant_id, key="postgres-erasure-partial-0001")
+        session.update({
+            "state": "completed",
+            "asset_id": asset["asset_id"],
+            "source": {"kind": "file_upload"},
+            "upload": {"expected_size_bytes": 5, "received_size_bytes": 5},
+        })
+        self.repository.create_or_get_session(session)
+        erasure_id = str(uuid4())
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        with psycopg.connect(self.app_dsn) as connection:
+            connection.execute(
+                "SELECT set_config('voxpipe.tenant_id', %s::text, true)", (tenant_id,)
+            )
+            connection.execute(
+                """INSERT INTO ingestion_erasures
+                (erasure_id, tenant_id, session_id, asset_id, idempotency_key, state,
+                 requested_at, available_at, updated_at)
+                VALUES (%s,%s,%s,%s,'postgres-erasure-partial-idem-0001','accepted',
+                        %s::timestamptz,%s::timestamptz,%s::timestamptz)""",
+                (erasure_id, tenant_id, session["session_id"], asset["asset_id"], now, now, now),
+            )
+
+        class FailFirstDelete:
+            def __init__(self, delegate):
+                self.delegate = delegate
+                self.failed = False
+
+            def delete(self, key: str) -> bool:
+                if not self.failed:
+                    self.failed = True
+                    raise OSError("simulated transient object-store outage")
+                return self.delegate.delete(key)
+
+            def head(self, key: str):
+                return self.delegate.head(key)
+
+            def put(self, key: str, stream):
+                return self.delegate.put(key, stream)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            object_store = LocalFilesystemObjectStore(Path(temporary) / "objects")
+            object_store.put(object_key, io.BytesIO(b"audio"))
+            reconciler = IngestionOrphanReconciler(
+                repository=self.repository,
+                object_store=FailFirstDelete(object_store),
+                staging_root=None,
+            )
+            first = reconciler.run(tenant_id=tenant_id, limit=10)
+            self.assertEqual(first.erasure_completed, 0)
+            self.assertEqual(first.erasure_errors, 1)
+            self.assertIsNotNone(self.repository.get_asset(tenant_id, asset["asset_id"]))
+            self.assertIsNotNone(object_store.head(object_key))
+
+            with psycopg.connect(self.app_dsn) as connection:
+                connection.execute(
+                    "SELECT set_config('voxpipe.tenant_id', %s::text, true)", (tenant_id,)
+                )
+                state = connection.execute(
+                    "SELECT state, last_error_code FROM ingestion_erasures WHERE tenant_id=%s AND erasure_id=%s",
+                    (tenant_id, erasure_id),
+                ).fetchone()
+                audit = connection.execute(
+                    """SELECT metadata FROM ingestion_audit_events
+                    WHERE tenant_id=%s AND session_id=%s AND event_type='asset.erasure_cleanup'
+                    ORDER BY occurred_at DESC LIMIT 1""",
+                    (tenant_id, session["session_id"]),
+                ).fetchone()
+                connection.execute(
+                    "UPDATE ingestion_erasures SET available_at='2000-01-01T00:00:00Z' WHERE tenant_id=%s AND erasure_id=%s",
+                    (tenant_id, erasure_id),
+                )
+            self.assertEqual(state, ("accepted", "ASSET_ERASURE_CLEANUP_FAILED"))
+            self.assertEqual(audit[0]["failure_stage"], "delete_source_object")
+
+            second = reconciler.run(tenant_id=tenant_id, limit=10)
+            self.assertEqual(second.erasure_completed, 1)
+            self.assertEqual(second.erasure_errors, 0)
+            self.assertIsNone(self.repository.get_asset(tenant_id, asset["asset_id"]))
+            with self.assertRaises(ObjectNotFoundError):
+                object_store.head(object_key)
+
     def test_erasure_retry_exhaustion_transitions_to_failed_under_app_role(self) -> None:
         import psycopg
 
