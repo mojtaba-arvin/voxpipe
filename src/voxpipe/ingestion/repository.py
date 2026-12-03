@@ -33,7 +33,7 @@ class IngestionRepositoryPort(Protocol):
     def record_audit_event(self, tenant_id: str, session_id: str | None, asset_id: str | None, event_type: str, outcome: str, error_code: str | None = None, metadata: dict[str, Any] | None = None) -> None: ...
     def list_expired_assets(self, now: str, limit: int = 100, tenant_id: str | None = None) -> list[dict[str, Any]]: ...
     def claim_pending_erasures(self, tenant_id: str, worker_id: str, now: str, lease_expires_at: str, limit: int = 100) -> list[dict[str, Any]]: ...
-    def finish_erasure(self, tenant_id: str, erasure_id: str, worker_id: str, *, completed: bool, error_code: str | None, now: str, retry_at: str) -> bool: ...
+    def finish_erasure(self, tenant_id: str, erasure_id: str, worker_id: str, *, completed: bool, terminal: bool = False, error_code: str | None, now: str, retry_at: str) -> bool: ...
 
 
 class TranscriptRepositoryPort(Protocol):
@@ -398,7 +398,8 @@ class SQLiteIngestionRepository:
 
     def finish_erasure(
         self, tenant_id: str, erasure_id: str, worker_id: str, *,
-        completed: bool, error_code: str | None, now: str, retry_at: str,
+        completed: bool, terminal: bool = False,
+        error_code: str | None, now: str, retry_at: str,
     ) -> bool:
         with closing(self._connect()) as connection:
             if completed:
@@ -412,10 +413,10 @@ class SQLiteIngestionRepository:
             else:
                 cursor = connection.execute(
                     """UPDATE ingestion_erasures
-                    SET state='accepted', lease_owner=NULL, lease_expires_at=NULL,
+                    SET state=?, lease_owner=NULL, lease_expires_at=NULL,
                         last_error_code=?, available_at=?, updated_at=?
                     WHERE tenant_id=? AND erasure_id=? AND state='processing' AND lease_owner=?""",
-                    (error_code or "ERASURE_CLEANUP_FAILED", retry_at, now, tenant_id, erasure_id, worker_id),
+                    ("failed" if terminal else "accepted", error_code or "ERASURE_CLEANUP_FAILED", retry_at, now, tenant_id, erasure_id, worker_id),
                 )
             connection.commit()
         return cursor.rowcount == 1
