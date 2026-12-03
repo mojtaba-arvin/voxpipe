@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-02",
+  "updated_at": "2026-12-03",
   "items": [
     {
       "id": "VP-0001",
@@ -1510,7 +1510,7 @@
       "title": "Add Qwen3-ASR transcription job (issue #177)",
       "phase": 9,
       "priority": 60,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0049",
         "VP-0059"
@@ -1532,7 +1532,9 @@
         "Current acceptance remains blocked until an exact-head run accepts all 50 selected clips and produces 50 non-empty Persian hypotheses; same-manifest WhisperX alignment and Group C validation must then pass.",
         "2026-11-30 execution rehydration: PR #248 branch `fix/issue-236-lid-diagnostics-manifest` at exact head `69ac5c1ccb12e5972b45cf290803cc481a057eb4` is 107 commits ahead and 0 behind current main `dadbe27dcadc17fa7ba4e244e885e4de4fccdeaf`. Exact-head repository validation #46391204082, dependency audit #46391204451, Silver PR checks #46391204404, runtime integration #46391204152, and FLEURS calibration #46391204222 all succeeded. These PR-triggered checks did not execute the real Common Voice ASR job; prior real run remains 32/50 and null WER/CER. The branch-specific push path in `.github/workflows/eval.yml` calls reusable `.github/workflows/common-voice-asr.yml`, forwarding `MDC_API_KEY`; a fresh push to this branch is the available non-dispatch route to execute the real bounded evaluation. No real ASR or alignment success is claimed pending that exact-head run.",
         "Manual Common Voice run #46613956538 on integration head a96e71b97299e0fd2bfa8549f95cb9973349fc86 validated the official 27.0 Persian archive (11,236,660,956 bytes; SHA-256 f71fd362846433376b529d3f2ce4258a4075d9da8fe2b0f4b12465c12672a65d), accepted 50/50 independent Persian clips, and produced 50/50 non-empty Qwen hypotheses. Aggregate WER 0.740741 and whitespace-excluded CER 0.341772. This is bounded model-filtered read-speech evidence, not human-gold or production-quality evidence.",
-        "Stage 2 execution issue #257 is closed as completed. Implementation remains in Draft PR #248; no code has been merged to main yet. The earlier 32/50 result remains historical and is superseded for Stage 2 by run #46613956538."
+        "Stage 2 execution issue #257 is closed as completed. Implementation remains in Draft PR #248; no code has been merged to main yet. The earlier 32/50 result remains historical and is superseded for Stage 2 by run #46613956538.",
+        "Trusted exact-head Common Voice full-archive run #46998678744 on 5092676595317c623752500df873a9417626c08d (artifact 15672694080): 50/50 independent Persian LID accepts, 50/50 non-empty Qwen hypotheses, zero inference/empty-output/unexpected-language failures; WER 0.740741 and CER 0.341772. This is a bounded model-filtered scripted-read-speech baseline, not a quality pass or representative accuracy claim.",
+        "PR #248 merged to main as f24fd318b543a913e0e79525d2b7ee3feb3a5a94; issue #177 closed after exact-head acceptance."
       ],
       "blocked_reason": null
     },
@@ -1541,7 +1543,7 @@
       "title": "Add WhisperX alignment and diarization job (issue #178)",
       "phase": 9,
       "priority": 61,
-      "status": "blocked",
+      "status": "done",
       "depends_on": [
         "VP-0060"
       ],
@@ -1562,9 +1564,11 @@
         "Run #46613956538 reached WhisperX after the successful 50/50 Qwen stage, but WhisperX did not load or process audio: ModuleNotFoundError for jsonschema in the isolated alignment venv. No real alignment evidence was produced.",
         "Fix on the integration branch: requirements-eval-align.txt pins jsonschema==4.26.0; tests/test_persian_alignment.py asserts the isolated runtime dependency. Exact-head alignment runtime smoke #46638948722 passed on synchronized branch head 2d1d5f8044badd5711bc11cfa9937d12c3105918; the runtime audit confirms jsonschema 4.26.0, WhisperX 3.8.6 and no known vulnerabilities. This is still a runtime/API smoke, not real audio alignment.",
         "Current integration branch includes main via two-parent merge commit 2d1d5f8044badd5711bc11cfa9937d12c3105918 and is 158 commits ahead / 0 behind. PR #248 remains Draft; exact-head CI is running.",
-        "Exact current PR #248 head b939e7efc70f4a27aa2db59adcb752d4cc0f3630 passed all eight PR-triggered workflows on 2026-12-01: repository validation #46673568024, evaluation baseline PR checks #46673568012, dependency security #46673568081, Persian alignment runtime smoke #46673568111, speech runtime dependency contract #46673568072, runtime integration #46673568355, silver evaluation #46673568287, and FLEURS LID calibration #46673567985. The evaluation run skipped secret-dependent Common Voice and real read-speech alignment jobs; this is not real alignment evidence."
+        "Exact current PR #248 head b939e7efc70f4a27aa2db59adcb752d4cc0f3630 passed all eight PR-triggered workflows on 2026-12-01: repository validation #46673568024, evaluation baseline PR checks #46673568012, dependency security #46673568081, Persian alignment runtime smoke #46673568111, speech runtime dependency contract #46673568072, runtime integration #46673568355, silver evaluation #46673568287, and FLEURS LID calibration #46673567985. The evaluation run skipped secret-dependent Common Voice and real read-speech alignment jobs; this is not real alignment evidence.",
+        "Trusted exact-head Common Voice full-archive run #46998678744 on 5092676595317c623752500df873a9417626c08d (artifact 15672694080) aligned the exact same 50 audio/hypothesis pairs as Qwen; manifest SHA-256 340b9642163f1c54b59a22d2e11ffbfcbfaf0606d3f95956e8fd3650aca9040f; 50/50 clips and 334/334 words aligned, zero failed clips, missing timestamps or timestamp-validation failures. Read-speech diarization remains not_evaluated_read_speech.",
+        "PR #248 merged to main as f24fd318b543a913e0e79525d2b7ee3feb3a5a94; issue #178 closed after exact-head acceptance."
       ],
-      "blocked_reason": "A new trusted manual workflow_dispatch on the exact current integration head must process the same 50 frozen Qwen audio/hypothesis pairs through WhisperX, validate timestamps and matching manifest ID/digest, and publish aggregate-only evidence. The jsonschema==4.26.0 dependency fix and alignment runtime smoke are green, but the available GitHub connector exposes no workflow-dispatch or repository-secret-inspection action; do not substitute a synthetic run or claim real alignment."
+      "blocked_reason": null
     },
     {
       "id": "VP-0062",

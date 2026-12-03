@@ -21,37 +21,33 @@ It does **not** own end-user accounts, mobile device registration, recording-lib
 - Synthetic fixtures, silver labels, read speech, runtime smoke, and model-load checks must never be described as human-gold or natural-conversation quality.
 - No medical/regulated accuracy, universal Persian ASR, or production-readiness claim without the relevant independent evidence.
 
-## Current evidence snapshot (2026-12-02)
+## Current evidence snapshot (2026-12-03)
 
-- The official Common Voice Persian 27.0 CC0 archive was downloaded and checksum/inventory validated in run [#46019633908](https://github.com/mojtaba-arvin/voxpipe/actions/runs/46019633908).
-- Stage 2 accepted 50/50 clips through the independent Persian LID gate and produced 50 non-empty Qwen hypotheses in [run #46613956538](https://github.com/mojtaba-arvin/voxpipe/actions/runs/46613956538).
-- That bounded, model-filtered read-speech baseline measured WER 0.740741 and CER 0.341772. It is an operational baseline, not a representative sample, human-gold score, or product-quality claim. See [#274](https://github.com/mojtaba-arvin/voxpipe/issues/274).
-- The same run did **not** complete WhisperX alignment; an isolated environment dependency defect stopped execution before alignment. The dependency/runtime smoke was fixed, but no real same-manifest 50-clip alignment result is yet accepted.
-- [#248](https://github.com/mojtaba-arvin/voxpipe/pull/248) remains Draft on `fix/issue-236-lid-diagnostics-manifest`. [#281](https://github.com/mojtaba-arvin/voxpipe/pull/281) is a main-to-integration synchronization PR, not the implementation merge.
-- [#279](https://github.com/mojtaba-arvin/voxpipe/issues/279) tracks a separate human-reviewed read-speech benchmark protocol. The protocol is not annotation evidence; rights/consent, a controlled workspace, two independent annotators and independent adjudication are still required.
+- Trusted full-archive Common Voice Persian 27.0 run [#46998678744](https://github.com/mojtaba-arvin/voxpipe/actions/runs/46998678744) succeeded on the synchronized PR #248 head `5092676595317c623752500df873a9417626c08d`; aggregate artifact ID `15672694080` contains only four JSON files.
+- Independent SpeechBrain LID accepted 50/50 selected clips; Qwen3-ASR produced 50/50 non-empty hypotheses. The bounded model-filtered scripted-read-speech baseline is WER `0.740741` and CER `0.341772`. These high error rates are diagnostic execution evidence, not a quality pass, representative population estimate, human-gold score, or production-quality claim.
+- WhisperX processed the exact same 50 audio/hypothesis pairs bound by manifest SHA-256 `340b9642163f1c54b59a22d2e11ffbfcbfaf0606d3f95956e8fd3650aca9040f`: 50/50 clips and 334/334 words aligned, with zero failed clips, missing timestamps, or timestamp-validation failures. Read-speech diarization remains `not_evaluated_read_speech` with no speaker segments.
+- PR [#248](https://github.com/mojtaba-arvin/voxpipe/pull/248) is merged to main as `f24fd318b543a913e0e79525d2b7ee3feb3a5a94`. Issues #176/#177/#178/#180/#181/#236 are closed; the M1 execution gate is complete.
+- The dedicated human-gold read-speech pilot (#279/#302) was explicitly closed as not planned. Human annotation is not a VoxPipe delivery requirement; no human-gold accuracy claim is made.
+- Local tenant-scoped erasure #304 is complete. PR #322 merged as `98e3aeb4c0e1407692696c4f0c03dfb4a64eb60b`, adding separate provider/backup/legal-hold state reporting. Issue #312 remains open because Deepgram deletion receipts, backup expiry and legal-hold guarantees are not established.
+- OCI publisher PR #295 and candidate-digest Compose smoke PR #309 are merged. Issue #286 remains open until the first protected semantic-version tag produces verifiable registry digests, attestations, SBOMs and release assets.
+- Issue #282 tracks safe cleanup of superseded divergent refs; active and historical branch dispositions are documented there.
 
 ## Delivery roadmap
 
-### V0 — Preserve and complete the current M1 evaluation
+### V0 — M1 automated evaluation (complete)
 
-1. Keep #236 as the single end-to-end execution owner for the exact Qwen → WhisperX manifest.
-2. Run exact-head CI after the latest synchronization; do not infer success from stale or skipped jobs.
-3. Execute the trusted manual Common Voice workflow on the frozen 50 accepted audio/hypothesis pairs.
-4. Require the exact manifest ID/digest to bind Qwen and WhisperX outputs; validate timestamp ordering, bounds, counts and aggregate report schema.
-5. Upload aggregate-only evidence and remove temporary audio/text/intermediates.
-6. Keep #177 and #178 open as component acceptance trackers until their evidence is linked from #236; do not create competing branches.
+The repository-controlled M1 path is complete. PR #248 merged the independent Persian LID, Qwen3-ASR and same-manifest WhisperX workflow after trusted exact-head run #46998678744 succeeded. The run accepted 50/50 clips, generated 50 hypotheses and aligned all 50 exact same pairs (334/334 words, no timestamp failures). It uploaded aggregate/provenance JSON only and removed temporary audio/text/intermediates.
 
-**Exit:** same-manifest real-data alignment and aggregate-only report pass on the exact candidate head; protected-main checks pass; implementation merges through the normal PR process.
+The measured WER 0.740741 and CER 0.341772 are high and remain diagnostic; they are not a quality threshold pass, representative sample, human-gold score or product-quality claim. Common Voice is scripted read-speech, and diarization remains unevaluated. Issues #176/#177/#178/#180/#181/#236 are closed.
 
-### V1 — Diagnose quality and establish human-gold evaluation
+### V1 — Non-gating quality follow-ups
 
-- Continue #274's privacy-preserving aggregate diagnostics without claiming causal root cause from edit counters alone.
-- Continue #279 only after rights/consent and annotation workspace approval.
-- Freeze a model-independent sampling frame and test split before evaluating candidate models.
-- Require two independent Persian annotators plus an independent adjudicator.
-- Publish aggregate metrics and uncertainty; never publish per-clip content or identifiers.
+- Preserve the current Qwen WER/CER and alignment coverage as immutable operational baselines; any model/scorer changes require controlled comparisons and explicit data rights.
+- Human-gold Common Voice annotation pilot #279/#302 is not planned and is not required for VoxPipe delivery. Do not revive it as a release blocker or claim human-gold accuracy.
+- Natural-conversation/overlap, code-switch/noisy-field LID, extraction gold quality and human-judged retrieval relevance remain optional quality-program work. Such claims require suitable consented data and independent judgments; synthetic and read-speech fixtures are not substitutes.
+- Keep quality investigations separate from repository implementation completion; aggregate edit counters alone do not prove causal acoustic or linguistic root cause.
 
-**Exit:** a defensible read-speech quality evaluation with an explicit target population and limitations. It still does not represent spontaneous conversation.
+**Exit:** these are non-gating product-quality programs, not blockers to repository milestones or OCI release implementation.
 
 ### V2 — Improve independent OSS capabilities
 
@@ -70,20 +66,22 @@ Do not prioritize a Rust rewrite or Ghif-specific integration before measured ev
 
 | Issue | Ownership | Current action |
 |---|---|---|
-| #177 | Qwen ASR component | Continue through #236; close only with component evidence |
-| #178 | Forced alignment component | Continue through #236; real same-manifest alignment required |
-| #236 | Integrated ASR + alignment | Active; keep open and #248 Draft |
-| #274 | High WER/CER investigation | Active diagnostics and evaluation design |
-| #279 | Human-reviewed benchmark | Protocol exists; rights/annotation execution pending |
-| #282 | Divergent branch reconciliation | Preserve and classify unique commits; no blind deletion |
+| #176/#177/#178/#180/#181/#236 | M1 Persian ASR and alignment | Closed after exact-head full-archive run #46998678744 and merged PR #248 |
+| #279/#302 | Human-gold read-speech pilot | Closed as not planned; not a VoxPipe delivery requirement |
+| #282 | Divergent branch reconciliation | Delete only refs with explicit supersession disposition; verify fresh branch inventory before closure |
+| #286 | OCI distribution | Implementation merged in #295/#309; first protected semantic-version tag publication and registry verification remain |
+| #304 | Tenant-scoped local erasure | Complete; PR #318 merged and local deletion verified |
+| #312 | Provider/backup/legal-hold erasure | PR #322 merged; external provider deletion receipts, backup expiry and legal-hold guarantees remain open |
+| #323 | Documentation reconciliation | Update README, roadmap, product direction and work ledger to this accepted state |
 
 ## Branch and change policy
 
 - Keep `main` protected and merge via PR.
-- Keep #248 Draft until its exact-head manual evidence gate passes.
-- Do not merge #281 as an implementation PR; it only synchronizes main into the integration branch.
-- The retained divergent branches have unique commits and are audited in #282. Do not force-push, reset, rebase shared refs, or delete branches until each unique change has a written disposition.
-- CI is evidence for the checks it actually runs; skipped manual/model/data jobs remain outstanding.
+- M1 implementation PR #248 is merged; do not describe it as Draft or keep its exact-head evidence gate open.
+- PR #295/#309 (OCI) and #322 (retention contract) are merged.
+- Issue #282 is the source of truth for remaining stale refs. Never force-push, reset or rebase shared refs. Delete only the specifically dispositioned refs after verifying they are no longer required.
+- CI is evidence only for the checks and commit it actually ran. The Common Voice full-data result is tied to exact head `5092676595317c623752500df873a9417626c08d`; do not generalize it to natural conversation or human-gold quality.
+- No provider-side deletion, backup expiry or legal-hold success is implied by local erasure or retention-state reporting.
 
 ## Explicitly deferred / out of scope
 
