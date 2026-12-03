@@ -455,7 +455,7 @@ class SQLiteIngestionRepository:
                     erasure_id TEXT PRIMARY KEY,
                     tenant_id TEXT NOT NULL,
                     session_id TEXT NOT NULL,
-                    asset_id TEXT NOT NULL,
+                    asset_id TEXT,
                     idempotency_key TEXT NOT NULL,
                     state TEXT NOT NULL,
                     attempts INTEGER NOT NULL DEFAULT 0,
