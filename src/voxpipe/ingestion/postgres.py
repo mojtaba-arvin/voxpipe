@@ -13,7 +13,7 @@ from typing import Any, Iterator
 
 from voxpipe.ingestion.repository import IngestionRepositoryConflict
 
-_AUDIT_STRING_FIELDS = frozenset({"from", "to", "prior_state", "retention_expires_at"})
+_AUDIT_STRING_FIELDS = frozenset({"from", "to", "prior_state", "retention_expires_at", "failure_stage", "failure_class"})
 _AUDIT_BOOLEAN_FIELDS = frozenset({"staging_deleted", "asset_deleted", "object_deleted"})
 
 
@@ -389,6 +389,77 @@ class PostgresIngestionRepository:
                 (tenant, now, limit),
             ).fetchall()
         return [self._payload(row["payload"]) for row in rows]
+
+    def claim_pending_erasures(
+        self, tenant_id: str, worker_id: str, now: str,
+        lease_expires_at: str, limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        if limit < 1:
+            raise ValueError("limit must be greater than zero")
+        tenant = self._required_tenant(tenant_id)
+        with self._tenant_connection(tenant) as connection:
+            rows = connection.execute(
+                """
+                SELECT erasure_id, tenant_id, session_id, coalesce(asset_id::text, '') AS asset_id, state, attempts,
+                       last_error_code, requested_at, available_at
+                FROM ingestion_erasures
+                WHERE tenant_id = %s AND (
+                    (state = 'accepted' AND available_at <= %s::timestamptz)
+                    OR (state = 'processing' AND lease_expires_at <= %s::timestamptz)
+                )
+                ORDER BY requested_at ASC
+                LIMIT %s
+                FOR UPDATE SKIP LOCKED
+                """,
+                (tenant, now, now, limit),
+            ).fetchall()
+            claimed: list[dict[str, Any]] = []
+            for row in rows:
+                updated = connection.execute(
+                    """
+                    UPDATE ingestion_erasures
+                    SET state='processing', attempts=attempts+1, lease_owner=%s::uuid,
+                        lease_expires_at=%s::timestamptz, updated_at=%s::timestamptz
+                    WHERE tenant_id=%s AND erasure_id=%s
+                    RETURNING erasure_id, tenant_id, session_id, coalesce(asset_id::text, '') AS asset_id, state, attempts,
+                              last_error_code, requested_at, available_at
+                    """,
+                    (worker_id, lease_expires_at, now, tenant, row["erasure_id"]),
+                ).fetchone()
+                if updated is not None:
+                    claimed.append(dict(updated))
+        return claimed
+
+    def finish_erasure(
+        self, tenant_id: str, erasure_id: str, worker_id: str, *,
+        completed: bool, terminal: bool = False,
+        error_code: str | None, now: str, retry_at: str,
+    ) -> bool:
+        tenant = self._required_tenant(tenant_id)
+        with self._tenant_connection(tenant) as connection:
+            if completed:
+                row = connection.execute(
+                    """
+                    UPDATE ingestion_erasures
+                    SET state='completed', lease_owner=NULL, lease_expires_at=NULL,
+                        last_error_code=NULL, completed_at=%s::timestamptz, updated_at=%s::timestamptz
+                    WHERE tenant_id=%s AND erasure_id=%s AND state='processing' AND lease_owner=%s::uuid
+                    RETURNING erasure_id
+                    """,
+                    (now, now, tenant, erasure_id, worker_id),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    """
+                    UPDATE ingestion_erasures
+                    SET state=%s, lease_owner=NULL, lease_expires_at=NULL,
+                        last_error_code=%s, available_at=%s::timestamptz, updated_at=%s::timestamptz
+                    WHERE tenant_id=%s AND erasure_id=%s AND state='processing' AND lease_owner=%s::uuid
+                    RETURNING erasure_id
+                    """,
+                    ("failed" if terminal else "accepted", error_code or "ERASURE_CLEANUP_FAILED", retry_at, now, tenant, erasure_id, worker_id),
+                ).fetchone()
+        return row is not None
 
     def list_expired_sessions(self, now: str, limit: int = 100, tenant_id: str | None = None) -> list[dict[str, Any]]:
         if limit < 1:
@@ -859,7 +930,7 @@ class PostgresIngestionRepository:
 
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
             connection.execute(
-                "SELECT set_config('voxpipe.tenant_id', %s, true)",
+                "SELECT set_config('voxpipe.tenant_id', %s::text, true)",
                 (tenant_id,),
             )
             yield connection

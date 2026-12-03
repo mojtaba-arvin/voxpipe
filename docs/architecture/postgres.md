@@ -60,6 +60,10 @@ Migration 0004 adds tenant-scoped upload leases and immutable audit events. Uplo
 
 Audit events record session creation/state transitions, upload start/finish, queueing, cancellation, cleanup, and retention deletion. Events are tenant-scoped with forced RLS and contain only lifecycle metadata, never media bytes, bearer tokens, or private storage references. The application role requires CRUD privileges on both new tables.
 
+## Provider erasure ledger (migration 0014)
+
+Migration 0014 adds `ingestion_erasures`, a tenant-scoped durable erasure queue with per-session and idempotency uniqueness, retry availability, expiring worker leases, attempt counts, and a completion timestamp. Forced RLS applies the same `voxpipe.tenant_id` transaction context. The non-owner application role requires `SELECT, INSERT, UPDATE, DELETE` on this table. The Go API accepts and polls requests; the tenant-scoped Python reconciler claims work with `FOR UPDATE SKIP LOCKED`, verifies object absence, and deletes asset metadata. A request remains pending through transient failures; only a verified active-store cleanup can be marked completed.
+
 ## Worker liveness (migration 0013)
 
 Migration 0013 adds `ingestion_worker_heartbeats`, a tenant-scoped process-liveness journal with forced RLS. The application role receives only tenant-context CRUD access through the same `voxpipe.tenant_id` transaction setting as the durable job queue.

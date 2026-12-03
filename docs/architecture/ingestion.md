@@ -90,6 +90,12 @@ The API and worker must use the same `VOXPIPE_STORAGE_BACKEND` and `VOXPIPE_S3_*
 
 `SQLiteIngestionRepository` is a durable local/single-node adapter. It uses WAL, full synchronous commits, a unique idempotency constraint, tenant-scoped queries, and compare-and-swap state updates. `PostgresIngestionRepository` is the multi-node metadata adapter with versioned migrations and forced RLS. The authenticated Go API and durable queue use PostgreSQL directly; Python workers use the same session/job contracts.
 
+## Explicit provider erasure
+
+Consumers with the dedicated `ingestion:erase` capability may submit `POST /v1/ingestions/{session_id}/erasure` with an `Idempotency-Key`. The API records one tenant-scoped erasure operation, cancels non-terminal ingestion/job work, removes active upload leases, and marks the asset for the existing retention reconciler. It returns `202` while cleanup is pending; `GET /v1/erasures/{erasure_id}` returns `completed` only after the reconciler verifies absence of both staging and durable source objects and deletes the asset metadata. Asset deletion cascades transcript revisions, speakers, segments, words, structured extractions and transcript embeddings through the database foreign keys.
+
+The reconciler claims erasure rows with tenant-scoped `FOR UPDATE SKIP LOCKED` leases, fences stale workers, retries transient object-store/database failures with bounded exponential backoff, and records content-free audit events. A completed erasure is idempotent and can be safely replayed after a worker crash. The API does not expose object keys, transcript text, provider credentials or another tenant's erasure state. Backup snapshots are governed by the deployment's separate backup-retention policy and are not represented as synchronously erased active copies.
+
 ## Deliberate limitations
 
 - `IngestionService` remains a synchronous application operation, but the durable PostgreSQL queue and lease-renewing worker execute it asynchronously from the API.

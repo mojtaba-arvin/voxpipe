@@ -65,10 +65,28 @@ def api_request(
 
 
 def verify_api_identity_cannot_access_durable(
-    tenant_id: str, session_id: str, asset_id: str
+    tenant_id: str, session_id: str, asset_id: str, expected_size_bytes: int
 ) -> None:
     env = os.environ
-    client = boto3.client(
+    bucket = env["VOXPIPE_S3_BUCKET"]
+    durable_key = f"tenant/{tenant_id}/assets/{asset_id}/source"
+
+    # Prove the durable object exists with the worker's own identity before
+    # interpreting a staging-role 404 as an authorization boundary. S3-compatible
+    # providers may hide forbidden keys as 404 when ListBucket is not granted.
+    worker_client = boto3.client(
+        "s3",
+        endpoint_url=env["VOXPIPE_S3_ENDPOINT_URL"],
+        region_name=env["VOXPIPE_S3_REGION"],
+        aws_access_key_id=env["VOXPIPE_S3_ACCESS_KEY_ID"],
+        aws_secret_access_key=env["VOXPIPE_S3_SECRET_ACCESS_KEY"],
+        config=Config(s3={"addressing_style": env.get("VOXPIPE_S3_ADDRESSING_STYLE", "path")}),
+    )
+    worker_head = worker_client.head_object(Bucket=bucket, Key=durable_key)
+    if int(worker_head.get("ContentLength", -1)) != expected_size_bytes:
+        raise RuntimeError("worker identity did not verify the durable object size")
+
+    staging_client = boto3.client(
         "s3",
         endpoint_url=env["VOXPIPE_S3_ENDPOINT_URL"],
         region_name=env["VOXPIPE_S3_REGION"],
@@ -76,27 +94,38 @@ def verify_api_identity_cannot_access_durable(
         aws_secret_access_key=env["VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY"],
         config=Config(s3={"addressing_style": env.get("VOXPIPE_S3_ADDRESSING_STYLE", "path")}),
     )
-    bucket = env["VOXPIPE_S3_BUCKET"]
-    staging_key = f"staging/v1/{tenant_id}/{session_id}/source"
-    durable_key = f"tenant/{tenant_id}/assets/{asset_id}/source"
-    client.head_object(Bucket=bucket, Key=staging_key)
-    for operation in (client.head_object, client.delete_object):
-        try:
-            operation(Bucket=bucket, Key=durable_key)
-        except ClientError as error:
-            code = error.response.get("Error", {}).get("Code")
-            if code not in {"AccessDenied", "403"}:
-                raise
-        else:
-            raise RuntimeError("API staging identity accessed a durable tenant object")
     try:
-        client.put_object(Bucket=bucket, Key=durable_key, Body=b"")
+        staging_client.head_object(Bucket=bucket, Key=durable_key)
+    except ClientError as error:
+        code = error.response.get("Error", {}).get("Code")
+        if code not in {"AccessDenied", "403", "404", "NoSuchKey"}:
+            raise
+    else:
+        raise RuntimeError("API staging identity accessed a durable tenant object")
+
+    try:
+        staging_client.delete_object(Bucket=bucket, Key=durable_key)
+    except ClientError as error:
+        code = error.response.get("Error", {}).get("Code")
+        if code not in {"AccessDenied", "403", "404", "NoSuchKey"}:
+            raise
+    else:
+        raise RuntimeError("API staging identity deleted a durable tenant object")
+
+    # A denied or hidden DELETE must leave the object available to the worker.
+    after_delete = worker_client.head_object(Bucket=bucket, Key=durable_key)
+    if int(after_delete.get("ContentLength", -1)) != expected_size_bytes:
+        raise RuntimeError("API staging identity changed or removed the durable object")
+
+    try:
+        staging_client.put_object(Bucket=bucket, Key=durable_key, Body=b"")
     except ClientError as error:
         code = error.response.get("Error", {}).get("Code")
         if code not in {"AccessDenied", "403"}:
             raise
     else:
         raise RuntimeError("API staging identity wrote a durable tenant object")
+
 
 def main() -> int:
     token = os.environ["VOXPIPE_API_TOKEN"]
@@ -139,7 +168,7 @@ def main() -> int:
             asset_id = last_status.get("asset_id")
             if not asset_id:
                 raise RuntimeError("completed ingestion did not return an asset_id")
-            verify_api_identity_cannot_access_durable(tenant_id, session_id, asset_id)
+            verify_api_identity_cannot_access_durable(tenant_id, session_id, asset_id, len(payload))
             print(json.dumps({
                 "tenant_id": tenant_id,
                 "session_id": session_id,

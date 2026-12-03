@@ -34,6 +34,10 @@ For the ingestion worker image, include the optional SDK with `docker build --bu
 
 VP-0046 completes the repository-scoped S3 deployment and recovery contract: separate runtime identities, content-free dependency readiness, lifecycle safety validation, version-recovery mechanics, outage-safe reconciliation and a deployment runbook. Local storage remains the quickstart default. A real deployment still needs target-provider IAM/policy review, coordinated PostgreSQL/object backup and restore rehearsal, measured capacity, explicit RPO/RTO, and a customer-traffic canary/rollback plan. No production account, bucket, region, KMS key or credential is selected by this repository. See [VP-0046](https://github.com/mojtaba-arvin/voxpipe/issues/157), [ADR-0046](docs/decisions/ADR-0046-s3-deployment-recovery.md), and [the S3 recovery runbook](docs/operations/s3-storage-deployment.md).
 
+## Tenant-scoped provider erasure
+
+The API exposes an explicit `ingestion:erase` capability for deleting an ingestion and all asset-derived data. `POST /v1/ingestions/{session_id}/erasure` durably schedules cleanup; `GET /v1/erasures/{erasure_id}` reports pending/completed status. Completion is recorded only after the reconciler verifies source-object absence and deletes asset metadata (including transcript and embedding rows through database cascades). Transient failures remain pending with bounded retry; cross-tenant lookups return not found. See [the ingestion lifecycle](docs/architecture/ingestion.md) and [the v1 API contract](contracts/openapi/ingestion.v1.yaml).
+
 ## Design principles
 
 1. **Autonomous by default, human-supervisable.** Agents can plan, implement, test, review, and recover routine work without a human in the loop; humans retain optional inspection and override authority.

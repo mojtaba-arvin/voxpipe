@@ -12,6 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from voxpipe.ingestion.jobs import JobLeaseLost, PostgresIngestionJobQueue, WorkerHeartbeatMissing
+from voxpipe.ingestion.recovery import IngestionOrphanReconciler
 from voxpipe.ingestion.service import IngestionFailed, IngestionInProgress, IngestionService
 
 
@@ -298,6 +299,8 @@ def run_forever(
     poll_seconds: float = 1.0,
     max_backoff_seconds: float = 30.0,
     heartbeat_interval_seconds: float = 15.0,
+    reconciler: IngestionOrphanReconciler | None = None,
+    reconciliation_interval_seconds: float = 30.0,
     logger: logging.Logger | None = None,
 ) -> None:
     """Supervise tenant polling and emit independent process liveness heartbeats."""
@@ -306,6 +309,7 @@ def run_forever(
         or poll_seconds <= 0
         or max_backoff_seconds <= 0
         or heartbeat_interval_seconds <= 0
+        or reconciliation_interval_seconds <= 0
     ):
         raise ValueError("tenant allowlist and positive polling, backoff, and heartbeat limits are required")
     log = logger or logging.getLogger("voxpipe.worker")
@@ -325,6 +329,7 @@ def run_forever(
     )
     heartbeat_thread.start()
     failure_streak = 0
+    last_reconciliation = time.monotonic() - reconciliation_interval_seconds
     try:
         while not stop_event.is_set():
             did_work = False
@@ -341,6 +346,26 @@ def run_forever(
                             result.outcome,
                             result.error_code or "-",
                         )
+                if reconciler is not None and (
+                    time.monotonic() - last_reconciliation >= reconciliation_interval_seconds
+                ):
+                    for tenant_id in tenant_ids:
+                        if stop_event.is_set():
+                            break
+                        try:
+                            report = reconciler.run(tenant_id=tenant_id, limit=100)
+                            if report.cleaned or report.errors:
+                                log.info(
+                                    "tenant reconciliation cleaned=%d errors=%d erasures_completed=%d erasure_errors=%d",
+                                    report.cleaned,
+                                    report.errors,
+                                    report.erasure_completed,
+                                    report.erasure_errors,
+                                )
+                        except Exception:
+                            # Keep provider/driver details and tenant identifiers out of logs.
+                            log.warning("tenant reconciliation failed; it will be retried")
+                    last_reconciliation = time.monotonic()
                 failure_streak = 0
             except Exception:
                 failure_streak += 1

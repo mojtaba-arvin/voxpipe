@@ -30,6 +30,8 @@ type memoryStore struct {
 	lastResultLimit int
 	lastResultOffset int
 	auditEvents []map[string]any
+	erasures map[string]map[string]any
+	erasureKeys map[string]string
 	lastTranscriptQuery string
 	lastTranscriptTenant string
 	lastTranscriptFilters TranscriptSearchFilters
@@ -44,6 +46,8 @@ func newMemoryStore() *memoryStore {
 		sessions: make(map[string]map[string]any),
 		keys: make(map[string]string),
 		jobs: make(map[string]map[string]any),
+		erasures: make(map[string]map[string]any),
+		erasureKeys: make(map[string]string),
 	}
 }
 func (m *memoryStore) Ready(_ context.Context) error { return m.readyErr }
@@ -89,6 +93,45 @@ func (m *memoryStore) GetStatus(_ context.Context,tenant,id string)(map[string]a
 	return cloneMap(session),job,nil
 }
 func (m *memoryStore) GetAsset(_ context.Context, tenant, id string) (map[string]any, error) {
+	return nil, ErrNotFound
+}
+func (m *memoryStore) RequestErasure(_ context.Context, tenant, sessionID, erasureID, idempotencyKey string) (map[string]any, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sessionKeyValue := sessionKey(tenant, sessionID)
+	session, ok := m.sessions[sessionKeyValue]
+	if !ok {
+		return nil, false, ErrNotFound
+	}
+	key := sessionKey(tenant, sessionID)
+	if existing, ok := m.erasures[key]; ok {
+		return cloneMap(existing), false, nil
+	}
+	if prior, ok := m.erasureKeys[sessionKey(tenant, idempotencyKey)]; ok && prior != sessionID {
+		return nil, false, ErrConflict
+	}
+	state, _ := session["state"].(string)
+	if state != "completed" && state != "failed" && state != "cancelled" && state != "expired" {
+		session["state"] = "cancelled"
+		delete(session, "lease")
+		if job, ok := m.jobs[sessionKeyValue]; ok {
+			job["state"] = "cancelled"
+		}
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result := map[string]any{"erasure_id": erasureID, "session_id": sessionID, "state": "accepted", "requested_at": now, "completed_at": nil, "attempts": 0}
+	m.erasures[key] = cloneMap(result)
+	m.erasureKeys[sessionKey(tenant, idempotencyKey)] = sessionID
+	return cloneMap(result), true, nil
+}
+func (m *memoryStore) GetErasure(_ context.Context, tenant, erasureID string) (map[string]any, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for key, value := range m.erasures {
+		if strings.HasPrefix(key, tenant+"/") && value["erasure_id"] == erasureID {
+			return cloneMap(value), nil
+		}
+	}
 	return nil, ErrNotFound
 }
 func (m *memoryStore) SearchAssets(_ context.Context, tenant, query string, limit int) ([]map[string]any, error) {
@@ -144,7 +187,7 @@ func testServer(t *testing.T) (*Server,*memoryStore,string,string) {
 	tenant:="11111111-1111-4111-8111-111111111111"
 	token:="voxpipe-test-token"
 	digest:=sha256.Sum256([]byte(token))
-	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,transcript:result:read,operations:read"})
+	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,transcript:result:read,operations:read,ingestion:erase"})
 	if err!=nil { t.Fatal(err) }
 	stager,err:=NewLocalStager(t.TempDir()); if err!=nil { t.Fatal(err) }
 	store:=newMemoryStore()
@@ -846,5 +889,105 @@ func TestIngestionResultRejectsOversizedResponse(t *testing.T) {
 	}
 	if len(store.auditEvents) != 1 || store.auditEvents[0]["error_code"] != "RESULT_TOO_LARGE" {
 		t.Fatalf("oversized result access was not audited: %#v", store.auditEvents)
+	}
+}
+
+
+func TestIngestionErasureIsTenantScopedAndIdempotent(t *testing.T) {
+	server, store, tenantID, token := testServer(t)
+	sessionID := "22222222-2222-4222-8222-222222222222"
+	store.sessions[sessionKey(tenantID, sessionID)] = map[string]any{
+		"session_id": sessionID, "tenant_id": tenantID, "asset_id": "33333333-3333-4333-8333-333333333333",
+		"state": "completed", "updated_at": time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	handler := server.Handler()
+	requestErasure := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/v1/ingestions/"+sessionID+"/erasure", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Idempotency-Key", "erasure-request-idempotency-0001")
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, req)
+		return recorder
+	}
+
+	first := requestErasure()
+	if first.Code != http.StatusAccepted {
+		t.Fatalf("first erasure request: got %d: %s", first.Code, first.Body.String())
+	}
+	firstBody := decodeResponse(t, first)
+	erasureID, _ := firstBody["erasure_id"].(string)
+	if !isUUID(erasureID) || firstBody["state"] != "accepted" {
+		t.Fatalf("unexpected erasure response: %#v", firstBody)
+	}
+
+	second := requestErasure()
+	if second.Code != http.StatusOK {
+		t.Fatalf("idempotent erasure replay: got %d: %s", second.Code, second.Body.String())
+	}
+	if got := decodeResponse(t, second)["erasure_id"]; got != erasureID {
+		t.Fatalf("idempotent replay changed erasure ID: got %v want %s", got, erasureID)
+	}
+
+	status := request(handler, http.MethodGet, "/v1/erasures/"+erasureID, token, nil)
+	if status.Code != http.StatusOK || decodeResponse(t, status)["state"] != "accepted" {
+		t.Fatalf("erasure status: got %d: %s", status.Code, status.Body.String())
+	}
+	if _, err := store.GetErasure(context.Background(), "44444444-4444-4444-8444-444444444444", erasureID); err != ErrNotFound {
+		t.Fatalf("cross-tenant erasure lookup should be not found, got %v", err)
+	}
+}
+
+
+func TestErasureResponsePreservesLifecycleStates(t *testing.T) {
+	requestedAt := "2026-12-03T06:00:00Z"
+	for _, test := range []struct {
+		internal string
+		public   string
+	}{
+		{internal: "accepted", public: "accepted"},
+		{internal: "processing", public: "in_progress"},
+		{internal: "completed", public: "completed"},
+		{internal: "failed", public: "failed"},
+	} {
+		t.Run(test.internal, func(t *testing.T) {
+			response := erasureResponse(
+				"11111111-1111-4111-8111-111111111111",
+				"22222222-2222-4222-8222-222222222222",
+				test.internal, &requestedAt, nil, 1, "",
+			)
+			if response["state"] != test.public {
+				t.Fatalf("public state = %v, want %s", response["state"], test.public)
+			}
+		})
+	}
+}
+
+
+func TestIngestionErasureRequiresDedicatedScope(t *testing.T) {
+	tenantID := "11111111-1111-4111-8111-111111111111"
+	token := "voxpipe-read-only-token"
+	digest := sha256.Sum256([]byte(token))
+	auth, err := NewStaticTokenAuthenticator([]string{
+		hex.EncodeToString(digest[:]) + ":" + tenantID + ":ingestion:read",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stager, err := NewLocalStager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := NewServer(newMemoryStore(), auth, stager, 1024, time.Hour, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost,
+		"/v1/ingestions/22222222-2222-4222-8222-222222222222/erasure", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Idempotency-Key", "erasure-scope-test-key-0001")
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("read-only token must not request erasure: got %d: %s", recorder.Code, recorder.Body.String())
 	}
 }

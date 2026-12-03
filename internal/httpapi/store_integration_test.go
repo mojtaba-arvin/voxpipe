@@ -418,3 +418,86 @@ func TestPostgresStoreRetrievesLatestAndPinnedTranscriptResults(t *testing.T) {
 		t.Fatalf("cross-tenant result must be hidden as not found: %#v %v", crossTenant, err)
 	}
 }
+
+
+func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
+	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	store, err := NewPostgresStore(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	tenantID, _ := newUUID()
+	sessionID, _ := newUUID()
+	assetID, _ := newUUID()
+	jobID, _ := newUUID()
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	session := map[string]any{
+		"session_id": sessionID, "tenant_id": tenantID, "idempotency_key": "erasure-store-session-0001",
+		"state": "receiving", "asset_id": assetID, "staging_reference": tenantID + "/" + sessionID + "/source",
+		"upload": map[string]any{"expected_size_bytes": int64(4), "received_size_bytes": int64(4),
+			"expected_sha256": strings.Repeat("a", 64)},
+		"created_at": now, "updated_at": now,
+		"expires_at": time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano),
+	}
+	if _, _, err := store.CreateSession(ctx, tenantID, session["idempotency_key"].(string), session, TenantLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO audio_assets (asset_id, tenant_id, payload, updated_at) VALUES ($1,$2,$3::jsonb,now())",
+		assetID, tenantID, `{"asset_id":"`+assetID+`","storage":{"object_key":"tenant/`+tenantID+`/assets/`+assetID+`/source"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	updated := cloneMap(session)
+	updated["state"] = "receiving"
+	updated["updated_at"] = time.Now().UTC().Format(time.RFC3339Nano)
+	if err := store.UpdateSession(ctx, tenantID, sessionID, "receiving", updated); err != nil {
+		t.Fatal(err)
+	}
+	// A pending job is cancelled in the same transaction as the erasure request.
+	finalizing := cloneMap(updated)
+	finalizing["state"] = "finalizing"
+	finalizing["updated_at"] = time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := store.FinalizeSession(ctx, tenantID, sessionID, jobID, 3, finalizing); err != nil {
+		t.Fatalf("create pending processing job: %v", err)
+	}
+
+	erasureID, _ := newUUID()
+	first, created, err := store.RequestErasure(ctx, tenantID, sessionID, erasureID, "erasure-store-idempotency-0001")
+	if err != nil || !created {
+		t.Fatalf("first erasure request: created=%v response=%#v err=%v", created, first, err)
+	}
+	second, created, err := store.RequestErasure(ctx, tenantID, sessionID, erasureID, "erasure-store-idempotency-0001")
+	if err != nil || created || second["erasure_id"] != erasureID {
+		t.Fatalf("idempotent replay: created=%v response=%#v err=%v", created, second, err)
+	}
+	status, err := store.GetErasure(ctx, tenantID, erasureID)
+	if err != nil || status["state"] != "accepted" {
+		t.Fatalf("erasure status: %#v %v", status, err)
+	}
+	otherTenant, _ := newUUID()
+	if _, err := store.GetErasure(ctx, otherTenant, erasureID); err != ErrNotFound {
+		t.Fatalf("cross-tenant erasure must be hidden, got %v", err)
+	}
+	sessionAfter, err := store.GetSession(ctx, tenantID, sessionID)
+	if err != nil || sessionAfter["state"] != "cancelled" {
+		t.Fatalf("active session was not cancelled: %#v %v", sessionAfter, err)
+	}
+	_, job, err := store.GetStatus(ctx, tenantID, sessionID)
+	if err != nil || job["state"] != "cancelled" {
+		t.Fatalf("processing job was not cancelled: %#v %v", job, err)
+	}
+}

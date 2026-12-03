@@ -22,6 +22,7 @@ const (
 	scopeTranscriptResultRead = "transcript:result:read"
 	scopeTranscriptIndex = "transcript:index"
 	scopeOperationsRead = "operations:read"
+	scopeIngestionErase = "ingestion:erase"
 )
 
 var (
@@ -117,6 +118,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/ingestions/{session_id}", s.getIngestion)
 	mux.HandleFunc("GET /v1/ingestions/{session_id}/result", s.getIngestionResult)
 	mux.HandleFunc("DELETE /v1/ingestions/{session_id}", s.cancelIngestion)
+	mux.HandleFunc("POST /v1/ingestions/{session_id}/erasure", s.requestIngestionErasure)
+	mux.HandleFunc("GET /v1/erasures/{erasure_id}", s.getIngestionErasure)
 	mux.HandleFunc("GET /v1/assets/{asset_id}", s.getAsset)
 	mux.HandleFunc("GET /v1/assets/search", s.searchAssets)
 	mux.HandleFunc("GET /v1/transcripts/search", s.searchTranscripts)

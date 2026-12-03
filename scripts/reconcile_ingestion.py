@@ -50,6 +50,8 @@ def main() -> int:
         "cleaned": report.cleaned,
         "errors": report.errors,
         "retention_deleted": report.retention_deleted,
+        "erasure_completed": report.erasure_completed,
+        "erasure_errors": report.erasure_errors,
         "items": [
             {
                 "session_id": item.session_id,

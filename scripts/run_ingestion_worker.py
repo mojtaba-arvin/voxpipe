@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 from voxpipe.ingestion import (
     IngestionJobWorker,
+    IngestionOrphanReconciler,
     PostgresIngestionJobQueue,
     PostgresIngestionRepository,
 )
@@ -88,6 +89,13 @@ def main() -> int:
         lease_seconds=lease_seconds,
     )
 
+    reconciler = IngestionOrphanReconciler(
+        repository=repository,
+        object_store=object_store,
+        staging_root=staging_root or None,
+        storage_provider=storage_provider,
+    )
+
     stop_event = Event()
 
     def stop(_signum: int, _frame: object) -> None:
@@ -102,6 +110,8 @@ def main() -> int:
         stop_event,
         poll_seconds=poll_seconds,
         max_backoff_seconds=max_backoff,
+        reconciler=reconciler,
+        reconciliation_interval_seconds=float(os.environ.get("VOXPIPE_RECONCILIATION_INTERVAL_SECONDS", "30")),
         logger=logger,
     )
     logger.info("worker stopped id=%s", worker_id)
