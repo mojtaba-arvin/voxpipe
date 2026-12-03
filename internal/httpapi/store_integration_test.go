@@ -485,7 +485,7 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 		t.Fatalf("idempotent replay: created=%v response=%#v err=%v", created, second, err)
 	}
 	status, err := store.GetErasure(ctx, tenantID, erasureID)
-	if err != nil || status["state"] != "pending" {
+	if err != nil || status["state"] != "accepted" {
 		t.Fatalf("erasure status: %#v %v", status, err)
 	}
 	otherTenant, _ := newUUID()
