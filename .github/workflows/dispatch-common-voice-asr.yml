@@ -1,11 +1,11 @@
-name: Dispatch trusted Common Voice acceptance run
-# One-shot trusted dispatch; requires the explicit commit marker below.
-# Re-dispatched after the 2026-12-03 mainline synchronization.
+name: Dispatch exact-head validation
+# One-shot trusted dispatch for synchronized feature branches.
 
 on:
   push:
     branches:
-      - fix/issue-236-lid-diagnostics-manifest
+      - feat/issue-279-fleurs-human-gold-pack
+      - fix/issue-286-compose-image-smoke
     paths:
       - ".github/workflows/dispatch-common-voice-asr.yml"
 
@@ -14,22 +14,22 @@ permissions:
   contents: read
 
 concurrency:
-  group: trusted-common-voice-dispatch-${{ github.ref }}
+  group: exact-head-validation-dispatch-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   dispatch:
-    if: ${{ contains(github.event.head_commit.message, '[run-common-voice]') }}
-    name: Dispatch the explicit workflow_dispatch evaluation
+    if: ${{ contains(github.event.head_commit.message, '[run-validation]') }}
+    name: Dispatch full validation on the exact feature head
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Trigger the existing trusted manual evaluation workflow
+      - name: Trigger the repository validation workflow
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          gh workflow run common-voice-asr.yml --repo "$REPOSITORY" --ref "$BRANCH"
-          echo "Requested workflow_dispatch for common-voice-asr.yml on $BRANCH at $GITHUB_SHA."
+          gh workflow run validate.yml --repo "$REPOSITORY" --ref "$BRANCH"
+          echo "Requested full validation for $BRANCH at $GITHUB_SHA."
