@@ -260,7 +260,9 @@ func (s *PostgresStore) applicableLegalHoldStatus(ctx context.Context, tx pgx.Tx
 			ELSE 'not_required'
 		END
 		FROM legal_holds
-		WHERE tenant_id=$1::uuid AND (
+		WHERE tenant_id=$1::uuid
+		  AND 'audio_transcript_content' = ANY(data_categories)
+		  AND (
 			scope_type='tenant'
 			OR (scope_type='session' AND scope_id=$2::uuid)
 			OR (scope_type='asset' AND scope_id=nullif($3,'')::uuid)
