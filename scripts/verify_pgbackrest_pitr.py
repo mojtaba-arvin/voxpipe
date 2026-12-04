@@ -49,6 +49,8 @@ def parse_timestamp(value: str) -> datetime:
 
 
 def main() -> None:
+    os.environ.setdefault("POSTGRES_PASSWORD", secrets.token_urlsafe(32))
+    os.environ.setdefault("VOXPIPE_BACKUP_CIPHER_PASS", secrets.token_urlsafe(48))
     metrics: dict[str, object] = {}
     try:
         compose("build", "postgres", "backup", "restore", "postgres-restore")
@@ -65,7 +67,7 @@ def main() -> None:
 
         target_time = psql(
             "postgres",
-            "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS.US+00:00');",
+            "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00:00';",
         )
         time.sleep(1.1)
         insert_result = psql(
