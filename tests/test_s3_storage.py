@@ -43,6 +43,13 @@ class FakeS3Client:
         self.omit_checksum = False
         self.fail_put_after_commit = False
         self.last_put: dict | None = None
+        self.version_listing_supported = False
+        self.version_listing_error: Exception | None = None
+        self.version_pages: list[dict] = []
+        self.versions: list[dict[str, str]] = []
+        self.delete_markers: list[dict[str, str]] = []
+        self.deleted_batches: list[list[dict[str, str]]] = []
+        self.delete_objects_error = False
 
     def put_object(self, **kwargs) -> dict:
         key = kwargs["Key"]
@@ -88,6 +95,38 @@ class FakeS3Client:
             **({"SSEKMSKeyId": item["kms_key"]} if item["kms_key"] else {}),
         }
 
+    def list_object_versions(self, **kwargs) -> dict:
+        if self.version_listing_error is not None:
+            raise self.version_listing_error
+        if not self.version_listing_supported:
+            raise NotImplementedError("version listing is not supported by this endpoint")
+        if self.version_pages:
+            return self.version_pages.pop(0)
+        prefix = kwargs.get("Prefix", "")
+        return {
+            "Versions": [item.copy() for item in self.versions if item["Key"].startswith(prefix)],
+            "DeleteMarkers": [item.copy() for item in self.delete_markers if item["Key"].startswith(prefix)],
+            "IsTruncated": False,
+        }
+
+    def delete_objects(self, *, Bucket: str, Delete: dict) -> dict:
+        batch = list(Delete["Objects"])
+        self.deleted_batches.append(batch)
+        if self.delete_objects_error:
+            return {"Errors": [{"Key": item["Key"], "VersionId": item["VersionId"], "Code": "AccessDenied"} for item in batch]}
+        for item in batch:
+            self.versions = [
+                current for current in self.versions
+                if not (current["Key"] == item["Key"] and current["VersionId"] == item["VersionId"])
+            ]
+            self.delete_markers = [
+                current for current in self.delete_markers
+                if not (current["Key"] == item["Key"] and current["VersionId"] == item["VersionId"])
+            ]
+            if not any(current["Key"] == item["Key"] for current in self.versions + self.delete_markers):
+                self.objects.pop(item["Key"], None)
+        return {"Deleted": batch}
+
     def delete_object(self, *, Bucket: str, Key: str) -> dict:
         self.objects.pop(Key, None)
         return {}
@@ -110,6 +149,78 @@ class S3CompatibleObjectStoreTests(unittest.TestCase):
         self.assertEqual(self.store.head(info.key), info)
         self.assertTrue(self.store.delete(info.key))
         self.assertFalse(self.store.delete(info.key))
+
+    def test_versioned_delete_purges_all_versions_and_delete_markers_for_exact_key(self) -> None:
+        key = "tenant-a/assets/asset-1/source"
+        self.client.version_listing_supported = True
+        self.client.objects[key] = {"body": b"current"}
+        self.client.versions = [
+            {"Key": key, "VersionId": "v1"},
+            {"Key": key, "VersionId": "v2"},
+            {"Key": key + "/child", "VersionId": "child-v1"},
+        ]
+        self.client.delete_markers = [{"Key": key, "VersionId": "marker-v1"}]
+
+        self.assertTrue(self.store.delete(key))
+        self.assertEqual(self.client.versions, [{"Key": key + "/child", "VersionId": "child-v1"}])
+        self.assertEqual(self.client.delete_markers, [])
+        self.assertNotIn(key, self.client.objects)
+        self.assertTrue(all(len(batch) <= 1000 for batch in self.client.deleted_batches))
+
+    def test_versioned_delete_paginates_versions_and_batches_at_one_thousand(self) -> None:
+        key = "tenant-a/large.wav"
+        self.client.version_listing_supported = True
+        first = [{"Key": key, "VersionId": f"v{i}"} for i in range(1000)]
+        second = [{"Key": key, "VersionId": "v1000"}]
+        self.client.version_pages = [
+            {"Versions": first, "DeleteMarkers": [], "IsTruncated": True,
+             "NextKeyMarker": key, "NextVersionIdMarker": "v999"},
+            {"Versions": second, "DeleteMarkers": [], "IsTruncated": False},
+        ]
+
+        self.assertTrue(self.store.delete(key))
+        self.assertEqual([len(batch) for batch in self.client.deleted_batches], [1000, 1])
+
+    def test_delete_marker_only_key_is_purged_without_head_object(self) -> None:
+        key = "tenant-a/deleted.wav"
+        self.client.version_listing_supported = True
+        self.client.delete_markers = [{"Key": key, "VersionId": "marker-v1"}]
+
+        self.assertTrue(self.store.delete(key))
+        self.assertEqual(self.client.delete_markers, [])
+        self.assertEqual(self.client.deleted_batches, [[{"Key": key, "VersionId": "marker-v1"}]])
+
+    def test_version_listing_permission_failure_fails_closed(self) -> None:
+        key = "tenant-a/protected.wav"
+        self.client.objects[key] = {"body": b"must-remain"}
+        self.client.version_listing_supported = True
+        self.client.version_listing_error = FakeClientError("AccessDenied", 403)
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete(key)
+        self.assertIn(key, self.client.objects)
+        self.assertEqual(self.client.deleted_batches, [])
+
+    def test_partial_version_delete_failure_never_reports_success(self) -> None:
+        key = "tenant-a/partial.wav"
+        self.client.version_listing_supported = True
+        self.client.versions = [{"Key": key, "VersionId": "v1"}]
+        self.client.delete_objects_error = True
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete(key)
+        self.assertEqual(len(self.client.deleted_batches), 1)
+
+    def test_version_listing_rejects_incomplete_pagination(self) -> None:
+        key = "tenant-a/paginated.wav"
+        self.client.version_listing_supported = True
+        self.client.version_pages = [
+            {"Versions": [{"Key": key, "VersionId": "v1"}], "DeleteMarkers": [],
+             "IsTruncated": True},
+        ]
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete(key)
 
     def test_identical_put_is_idempotent(self) -> None:
         first = self.store.put("tenant-a/asset.wav", io.BytesIO(b"same"))
