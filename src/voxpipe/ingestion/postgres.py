@@ -267,7 +267,8 @@ class PostgresIngestionRepository:
         with self._tenant_connection(tenant) as connection:
             asset = connection.execute(
                 """
-                SELECT payload->>'session_id' AS session_id
+                SELECT payload->>'session_id' AS session_id,
+                       payload->>'retention_expires_at' AS retention_expires_at
                 FROM audio_assets
                 WHERE tenant_id = %s AND asset_id = %s
                 FOR UPDATE
@@ -288,11 +289,22 @@ class PostgresIngestionRepository:
                         SELECT 1 FROM ingestion_erasures
                         WHERE tenant_id = %s AND session_id = nullif(%s, '')::uuid
                           AND state IN ('accepted', 'in_progress', 'held')
-                    ) AS erasure_pending
+                    ) AS erasure_pending,
+                    COALESCE(nullif(%s, '')::timestamptz <= now(), false) AS retention_expired
                 """,
-                (tenant, asset["session_id"] or "", tenant, asset["session_id"] or ""),
+                (
+                    tenant,
+                    asset["session_id"] or "",
+                    tenant,
+                    asset["session_id"] or "",
+                    asset["retention_expires_at"] or "",
+                ),
             ).fetchone()
-            if completion_state["session_completed"] and not completion_state["erasure_pending"]:
+            if (
+                completion_state["session_completed"]
+                and not completion_state["erasure_pending"]
+                and not completion_state["retention_expired"]
+            ):
                 raise IngestionRepositoryConflict("completed session assets require an active erasure")
             held = connection.execute(
                 """
