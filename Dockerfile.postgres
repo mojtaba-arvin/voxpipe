@@ -18,7 +18,7 @@ COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-cert
 # Upgrade only the Debian base packages from a fixed snapshot. Keep the PGDG
 # PostgreSQL/pgvector packages from the pinned base image unchanged.
 RUN set -eux; \
-    printf 'Acquire::Check-Valid-Until "false";\\n' > /etc/apt/apt.conf.d/99snapshot; \
+    printf '%s\\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
     for source in /etc/apt/sources.list.d/*pgdg*; do \
       if [ -f "$source" ]; then mv "$source" "$source.disabled"; fi; \
     done; \
@@ -31,7 +31,7 @@ RUN set -eux; \
         "$source"; \
     done; \
     apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3; \
-    pg_packages="$(dpkg-query -W -f='${binary:Package}\\n' 'postgresql-*' 2>/dev/null || true)"; \
+    pg_packages="$(dpkg-query -W -f='\${binary:Package}\\n' 'postgresql-*' 2>/dev/null || true)"; \
     if [ -n "$pg_packages" ]; then \
       printf '%s\\n' "$pg_packages" | while IFS= read -r package; do apt-mark hold "$package"; done; \
     fi; \
