@@ -1,6 +1,10 @@
 # Apply with: docker compose -f compose.yaml -f compose.images.yaml up -d --no-build
 # Pin VOXPIPE_API_IMAGE and VOXPIPE_WORKER_IMAGE to GHCR @sha256 digests.
 services:
+  postgres:
+    image: ${VOXPIPE_POSTGRES_IMAGE:?set VOXPIPE_POSTGRES_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-postgres@sha256:<manifest-digest>}
+    build: null
+    pull_policy: always
   bootstrap:
     image: ${VOXPIPE_WORKER_IMAGE:?set VOXPIPE_WORKER_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-worker@sha256:<manifest-digest>}
     build: null
