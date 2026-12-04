@@ -32,12 +32,15 @@ RUN set -eux; \
     done; \
     apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3; \
     pg_packages="$(dpkg-query -W -f='${binary:Package}\n' 'postgresql-*' 2>/dev/null || true)"; \
-    if [ -n "$pg_packages" ]; then \
-      printf '%s\n' "$pg_packages" | while IFS= read -r package; do apt-mark hold "$package"; done; \
-    fi; \
+    held_pg_packages=""; \
+    for package in $pg_packages; do \
+      candidate="$(apt-cache policy "$package" | awk '/^[[:space:]]*Candidate:/ { print $2; exit }')"; \
+      if [ -n "$candidate" ] && [ "$candidate" != "(none)" ]; then \
+        apt-mark hold "$package"; \
+        held_pg_packages="$held_pg_packages $package"; \
+      fi; \
+    done; \
     apt-get upgrade -y --no-install-recommends; \
-    if [ -n "$pg_packages" ]; then \
-      printf '%s\n' "$pg_packages" | while IFS= read -r package; do apt-mark unhold "$package"; done; \
-    fi; \
+    for package in $held_pg_packages; do apt-mark unhold "$package"; done; \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99snapshot; \
     rm -f /etc/apt/sources.list.d/*.disabled
