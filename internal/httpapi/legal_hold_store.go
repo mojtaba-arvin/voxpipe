@@ -58,12 +58,15 @@ func (s *PostgresStore) CreateLegalHold(ctx context.Context, tenantID, holdID, a
 				SELECT EXISTS (
 					SELECT 1 FROM ingestion_sessions s
 					WHERE s.tenant_id=$1::uuid AND s.session_id=$2::uuid
-					  AND NOT EXISTS (
-						SELECT 1 FROM ingestion_erasures e
-						WHERE e.tenant_id=s.tenant_id AND e.session_id=s.session_id AND e.state='completed'
+					  AND (
+						NOT ('audio_transcript_content' = ANY($3::text[]))
+						OR NOT EXISTS (
+							SELECT 1 FROM ingestion_erasures e
+							WHERE e.tenant_id=s.tenant_id AND e.session_id=s.session_id AND e.state='completed'
+						)
 					  )
 				)
-			`, tenantID, input.ScopeID).Scan(&exists)
+			`, tenantID, input.ScopeID, input.DataCategories).Scan(&exists)
 			if err != nil { return nil, err }
 		} else {
 			err := tx.QueryRow(ctx,
