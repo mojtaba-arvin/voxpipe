@@ -200,6 +200,10 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
             providerState = aggregateProviderRetentionState(providerRetention)
         }
     }
+    legalHold, holdErr := s.applicableLegalHoldStatus(ctx, tx, tenantID, sessionID, assetID)
+    if holdErr != nil {
+        return nil, holdErr
+    }
     if err := tx.Commit(ctx); err != nil {
         return nil, err
     }
@@ -207,7 +211,7 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
     if lastError != nil {
         errorCode = *lastError
     }
-    return erasureResponse(id, sessionID, state, &requestedAt, completedAt, attempts, errorCode, providerRetention, providerState), nil
+    return erasureResponse(id, sessionID, state, &requestedAt, completedAt, attempts, errorCode, providerRetention, providerState, legalHold), nil
 }
 
 func aggregateProviderRetentionState(events []map[string]any) string {
@@ -282,7 +286,7 @@ func aggregateProviderRetentionState(events []map[string]any) string {
     }
 }
 
-func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string, providerRetention []map[string]any, providerState string) map[string]any {
+func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string, providerRetention []map[string]any, providerState string, legalHold map[string]any) map[string]any {
     publicState := state
     if state == "processing" {
         publicState = "in_progress"
@@ -293,6 +297,8 @@ func erasureResponse(id, sessionID, state string, requestedAt, completedAt *stri
     } else if publicState == "completed" {
         if providerState == "pending" {
             endToEndState = "pending"
+        } else if legalHold["state"] == "active" {
+            endToEndState = "retention_exception"
         } else {
             // Provider metadata, backups and legal holds are independently tracked.
             // Unknown or policy-retained copies prevent end-to-end completion.
@@ -316,11 +322,7 @@ func erasureResponse(id, sessionID, state string, requestedAt, completedAt *stri
             "evidence_source": "repository_inventory",
             "expires_at": nil,
         },
-        "legal_hold": map[string]any{
-            "state": "unknown",
-            "reason_code": "NO_LEGAL_HOLD_REGISTRY",
-            "evidence_source": "repository_inventory",
-        },
+        "legal_hold": legalHold,
         "attempts": attempts,
     }
     if requestedAt != nil {
