@@ -51,12 +51,16 @@ A successful test backup/restore rehearsal is not evidence that production backu
 
 ## Legal holds
 
-There is no configured legal-hold registry or verified release workflow in this repository. Therefore the API reports:
+Migration `0018_create_legal_hold_registry.sql` adds a tenant-scoped registry and append-only lifecycle event ledger. The privileged API requires `operations:admin` and a stable operator identity:
 
-- `legal_hold.state=unknown`
-- `reason_code=NO_LEGAL_HOLD_REGISTRY`
+- `POST /v1/legal-holds` registers a tenant, asset or session scope with explicit data categories, a protected reason reference, review date and optional expiry.
+- `GET /v1/legal-holds/{hold_id}` returns the bounded record without the sensitive legal reference or actor digests.
+- `POST /v1/legal-holds/{hold_id}/review` records a review and next review date.
+- `POST /v1/legal-holds/{hold_id}/release` records an authorized release with a bounded reason code.
 
-Unknown is not equivalent to no hold. An active hold must be represented explicitly with authority/reference, scope, reason code, start time, review/expiry date and release evidence before any end-to-end completion claim.
+The registry stores opaque actor references and the protected reason reference separately. The append-only event ledger contains only event type, actor digest and bounded lifecycle metadata; it never stores the legal reference, audio, transcript, embedding or provider payload. Expiry is derived from `expires_at`; expired and released records remain available for audit. Tenant RLS applies to both tables.
+
+Erasure responses now read the applicable tenant/session/asset hold state from this registry. Active holds prevent an end-to-end completion claim. **Asynchronous deletion-worker enforcement is a separate required gate in #353**: do not claim that a hold is fully enforced against already queued or racing worker deletion until that issue is complete and verified. Unknown remains distinct from no applicable hold.
 
 ## State model
 
