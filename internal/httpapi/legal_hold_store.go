@@ -52,14 +52,25 @@ func (s *PostgresStore) CreateLegalHold(ctx context.Context, tenantID, holdID, a
 		if !isUUID(input.ScopeID) {
 			return nil, ErrConflict
 		}
-		table, column := "ingestion_sessions", "session_id"
-		if input.ScopeType == "asset" {
-			table, column = "audio_assets", "asset_id"
-		}
 		var exists bool
-		query := "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE tenant_id=$1::uuid AND " + column + "=$2::uuid)"
-		if err := tx.QueryRow(ctx, query, tenantID, input.ScopeID).Scan(&exists); err != nil {
-			return nil, err
+		if input.ScopeType == "session" {
+			err := tx.QueryRow(ctx, `
+				SELECT EXISTS (
+					SELECT 1 FROM ingestion_sessions s
+					WHERE s.tenant_id=$1::uuid AND s.session_id=$2::uuid
+					  AND NOT EXISTS (
+						SELECT 1 FROM ingestion_erasures e
+						WHERE e.tenant_id=s.tenant_id AND e.session_id=s.session_id AND e.state='completed'
+					  )
+				)
+			`, tenantID, input.ScopeID).Scan(&exists)
+			if err != nil { return nil, err }
+		} else {
+			err := tx.QueryRow(ctx,
+				"SELECT EXISTS (SELECT 1 FROM audio_assets WHERE tenant_id=$1::uuid AND asset_id=$2::uuid)",
+				tenantID, input.ScopeID,
+			).Scan(&exists)
+			if err != nil { return nil, err }
 		}
 		if !exists {
 			return nil, ErrNotFound
@@ -249,7 +260,9 @@ func (s *PostgresStore) applicableLegalHoldStatus(ctx context.Context, tx pgx.Tx
 			ELSE 'not_required'
 		END
 		FROM legal_holds
-		WHERE tenant_id=$1::uuid AND (
+		WHERE tenant_id=$1::uuid
+		  AND 'audio_transcript_content' = ANY(data_categories)
+		  AND (
 			scope_type='tenant'
 			OR (scope_type='session' AND scope_id=$2::uuid)
 			OR (scope_type='asset' AND scope_id=nullif($3,'')::uuid)
