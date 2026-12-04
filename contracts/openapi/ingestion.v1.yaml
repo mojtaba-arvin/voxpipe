@@ -1006,7 +1006,46 @@ components:
       properties:
         release_reason_code:
           type: string
-          pattern: '^[A-Z0-9_]{1,64}      type: object
+          pattern: '^[A-Z0-9_]{1,64}$'
+    LegalHoldRecord:
+      type: object
+      additionalProperties: false
+      required: [hold_id, scope_type, scope_id, data_categories, state, registered_at, review_after, expires_at, reviewed_at, released_at]
+      properties:
+        hold_id:
+          type: string
+          format: uuid
+        scope_type:
+          type: string
+          enum: [tenant, asset, session]
+        scope_id:
+          type: [string, "null"]
+          format: uuid
+        data_categories:
+          type: array
+          items:
+            type: string
+            enum: [audio_transcript_content, request_metadata, summarized_usage, external_provider_data, all_provider_data]
+        state:
+          type: string
+          enum: [active, released, expired]
+        registered_at:
+          type: string
+          format: date-time
+        review_after:
+          type: string
+          format: date-time
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+        reviewed_at:
+          type: [string, "null"]
+          format: date-time
+        released_at:
+          type: [string, "null"]
+          format: date-time
+    LegalHoldStatus:
+      type: object
       additionalProperties: false
       required: [state, reason_code, evidence_source]
       properties:
