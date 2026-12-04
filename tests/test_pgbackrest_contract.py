@@ -11,6 +11,7 @@ class PgBackRestContractTests(unittest.TestCase):
         self.assertIn("AS pgbackrest-build", dockerfile)
         self.assertIn("PG_BACKREST_COMMIT=46cdca625a73403cad4774d97354a1fac1e91e51", dockerfile)
         self.assertIn("release/2.59.3", dockerfile)
+        self.assertIn("libpq-dev=18.7-1.pgdg13+2", dockerfile)
         self.assertIn("COPY --from=pgbackrest-build /usr/bin/pgbackrest", dockerfile)
         self.assertIn("pgbackrest version | grep -F '2.59.3'", dockerfile)
 
