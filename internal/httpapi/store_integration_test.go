@@ -541,3 +541,64 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 		t.Fatalf("processing job was not cancelled: %#v %v", job, err)
 	}
 }
+
+
+func TestPostgresStoreLegalHoldLifecycleAndTenantIsolation(t *testing.T) {
+	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	store, err := NewPostgresStore(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	tenantID, _ := newUUID()
+	otherTenantID, _ := newUUID()
+	holdID, _ := newUUID()
+	actorRef := strings.Repeat("a", 64)
+	reviewAfter := time.Now().UTC().Add(24 * time.Hour)
+	created, err := store.CreateLegalHold(ctx, tenantID, holdID, actorRef, LegalHoldInput{
+		ScopeType: "tenant",
+		DataCategories: []string{"audio_transcript_content"},
+		ReasonReference: "matter-reference-test-only",
+		ReviewAfter: reviewAfter,
+	})
+	if err != nil {
+		t.Fatalf("create legal hold: %v", err)
+	}
+	if created["state"] != "active" {
+		t.Fatalf("new legal hold state = %v, want active", created["state"])
+	}
+	if _, exists := created["reason_reference"]; exists {
+		t.Fatal("legal reference must not be returned by the registry API")
+	}
+	if _, exists := created["owner_actor_ref"]; exists {
+		t.Fatal("actor digest must not be returned by the registry API")
+	}
+
+	if _, err := store.GetLegalHold(ctx, otherTenantID, holdID); err != ErrNotFound {
+		t.Fatalf("cross-tenant legal hold lookup must be hidden, got %v", err)
+	}
+	nextReview := time.Now().UTC().Add(48 * time.Hour)
+	reviewed, err := store.ReviewLegalHold(ctx, tenantID, holdID, actorRef, nextReview)
+	if err != nil {
+		t.Fatalf("review legal hold: %v", err)
+	}
+	if reviewed["reviewed_at"] == nil {
+		t.Fatalf("review event timestamp missing: %#v", reviewed)
+	}
+	released, err := store.ReleaseLegalHold(ctx, tenantID, holdID, actorRef, "AUTHORITY_RELEASED")
+	if err != nil {
+		t.Fatalf("release legal hold: %v", err)
+	}
+	if released["state"] != "released" || released["released_at"] == nil {
+		t.Fatalf("released legal hold state/timestamp invalid: %#v", released)
+	}
+	if _, err := store.ReleaseLegalHold(ctx, tenantID, holdID, actorRef, "AUTHORITY_RELEASED"); err != ErrConflict {
+		t.Fatalf("releasing an already released hold must conflict, got %v", err)
+	}
+}
