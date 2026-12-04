@@ -97,7 +97,7 @@ func (s *PostgresStore) GetLegalHold(ctx context.Context, tenantID, holdID strin
 	defer tx.Rollback(ctx)
 	row := tx.QueryRow(ctx, `
 		SELECT hold_id::text, scope_type, scope_id::text, data_categories, status,
-			registered_at::text, review_after::text, expires_at::text,
+			registered_at, review_after, expires_at::text,
 			reviewed_at, released_at
 		FROM legal_holds WHERE tenant_id=$1::uuid AND hold_id=$2::uuid
 	`, tenantID, holdID)
@@ -130,7 +130,7 @@ func (s *PostgresStore) ReviewLegalHold(ctx context.Context, tenantID, holdID, a
 			AND (expires_at IS NULL OR expires_at > now())
 			AND (expires_at IS NULL OR $4 <= expires_at)
 		RETURNING hold_id::text, scope_type, scope_id::text, data_categories, status,
-			registered_at::text, review_after::text, expires_at::text,
+			registered_at, review_after, expires_at::text,
 			reviewed_at, released_at
 	`, tenantID, holdID, actorRef, reviewAfter)
 	result, err := scanLegalHold(row)
@@ -164,7 +164,7 @@ func (s *PostgresStore) ReleaseLegalHold(ctx context.Context, tenantID, holdID, 
 		SET status='released', released_at=now(), released_by_actor_ref=$3, release_reason_code=$4
 		WHERE tenant_id=$1::uuid AND hold_id=$2::uuid AND status='active'
 		RETURNING hold_id::text, scope_type, scope_id::text, data_categories, status,
-			registered_at::text, review_after::text, expires_at::text,
+			registered_at, review_after, expires_at::text,
 			reviewed_at, released_at
 	`, tenantID, holdID, actorRef, reasonCode)
 	result, err := scanLegalHold(row)
