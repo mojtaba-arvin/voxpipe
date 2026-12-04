@@ -144,3 +144,23 @@ func TestLegalHoldRejectsUnknownAndSensitiveResponseFields(t *testing.T) {
 	response := sendLegalHoldRequest(handler, http.MethodPost, "/v1/legal-holds", token, body)
 	if response.Code != http.StatusBadRequest { t.Fatalf("duplicate data categories should be rejected, got %d", response.Code) }
 }
+
+
+func TestErasureResponseReportsHeldLegalHoldAsRetentionException(t *testing.T) {
+	legalHold := map[string]any{
+		"state": "active",
+		"reason_code": "ACTIVE_LEGAL_HOLD",
+		"evidence_source": "legal_hold_registry",
+	}
+	response := erasureResponse(
+		"11111111-1111-4111-8111-111111111111",
+		"22222222-2222-4222-8222-222222222222",
+		"held", nil, nil, 1, "LEGAL_HOLD_ACTIVE", nil, "not_required", legalHold,
+	)
+	if response["state"] != "held" || response["local_state"] != "held" {
+		t.Fatalf("held erasure state not exposed: %#v", response)
+	}
+	if response["end_to_end_state"] != "retention_exception" {
+		t.Fatalf("active legal hold must prevent end-to-end completion: %#v", response)
+	}
+}
