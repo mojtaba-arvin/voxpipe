@@ -57,13 +57,17 @@
       "additionalProperties": false,
       "required": [
         "api",
-        "worker"
+        "worker",
+        "postgres"
       ],
       "properties": {
         "api": {
           "$ref": "#/$defs/image"
         },
         "worker": {
+          "$ref": "#/$defs/image"
+        },
+        "postgres": {
           "$ref": "#/$defs/image"
         }
       }
@@ -142,7 +146,8 @@
       ],
       "properties": {
         "postgres": {
-          "const": "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f"
+          "type": "string",
+          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-postgres@sha256:[a-f0-9]{64}$"
         },
         "storage_init": {
           "const": "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
@@ -165,15 +170,15 @@
       "properties": {
         "name": {
           "type": "string",
-          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-(api|worker)$"
+          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-(api|worker|postgres)$"
         },
         "version_tag": {
           "type": "string",
-          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-(api|worker):v[0-9]+\\.[0-9]+\\.[0-9]+$"
+          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-(api|worker|postgres):v[0-9]+\\.[0-9]+\\.[0-9]+$"
         },
         "commit_tag": {
           "type": "string",
-          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-(api|worker):sha-[a-f0-9]{40}$"
+          "pattern": "^ghcr\\.io/mojtaba-arvin/voxpipe-(api|worker|postgres):sha-[a-f0-9]{40}$"
         },
         "digest": {
           "type": "string",
