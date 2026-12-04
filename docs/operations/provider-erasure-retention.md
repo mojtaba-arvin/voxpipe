@@ -80,7 +80,7 @@ The API never upgrades `policy_opt_out_requested`, `retained_by_policy`, `unsupp
 
 ## Operational acceptance gaps
 
-1. Obtain written provider capability and deletion/retention guarantees for Deepgram metadata and summarized usage; implement deletion only if the provider documents a testable operation.
+1. Provider capability inventory for the currently configured optional Deepgram and local Faster-Whisper paths is complete in #312. Deepgram exposes no documented per-request metadata/usage deletion operation or receipt; preserve `retained_by_policy` and do not invent a delete workflow. Reopen this gap only if a new provider or documented deletion capability is introduced.
 2. Configure and verify PostgreSQL and object-store backup expiry, including immutable snapshots and restore points.
 3. Establish an authorized legal-hold registry and release process.
 4. Keep Ghif's account-erasure contract bound to `local_state`, `provider_state`, `backup_retention`, `legal_hold`, and `end_to_end_state`; never map local completion to end-to-end deletion.
