@@ -204,6 +204,10 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
     if holdErr != nil {
         return nil, holdErr
     }
+    providerLegalHold, providerHoldErr := s.applicableProviderLegalHoldStatus(ctx, tx, tenantID, sessionID, assetID)
+    if providerHoldErr != nil {
+        return nil, providerHoldErr
+    }
     if err := tx.Commit(ctx); err != nil {
         return nil, err
     }
@@ -211,7 +215,7 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
     if lastError != nil {
         errorCode = *lastError
     }
-    return erasureResponse(id, sessionID, state, &requestedAt, completedAt, attempts, errorCode, providerRetention, providerState, legalHold), nil
+    return erasureResponse(id, sessionID, state, &requestedAt, completedAt, attempts, errorCode, providerRetention, providerState, legalHold, providerLegalHold), nil
 }
 
 func aggregateProviderRetentionState(events []map[string]any) string {
@@ -295,6 +299,22 @@ func erasureResponse(id, sessionID, state string, requestedAt, completedAt *stri
     if len(legalHolds) > 0 && legalHolds[0] != nil {
         legalHold = legalHolds[0]
     }
+    providerLegalHold := map[string]any{
+        "state": "unknown",
+        "reason_code": "PROVIDER_HOLD_REGISTRY_UNAVAILABLE",
+        "evidence_source": "registry_unavailable",
+    }
+    if len(legalHolds) > 1 && legalHolds[1] != nil {
+        providerLegalHold = legalHolds[1]
+    }
+    combinedLegalHold := make(map[string]any, len(legalHold)+3)
+    for key, value := range legalHold {
+        combinedLegalHold[key] = value
+    }
+    combinedLegalHold["provider_state"] = providerLegalHold["state"]
+    combinedLegalHold["provider_reason_code"] = providerLegalHold["reason_code"]
+    combinedLegalHold["provider_evidence_source"] = providerLegalHold["evidence_source"]
+    legalHold = combinedLegalHold
     publicState := state
     if state == "processing" {
         publicState = "in_progress"
@@ -302,7 +322,7 @@ func erasureResponse(id, sessionID, state string, requestedAt, completedAt *stri
     endToEndState := "pending"
     if publicState == "failed" || providerState == "failed" {
         endToEndState = "failed"
-    } else if legalHold["state"] == "active" {
+    } else if legalHold["state"] == "active" || legalHold["provider_state"] == "active" {
         endToEndState = "retention_exception"
     } else if publicState == "completed" {
         if providerState == "pending" {
