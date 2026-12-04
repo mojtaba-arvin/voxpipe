@@ -38,6 +38,7 @@ class PgBackRestContractTests(unittest.TestCase):
         self.assertIn("VOXPIPE_BACKUP_S3_SECRET_ACCESS_KEY", compose)
         self.assertIn("PGBACKREST_REPO1_CIPHER_PASS", compose)
         self.assertIn("PGBACKREST_REPO1_S3_URI_STYLE", compose)
+        self.assertIn("PGBACKREST_REPO1_S3_PORT", compose)
 
     def test_backup_and_restore_scripts_are_bounded_and_timezone_explicit(self):
         backup = (ROOT / "scripts/pgbackrest_backup.sh").read_text(encoding="utf-8")
