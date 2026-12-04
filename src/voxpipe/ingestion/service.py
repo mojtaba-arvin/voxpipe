@@ -294,7 +294,7 @@ class IngestionService:
         except IngestionFailed:
             raise
         except Exception as error:
-            cleanup_failed = self._cleanup_artifacts(tenant_id, asset_id, object_key)
+            cleanup_failed = self._cleanup_artifacts(tenant_id, session_id, asset_id, object_key)
             failure_code = "INGESTION_CLEANUP_FAILED" if cleanup_failed else self._error_code(error)
             latest = self._repository.get_session(tenant_id, session_id) or current
             if latest["state"] not in {"completed", "failed", "cancelled", "expired"}:
