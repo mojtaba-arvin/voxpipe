@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from contextlib import nullcontext
 import os
 import re
 import tempfile
@@ -225,7 +226,7 @@ class IngestionService:
                     tenant_id, session_id, current["state"], resumed
                 )
             if current["expires_at"] <= self._format_time(self._now()):
-                self._cleanup_artifacts(tenant_id, asset_id, object_key)
+                self._cleanup_artifacts(tenant_id, session_id, asset_id, object_key)
                 expired = dict(current)
                 expired["state"] = "expired"
                 expired.pop("lease", None)
@@ -466,19 +467,17 @@ class IngestionService:
                 temporary_path.unlink(missing_ok=True)
             raise
 
-    def _cleanup_artifacts(self, tenant_id: str, asset_id: str, object_key: str) -> bool:
-        """Delete object bytes before metadata so failures remain retryable.
-
-        If object deletion fails, retain the metadata pointer for reconciliation.
-        If metadata deletion fails after object deletion, a retry is safe because
-        object-store deletion is idempotent for missing keys.
-        """
+    def _cleanup_artifacts(self, tenant_id: str, session_id: str, asset_id: str, object_key: str) -> bool:
+        """Delete object bytes only while holding the same guard as legal-hold registration."""
+        guard_factory = getattr(self._repository, "erasure_guard", None)
+        guard = guard_factory(tenant_id, session_id, asset_id) if callable(guard_factory) else nullcontext()
+        hold_check = getattr(self._repository, "has_active_legal_hold", None)
         try:
-            self._object_store.delete(object_key)
-        except Exception:
-            return True
-        try:
-            self._repository.delete_asset(tenant_id, asset_id)
+            with guard:
+                if callable(hold_check) and hold_check(tenant_id, session_id, asset_id):
+                    return True
+                self._object_store.delete(object_key)
+                self._repository.delete_asset(tenant_id, asset_id)
         except Exception:
             return True
         return False
