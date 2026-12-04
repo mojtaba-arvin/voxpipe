@@ -91,6 +91,9 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
             connection.execute("DROP TABLE IF EXISTS transcripts CASCADE")
             connection.execute("DROP TABLE IF EXISTS ingestion_jobs CASCADE")
             connection.execute("DROP TABLE IF EXISTS ingestion_upload_leases CASCADE")
+            connection.execute("DROP TABLE IF EXISTS legal_hold_events CASCADE")
+            connection.execute("DROP TABLE IF EXISTS legal_holds CASCADE")
+            connection.execute("DROP TABLE IF EXISTS ingestion_erasures CASCADE")
             connection.execute("DROP TABLE IF EXISTS ingestion_audit_events CASCADE")
             connection.execute("DROP TABLE IF EXISTS audio_assets CASCADE")
             connection.execute("DROP TABLE IF EXISTS ingestion_sessions CASCADE")
@@ -145,7 +148,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         import psycopg
 
         with psycopg.connect(self.admin_dsn) as connection:
-            connection.execute("TRUNCATE TABLE ingestion_worker_heartbeats, provider_circuit_breakers, workflow_steps, workflow_runs, transcript_segment_embeddings, structured_extractions, transcript_words, transcript_segments, transcript_speakers, transcripts, ingestion_erasures, ingestion_audit_events, ingestion_upload_leases, ingestion_jobs, audio_assets, ingestion_sessions")
+            connection.execute("TRUNCATE TABLE legal_hold_events, legal_holds, ingestion_worker_heartbeats, provider_circuit_breakers, workflow_steps, workflow_runs, transcript_segment_embeddings, structured_extractions, transcript_words, transcript_segments, transcript_speakers, transcripts, ingestion_erasures, ingestion_audit_events, ingestion_upload_leases, ingestion_jobs, audio_assets, ingestion_sessions")
 
     def test_migration_runner_preserves_semicolons_in_literals_and_dollar_blocks(self) -> None:
         import psycopg
@@ -562,7 +565,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         import psycopg
 
         self.assertEqual(self.initial_versions, (1,))
-        self.assertEqual(self.upgrade_versions, (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18))
+        self.assertEqual(self.upgrade_versions, (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19))
         self.assertEqual(self.noop_versions, ())
         with psycopg.connect(self.admin_dsn) as connection:
             for table in ("ingestion_sessions", "audio_assets", "ingestion_jobs", "ingestion_upload_leases", "ingestion_audit_events", "ingestion_worker_heartbeats"):
