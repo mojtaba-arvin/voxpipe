@@ -91,6 +91,9 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
             connection.execute("DROP TABLE IF EXISTS transcripts CASCADE")
             connection.execute("DROP TABLE IF EXISTS ingestion_jobs CASCADE")
             connection.execute("DROP TABLE IF EXISTS ingestion_upload_leases CASCADE")
+            connection.execute("DROP TABLE IF EXISTS legal_hold_events CASCADE")
+            connection.execute("DROP TABLE IF EXISTS legal_holds CASCADE")
+            connection.execute("DROP TABLE IF EXISTS ingestion_erasures CASCADE")
             connection.execute("DROP TABLE IF EXISTS ingestion_audit_events CASCADE")
             connection.execute("DROP TABLE IF EXISTS audio_assets CASCADE")
             connection.execute("DROP TABLE IF EXISTS ingestion_sessions CASCADE")
@@ -145,7 +148,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         import psycopg
 
         with psycopg.connect(self.admin_dsn) as connection:
-            connection.execute("TRUNCATE TABLE ingestion_worker_heartbeats, provider_circuit_breakers, workflow_steps, workflow_runs, transcript_segment_embeddings, structured_extractions, transcript_words, transcript_segments, transcript_speakers, transcripts, ingestion_erasures, ingestion_audit_events, ingestion_upload_leases, ingestion_jobs, audio_assets, ingestion_sessions")
+            connection.execute("TRUNCATE TABLE legal_hold_events, legal_holds, ingestion_worker_heartbeats, provider_circuit_breakers, workflow_steps, workflow_runs, transcript_segment_embeddings, structured_extractions, transcript_words, transcript_segments, transcript_speakers, transcripts, ingestion_erasures, ingestion_audit_events, ingestion_upload_leases, ingestion_jobs, audio_assets, ingestion_sessions")
 
     def test_migration_runner_preserves_semicolons_in_literals_and_dollar_blocks(self) -> None:
         import psycopg
@@ -562,7 +565,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         import psycopg
 
         self.assertEqual(self.initial_versions, (1,))
-        self.assertEqual(self.upgrade_versions, (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18))
+        self.assertEqual(self.upgrade_versions, (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19))
         self.assertEqual(self.noop_versions, ())
         with psycopg.connect(self.admin_dsn) as connection:
             for table in ("ingestion_sessions", "audio_assets", "ingestion_jobs", "ingestion_upload_leases", "ingestion_audit_events", "ingestion_worker_heartbeats"):
@@ -1076,15 +1079,68 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                  requested_at, requested_at, requested_at),
             )
 
+        hold_id = str(uuid4())
+        actor_ref = "a" * 64
+        with psycopg.connect(self.app_dsn) as connection:
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
+            connection.execute(
+                """INSERT INTO legal_holds
+                (hold_id, tenant_id, scope_type, scope_id, data_categories,
+                 reason_reference, owner_actor_ref, review_after)
+                VALUES (%s,%s,'session',%s,ARRAY['audio_transcript_content']::text[],
+                        'test-matter-reference',%s,%s::timestamptz)""",
+                (hold_id, tenant_a, session["session_id"], actor_ref,
+                 (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()),
+            )
+            connection.execute(
+                """INSERT INTO legal_hold_events
+                (event_id, tenant_id, hold_id, event_type, actor_ref, metadata)
+                VALUES (%s,%s,%s,'registered',%s,
+                        '{"scope_type":"session","category_count":1}'::jsonb)""",
+                (str(uuid4()), tenant_a, hold_id, actor_ref),
+            )
+
+        with self.assertRaises(IngestionRepositoryConflict):
+            self.repository.delete_asset(tenant_a, asset_a["asset_id"])
+
         with tempfile.TemporaryDirectory() as temporary:
             object_store = LocalFilesystemObjectStore(Path(temporary) / "objects")
             object_store.put(object_key, io.BytesIO(b"audio"))
-            report = IngestionOrphanReconciler(
+            reconciler = IngestionOrphanReconciler(
                 repository=self.repository,
                 object_store=object_store,
                 staging_root=None,
-            ).run(tenant_id=tenant_a, limit=20)
+            )
+            held_report = reconciler.run(tenant_id=tenant_a, limit=20)
+            with psycopg.connect(self.app_dsn) as connection:
+                connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
+                held_state = connection.execute(
+                    "SELECT state, last_error_code FROM ingestion_erasures WHERE tenant_id=%s AND erasure_id=%s",
+                    (tenant_a, erasure_id),
+                ).fetchone()
+            self.assertEqual(held_report.erasure_completed, 0)
+            self.assertEqual(held_report.erasure_errors, 0)
+            self.assertEqual(held_state, ("held", "LEGAL_HOLD_ACTIVE"))
+            self.assertIsNotNone(self.repository.get_asset(tenant_a, asset_a["asset_id"]))
+            self.assertIsNotNone(object_store.head(object_key))
 
+            with psycopg.connect(self.app_dsn) as connection:
+                connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
+                connection.execute(
+                    """UPDATE legal_holds
+                    SET status='released', released_at=now(),
+                        released_by_actor_ref=%s, release_reason_code='AUTHORITY_RELEASED'
+                    WHERE tenant_id=%s AND hold_id=%s""",
+                    (actor_ref, tenant_a, hold_id),
+                )
+                connection.execute(
+                    """INSERT INTO legal_hold_events
+                    (event_id, tenant_id, hold_id, event_type, actor_ref, metadata)
+                    VALUES (%s,%s,%s,'released',%s,'{"release_reason_code":"AUTHORITY_RELEASED"}'::jsonb)""",
+                    (str(uuid4()), tenant_a, hold_id, actor_ref),
+                )
+
+            report = reconciler.run(tenant_id=tenant_a, limit=20)
             with psycopg.connect(self.app_dsn) as connection:
                 connection.execute("SELECT set_config('voxpipe.tenant_id', %s::text, true)", (str(tenant_a),))
                 erasure_state = connection.execute(
@@ -1099,7 +1155,7 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                 ).fetchone()
             self.assertEqual(
                 report.erasure_completed, 1,
-                f"erasure did not complete: state={erasure_state!r}, cleanup={last_cleanup!r}",
+                f"released erasure did not complete: state={erasure_state!r}, cleanup={last_cleanup!r}",
             )
             self.assertEqual(report.erasure_errors, 0)
             with self.assertRaises(ObjectNotFoundError):
