@@ -1072,24 +1072,26 @@ class PostgresIngestionRepository:
     ) -> Iterator[None]:
         """Serialize destructive cleanup against tenant/session/asset hold registration."""
         tenant = self._required_tenant(tenant_id)
-        keys = [tenant + ":tenant", tenant + ":session:" + session_id]
+        locks = [(tenant + ":tenant", True), (tenant + ":session:" + session_id, False)]
         if asset_id:
-            keys.append(tenant + ":asset:" + asset_id)
+            locks.append((tenant + ":asset:" + asset_id, False))
         with self._tenant_connection(tenant) as connection:
-            acquired: list[str] = []
+            acquired: list[tuple[str, bool]] = []
             try:
-                for key in keys:
+                for key, shared in locks:
+                    lock_function = "pg_advisory_lock_shared" if shared else "pg_advisory_lock"
                     connection.execute(
-                        "SELECT pg_advisory_lock(hashtextextended(%s, 0))",
+                        f"SELECT {lock_function}(hashtextextended(%s, 0))",
                         (key,),
                     ).fetchone()
-                    acquired.append(key)
+                    acquired.append((key, shared))
                 yield
             finally:
-                for key in reversed(acquired):
+                for key, shared in reversed(acquired):
                     try:
+                        unlock_function = "pg_advisory_unlock_shared" if shared else "pg_advisory_unlock"
                         connection.execute(
-                            "SELECT pg_advisory_unlock(hashtextextended(%s, 0))",
+                            f"SELECT {unlock_function}(hashtextextended(%s, 0))",
                             (key,),
                         ).fetchone()
                     except Exception:
