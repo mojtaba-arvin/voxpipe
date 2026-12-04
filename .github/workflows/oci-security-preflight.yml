@@ -1,0 +1,150 @@
+name: OCI security preflight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile.api"
+      - "Dockerfile.worker"
+      - ".dockerignore"
+      - "compose.yaml"
+      - "compose.images.yaml"
+      - ".github/workflows/oci-security-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: oci-security-preflight-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GHCR_OWNER: ${{ github.repository_owner }}
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: ${{ github.sha }}
+      CANDIDATE_SUFFIX: ${{ github.sha }}-${{ github.run_id }}
+    steps:
+      - name: Check out protected main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the preflight source is current protected main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          git merge-base --is-ancestor "$SOURCE_SHA" origin/main
+
+      - name: Set up QEMU for arm64 builds
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push API security candidate index
+        id: api-build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.api
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-api:security-preflight-${{ github.sha }}-${{ github.run_id }}
+          labels: |
+            org.opencontainers.image.title=VoxPipe API security preflight
+            org.opencontainers.image.source=https://github.com/mojtaba-arvin/voxpipe
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: mode=max
+          cache-from: type=gha,scope=voxpipe-api
+          cache-to: type=gha,mode=max,scope=voxpipe-api
+
+      - name: Build and push S3-capable worker security candidate index
+        id: worker-build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.worker
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VOXPIPE_INSTALL_S3=1
+          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:security-preflight-${{ github.sha }}-${{ github.run_id }}
+          labels: |
+            org.opencontainers.image.title=VoxPipe worker security preflight
+            org.opencontainers.image.source=https://github.com/mojtaba-arvin/voxpipe
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: mode=max
+          cache-from: type=gha,scope=voxpipe-worker
+          cache-to: type=gha,mode=max,scope=voxpipe-worker
+
+      - name: Install pinned Trivy scanner
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: v0.70.0
+
+      - name: Run all eight strict HIGH/CRITICAL image-platform scans
+        shell: bash
+        env:
+          API_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-api:security-preflight-${{ github.sha }}-${{ github.run_id }}
+          WORKER_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:security-preflight-${{ github.sha }}-${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/voxpipe-trivy"
+          failed=0
+
+          scan() {
+            local name="$1" platform="$2" image="$3" report="$RUNNER_TEMP/voxpipe-trivy/$1.json"
+            echo "## $name — $platform" >> "$GITHUB_STEP_SUMMARY"
+            if trivy image --platform "$platform" --scanners vuln \
+              --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m \
+              --format json --output "$report" "$image"; then
+              echo "PASS: no fixable HIGH/CRITICAL findings." >> "$GITHUB_STEP_SUMMARY"
+            else
+              rc=$?
+              echo "FAIL: Trivy exit code $rc; inspect the uploaded JSON report." >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
+          }
+
+          scan api-amd64 linux/amd64 "$API_CANDIDATE"
+          scan api-arm64 linux/arm64 "$API_CANDIDATE"
+          scan worker-amd64 linux/amd64 "$WORKER_CANDIDATE"
+          scan worker-arm64 linux/arm64 "$WORKER_CANDIDATE"
+          scan postgres-amd64 linux/amd64 "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f"
+          scan postgres-arm64 linux/arm64 "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f"
+          scan busybox-amd64 linux/amd64 "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
+          scan busybox-arm64 linux/arm64 "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
+
+          exit "$failed"
+
+      - name: Upload all Trivy JSON reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: voxpipe-oci-security-preflight-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/voxpipe-trivy/*.json
+          if-no-files-found: warn
+          retention-days: 14
