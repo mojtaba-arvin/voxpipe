@@ -18,26 +18,26 @@ COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-cert
 # Upgrade only the Debian base packages from a fixed snapshot. Keep the PGDG
 # PostgreSQL/pgvector packages from the pinned base image unchanged.
 RUN set -eux; \
-    printf '%s\\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
+    printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
     for source in /etc/apt/sources.list.d/*pgdg*; do \
       if [ -f "$source" ]; then mv "$source" "$source.disabled"; fi; \
     done; \
     for source in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list; do \
       [ -f "$source" ] || continue; \
       sed -i \
-        -e 's#https\\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
-        -e 's#https\\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
-        -e 's#https\\?://deb.debian.org/debian#https://snapshot.debian.org/archive/debian/20261204T080000Z#g' \
+        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\?://deb.debian.org/debian#https://snapshot.debian.org/archive/debian/20261204T080000Z#g' \
         "$source"; \
     done; \
     apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3; \
-    pg_packages="$(dpkg-query -W -f='\${binary:Package}\\n' 'postgresql-*' 2>/dev/null || true)"; \
+    pg_packages="$(dpkg-query -W -f='${binary:Package}\n' 'postgresql-*' 2>/dev/null || true)"; \
     if [ -n "$pg_packages" ]; then \
-      printf '%s\\n' "$pg_packages" | while IFS= read -r package; do apt-mark hold "$package"; done; \
+      printf '%s\n' "$pg_packages" | while IFS= read -r package; do apt-mark hold "$package"; done; \
     fi; \
     apt-get upgrade -y --no-install-recommends; \
     if [ -n "$pg_packages" ]; then \
-      printf '%s\\n' "$pg_packages" | while IFS= read -r package; do apt-mark unhold "$package"; done; \
+      printf '%s\n' "$pg_packages" | while IFS= read -r package; do apt-mark unhold "$package"; done; \
     fi; \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99snapshot; \
     rm -f /etc/apt/sources.list.d/*.disabled
