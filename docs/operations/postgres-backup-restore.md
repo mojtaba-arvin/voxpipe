@@ -2,7 +2,7 @@
 
 ## CI logical backup rehearsal
 
-The repository validation workflow runs `scripts/verify_postgres_backup_restore.py` against a disposable PostgreSQL 16 database after applying all migrations. The script:
+The repository validation workflow runs two independent rehearsals. `scripts/verify_postgres_backup_restore.py` exercises a disposable PostgreSQL 16 logical backup after applying all migrations. The script:
 
 1. Inserts a reference-only workflow run/step and a provider circuit-breaker row into the disposable source database.
 2. Creates a custom-format `pg_dump` backup using `--no-owner --no-acl`.
@@ -11,6 +11,8 @@ The repository validation workflow runs `scripts/verify_postgres_backup_restore.
 5. Connects as the NOBYPASSRLS `voxpipe_app` role and verifies that the restored workflow row is visible only with its tenant context.
 
 The script refuses to run unless the source database is exactly `voxpipe_test`; the restore target is the hard-coded disposable `voxpipe_restore` database and is removed after the check. It executes the matching PostgreSQL 16 `pg_dump` and `pg_restore` binaries inside the service container, avoiding a client/server major-version mismatch. The only password supplied to Docker is the disposable CI service password defined in the workflow, never a production credential.
+
+The required `postgres-pgbackrest-pitr` job also builds the pinned PostgreSQL image and runs `scripts/verify_pgbackrest_pitr.py` against an isolated Compose project. It verifies an encrypted full backup, WAL archive, point-in-time restore into a separate volume, and the absence of a write committed after the restore target. It records full-backup duration, WAL archive wait and restore-to-ready duration.
 
 ## Deployable pgBackRest profile
 
@@ -62,6 +64,6 @@ For an S3 repository, include `compose.backup.s3.yaml` in both restore commands.
 
 - The 60-second `archive_timeout` is a WAL switch trigger, not a measured RPO. Actual RPO also includes WAL archive upload and provider latency.
 - RTO is not yet claimed: it must be measured against representative production data and the actual off-host repository.
-- The existing CI rehearsal proves logical dump/restore. The pgBackRest profile still requires an automated container-based PITR rehearsal, S3-compatible integration, backup scheduling, monitoring/alerting and a documented key-recovery procedure before #338 can close.
+- CI now proves both logical dump/restore and local encrypted pgBackRest PITR. The CI timings are a small disposable fixture, not a production-sized RPO/RTO guarantee. Off-host S3 PITR, bucket immutability and key recovery are tracked in #362; scheduling, missed-WAL monitoring, alerting and production RPO/RTO SLO measurement are tracked in #361.
 - The cipher passphrase is a critical recovery secret. Store it outside the backup bucket and database host, test retrieval during restore drills, and never log it.
 - A local POSIX repository on the same host is not disaster recovery. Production deployments must configure the dedicated off-host S3-compatible repository and verify immutability and retention independently.
