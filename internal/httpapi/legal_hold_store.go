@@ -68,8 +68,8 @@ func (s *PostgresStore) CreateLegalHold(ctx context.Context, tenantID, holdID, a
 			 owner_actor_ref, registered_at, review_after, expires_at)
 		VALUES ($1::uuid, $2::uuid, $3, nullif($4,'')::uuid, $5, $6, $7, $8, $9, nullif($10,'')::timestamptz)
 		RETURNING hold_id::text, scope_type, scope_id::text, data_categories, status,
-			registered_at::text, review_after::text, expires_at,
-			reviewed_at::text, released_at::text
+			registered_at, review_after, expires_at,
+			reviewed_at, released_at
 	`, holdID, tenantID, input.ScopeType, input.ScopeID, input.DataCategories,
 		input.ReasonReference, actorRef, registeredAt, input.ReviewAfter, expiresAt)
 	result, err = scanLegalHold(row)
@@ -98,7 +98,7 @@ func (s *PostgresStore) GetLegalHold(ctx context.Context, tenantID, holdID strin
 	row := tx.QueryRow(ctx, `
 		SELECT hold_id::text, scope_type, scope_id::text, data_categories, status,
 			registered_at::text, review_after::text, expires_at::text,
-			reviewed_at::text, released_at::text
+			reviewed_at, released_at
 		FROM legal_holds WHERE tenant_id=$1::uuid AND hold_id=$2::uuid
 	`, tenantID, holdID)
 	result, err := scanLegalHold(row)
@@ -131,7 +131,7 @@ func (s *PostgresStore) ReviewLegalHold(ctx context.Context, tenantID, holdID, a
 			AND (expires_at IS NULL OR $4 <= expires_at)
 		RETURNING hold_id::text, scope_type, scope_id::text, data_categories, status,
 			registered_at::text, review_after::text, expires_at::text,
-			reviewed_at::text, released_at::text
+			reviewed_at, released_at
 	`, tenantID, holdID, actorRef, reviewAfter)
 	result, err := scanLegalHold(row)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -165,7 +165,7 @@ func (s *PostgresStore) ReleaseLegalHold(ctx context.Context, tenantID, holdID, 
 		WHERE tenant_id=$1::uuid AND hold_id=$2::uuid AND status='active'
 		RETURNING hold_id::text, scope_type, scope_id::text, data_categories, status,
 			registered_at::text, review_after::text, expires_at::text,
-			reviewed_at::text, released_at::text
+			reviewed_at, released_at
 	`, tenantID, holdID, actorRef, reasonCode)
 	result, err := scanLegalHold(row)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -185,9 +185,10 @@ func (s *PostgresStore) ReleaseLegalHold(ctx context.Context, tenantID, holdID, 
 }
 
 func scanLegalHold(row pgx.Row) (map[string]any, error) {
-	var id, scopeType, status, registeredAt, reviewAfter string
-	var scopeID, reviewedAt, releasedAt *string
-	var expiresAt *time.Time
+	var id, scopeType, status string
+	var registeredAt, reviewAfter time.Time
+	var scopeID *string
+	var expiresAt, reviewedAt, releasedAt *time.Time
 	var categories []string
 	if err := row.Scan(&id, &scopeType, &scopeID, &categories, &status,
 		&registeredAt, &reviewAfter, &expiresAt, &reviewedAt, &releasedAt); err != nil {
@@ -200,12 +201,13 @@ func scanLegalHold(row pgx.Row) (map[string]any, error) {
 	var scopeValue, expiryValue, reviewedValue, releasedValue any
 	if scopeID != nil { scopeValue = *scopeID }
 	if expiresAt != nil { expiryValue = expiresAt.UTC().Format(time.RFC3339Nano) }
-	if reviewedAt != nil { reviewedValue = *reviewedAt }
-	if releasedAt != nil { releasedValue = *releasedAt }
+	if reviewedAt != nil { reviewedValue = reviewedAt.UTC().Format(time.RFC3339Nano) }
+	if releasedAt != nil { releasedValue = releasedAt.UTC().Format(time.RFC3339Nano) }
 	return map[string]any{
 		"hold_id": id, "scope_type": scopeType, "scope_id": scopeValue,
 		"data_categories": categories, "state": state,
-		"registered_at": registeredAt, "review_after": reviewAfter,
+		"registered_at": registeredAt.UTC().Format(time.RFC3339Nano),
+		"review_after": reviewAfter.UTC().Format(time.RFC3339Nano),
 		"expires_at": expiryValue, "reviewed_at": reviewedValue, "released_at": releasedValue,
 	}, nil
 }
