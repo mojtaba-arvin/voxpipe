@@ -164,3 +164,29 @@ func TestErasureResponseReportsHeldLegalHoldAsRetentionException(t *testing.T) {
 		t.Fatalf("active legal hold must prevent end-to-end completion: %#v", response)
 	}
 }
+
+
+func TestErasureResponseReportsProviderHoldAsRetentionException(t *testing.T) {
+	legalHold := map[string]any{
+		"state": "not_required",
+		"reason_code": "NO_APPLICABLE_LEGAL_HOLD",
+		"evidence_source": "legal_hold_registry",
+	}
+	providerHold := map[string]any{
+		"state": "active",
+		"reason_code": "ACTIVE_PROVIDER_DATA_HOLD",
+		"evidence_source": "legal_hold_registry",
+	}
+	response := erasureResponse(
+		"11111111-1111-4111-8111-111111111111",
+		"22222222-2222-4222-8222-222222222222",
+		"completed", nil, nil, 1, "", nil, "not_required", legalHold, providerHold,
+	)
+	if response["end_to_end_state"] != "retention_exception" {
+		t.Fatalf("active provider hold must prevent end-to-end completion: %#v", response)
+	}
+	status, ok := response["legal_hold"].(map[string]any)
+	if !ok || status["provider_state"] != "active" {
+		t.Fatalf("provider legal hold status not exposed: %#v", response["legal_hold"])
+	}
+}
