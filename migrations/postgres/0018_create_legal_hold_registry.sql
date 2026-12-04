@@ -53,7 +53,8 @@ CREATE TABLE legal_holds (
             AND released_at IS NULL
             AND released_by_actor_ref IS NULL
             AND release_reason_code IS NULL)
-    )
+    ),
+    CONSTRAINT uq_legal_holds_tenant_id UNIQUE (tenant_id, hold_id)
 );
 
 CREATE INDEX idx_legal_holds_tenant_scope
@@ -67,13 +68,15 @@ CREATE INDEX idx_legal_holds_tenant_active_expiry
 CREATE TABLE legal_hold_events (
     event_id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
-    hold_id UUID NOT NULL REFERENCES legal_holds (hold_id),
+    hold_id UUID NOT NULL,
     event_type TEXT NOT NULL CHECK (event_type IN ('registered', 'reviewed', 'released')),
     actor_ref TEXT NOT NULL CHECK (actor_ref ~ '^[a-f0-9]{64}$'),
     metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (
         metadata - ARRAY['scope_type', 'category_count', 'review_after', 'expires_at', 'release_reason_code']::text[] = '{}'::jsonb
     ),
-    occurred_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT fk_legal_hold_events_tenant_hold
+        FOREIGN KEY (tenant_id, hold_id) REFERENCES legal_holds (tenant_id, hold_id)
 );
 
 CREATE INDEX idx_legal_hold_events_tenant_hold
@@ -94,9 +97,10 @@ CREATE POLICY legal_hold_events_tenant_isolation ON legal_hold_events
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'voxpipe_app') THEN
-        GRANT SELECT, INSERT, UPDATE ON legal_holds TO voxpipe_app;
-        GRANT SELECT, INSERT ON legal_hold_events TO voxpipe_app;
-        REVOKE UPDATE, DELETE, TRUNCATE ON legal_hold_events FROM voxpipe_app;
-        REVOKE DELETE, TRUNCATE ON legal_holds FROM voxpipe_app;
+        EXECUTE 'GRANT SELECT, INSERT ON legal_holds TO voxpipe_app';
+        EXECUTE 'GRANT UPDATE (review_after, reviewed_at, reviewed_by_actor_ref, status, released_by_actor_ref, released_at, release_reason_code) ON legal_holds TO voxpipe_app';
+        EXECUTE 'GRANT SELECT, INSERT ON legal_hold_events TO voxpipe_app';
+        EXECUTE 'REVOKE UPDATE, DELETE, TRUNCATE ON legal_hold_events FROM voxpipe_app';
+        EXECUTE 'REVOKE DELETE, TRUNCATE ON legal_holds FROM voxpipe_app';
     END IF;
 END $$;
