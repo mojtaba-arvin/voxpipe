@@ -300,20 +300,17 @@ func erasureResponse(id, sessionID, state string, requestedAt, completedAt *stri
         publicState = "in_progress"
     }
     endToEndState := "pending"
-    if publicState == "failed" {
+    if publicState == "failed" || providerState == "failed" {
         endToEndState = "failed"
+    } else if legalHold["state"] == "active" {
+        endToEndState = "retention_exception"
     } else if publicState == "completed" {
-        if providerState == "failed" {
-            endToEndState = "failed"
-        } else if providerState == "pending" {
+        if providerState == "pending" {
             endToEndState = "pending"
         } else {
-            // Provider metadata, backups and legal holds are independently tracked.
+            // Provider metadata and backups are independently tracked.
             // Unknown or policy-retained copies prevent end-to-end completion.
             endToEndState = "retention_exception"
-            if legalHold["state"] == "active" {
-                endToEndState = "retention_exception"
-            }
         }
     }
     result := map[string]any{
