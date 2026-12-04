@@ -12,6 +12,7 @@ RUN set -eux; \
     go version -m /out/gosu
 
 FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS pgbackrest-build
+COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 ARG PG_BACKREST_COMMIT=46cdca625a73403cad4774d97354a1fac1e91e51
 RUN set -eux; \
     printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
