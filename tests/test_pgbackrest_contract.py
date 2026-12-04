@@ -20,7 +20,7 @@ class PgBackRestContractTests(unittest.TestCase):
         self.assertIn("repo1-cipher-type=aes-256-cbc", config)
         self.assertIn("repo1-retention-full=2", config)
         self.assertIn("repo1-retention-archive=2", config)
-        self.assertIn("archive-async", config) is False
+        self.assertNotIn("archive-async", config)
 
     def test_backup_profile_archives_wal_and_uses_separate_restore_volume(self):
         compose = (ROOT / "compose.backup.yaml").read_text(encoding="utf-8")
