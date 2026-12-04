@@ -286,7 +286,15 @@ func aggregateProviderRetentionState(events []map[string]any) string {
     }
 }
 
-func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string, providerRetention []map[string]any, providerState string, legalHold map[string]any) map[string]any {
+func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string, providerRetention []map[string]any, providerState string, legalHolds ...map[string]any) map[string]any {
+    legalHold := map[string]any{
+        "state": "unknown",
+        "reason_code": "LEGAL_HOLD_REGISTRY_UNAVAILABLE",
+        "evidence_source": "registry_unavailable",
+    }
+    if len(legalHolds) > 0 && legalHolds[0] != nil {
+        legalHold = legalHolds[0]
+    }
     publicState := state
     if state == "processing" {
         publicState = "in_progress"
