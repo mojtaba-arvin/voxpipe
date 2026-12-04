@@ -60,7 +60,7 @@ Migration `0018_create_legal_hold_registry.sql` adds a tenant-scoped registry an
 
 The registry stores opaque actor references and the protected reason reference separately. The append-only event ledger contains only event type, actor digest and bounded lifecycle metadata; it never stores the legal reference, audio, transcript, embedding or provider payload. Expiry is derived from `expires_at`; expired and released records remain available for audit. Tenant RLS applies to both tables.
 
-Erasure responses now read the applicable tenant/session/asset hold state from this registry. Active holds prevent an end-to-end completion claim. **Asynchronous deletion-worker enforcement is a separate required gate in #353**: do not claim that a hold is fully enforced against already queued or racing worker deletion until that issue is complete and verified. Unknown remains distinct from no applicable hold.
+Erasure responses read the applicable tenant/session/asset hold state for the `audio_transcript_content` category. Active local-media holds prevent an end-to-end completion claim. **Asynchronous deletion-worker enforcement is a separate required gate in #353**: do not claim that a hold is fully enforced against queued or racing local deletion until that issue is complete and verified. Provider-only categories remain represented in the provider-retention ledger and are enforced separately in #356. Unknown remains distinct from no applicable hold.
 
 ## State model
 
