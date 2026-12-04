@@ -15,10 +15,10 @@ verify_image() {
   local arch
   for arch in amd64 arm64; do
     local platform="linux/$arch"
-    local first_image="\${image_name}:\${arch}-repro-a"
-    local second_image="\${image_name}:\${arch}-repro-b"
-    local first_inventory="$tmp_dir/\${inventory_name}.\${arch}.a.txt"
-    local second_inventory="$tmp_dir/\${inventory_name}.\${arch}.b.txt"
+    local first_image="${image_name}:${arch}-repro-a"
+    local second_image="${image_name}:${arch}-repro-b"
+    local first_inventory="$tmp_dir/${inventory_name}.${arch}.a.txt"
+    local second_inventory="$tmp_dir/${inventory_name}.${arch}.b.txt"
 
     docker buildx build --platform "$platform" --no-cache --load "$@" -f "$dockerfile" -t "$first_image" .
     docker run --rm --platform "$platform" --entrypoint /bin/sh "$first_image" -ec "dpkg-query -W -f='\${binary:Package}=\${Version}\n' | LC_ALL=C sort" > "$first_inventory"
@@ -31,7 +31,7 @@ verify_image() {
       echo "Package inventory changed between clean $platform builds of $dockerfile" >&2
       return 1
     fi
-    cp "$first_inventory" "$output_dir/\${inventory_name}.\${platform//\//-}.txt"
+    cp "$first_inventory" "$output_dir/${inventory_name}.${platform//\//-}.txt"
     docker image rm "$first_image" "$second_image" >/dev/null
   done
 }
