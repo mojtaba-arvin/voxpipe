@@ -149,7 +149,6 @@ paths:
       operationId: createLegalHold
       x-required-scope: operations:admin
       summary: Register a tenant-scoped legal hold
-      description: Stores a bounded legal reference in the protected registry. The response and audit event never expose the legal reference.
       requestBody:
         required: true
         content:
