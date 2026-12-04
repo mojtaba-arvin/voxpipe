@@ -20,6 +20,7 @@ on:
       - "scripts/configure_s3_e2e_bucket.py"
       - "scripts/validate_s3_lifecycle_policy.py"
       - "scripts/verify_s3*.py"
+      - "scripts/verify_debian_runtime_reproducibility.sh"
       - "scripts/reconcile_ingestion.py"
       - "deploy/s3/**"
       - "requirements-s3.txt"
@@ -124,7 +125,7 @@ jobs:
     if: ${{ needs.changes.outputs.s3 == 'true' }}
     name: S3-compatible storage integration
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -226,6 +227,10 @@ jobs:
           key: ${{ runner.os }}-voxpipe-buildx-${{ hashFiles('Dockerfile.worker', 'Dockerfile.api', 'requirements*.txt', 'src/**', 'migrations/**') }}
           restore-keys: |
             ${{ runner.os }}-voxpipe-buildx-
+      - name: Set up QEMU for arm64 reproducibility builds
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+        with:
+          platforms: arm64
       - name: Prepare BuildKit builder
         run: |
           mkdir -p /tmp/voxpipe-buildx-worker /tmp/voxpipe-buildx-api
