@@ -295,16 +295,16 @@ func erasureResponse(id, sessionID, state string, requestedAt, completedAt *stri
     if publicState == "failed" {
         endToEndState = "failed"
     } else if publicState == "completed" {
-        if providerState == "pending" {
+        if providerState == "failed" {
+            endToEndState = "failed"
+        } else if providerState == "pending" {
             endToEndState = "pending"
-        } else if legalHold["state"] == "active" {
-            endToEndState = "retention_exception"
         } else {
             // Provider metadata, backups and legal holds are independently tracked.
             // Unknown or policy-retained copies prevent end-to-end completion.
             endToEndState = "retention_exception"
-            if providerState == "failed" {
-                endToEndState = "failed"
+            if legalHold["state"] == "active" {
+                endToEndState = "retention_exception"
             }
         }
     }
