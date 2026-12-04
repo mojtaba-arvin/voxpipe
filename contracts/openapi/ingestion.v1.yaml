@@ -888,10 +888,10 @@ components:
         state:
           type: string
           description: Backward-compatible alias for local_state; never represents end-to-end provider or backup deletion.
-          enum: [accepted, in_progress, completed, failed]
+          enum: [accepted, in_progress, held, completed, failed]
         local_state:
           type: string
-          enum: [accepted, in_progress, completed, failed]
+          enum: [accepted, in_progress, held, completed, failed]
         end_to_end_state:
           type: string
           enum: [pending, completed, retention_exception, failed]
