@@ -1,17 +1,43 @@
-# Build a platform-matched gosu 1.20 binary from the upstream signed release assets.
-# SHA-256 values are pinned to GitHub's release asset digests for tag 1.20.
+# Rebuild the upstream gosu 1.20 source with the repository's pinned, patched Go toolchain.
 FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3 AS gosu-build
 ARG TARGETARCH
 RUN set -eux; \
-    case "$TARGETARCH" in \
-      amd64) expected="b1892636c281590f34bc63c1118f058cd9de66c4ea463772e3909672d8b302ac" ;; \
-      arm64) expected="c216cb762520edb5ab0acb21cb9bc4bcc5f1544d365e8952a21514f04ea233ee" ;; \
-      *) echo "unsupported target architecture: $TARGETARCH" >&2; exit 1 ;; \
-    esac; \
+    git clone --depth 1 --branch 1.20 https://github.com/tianon/gosu.git /src; \
+    test "$(git -C /src rev-parse HEAD)" = "29b939aa5bd4dc588af765b8248f6e39150d2565"; \
+    cd /src; \
+    go mod download; \
+    go mod verify; \
     mkdir -p /out; \
-    curl -fsSL "https://github.com/tianon/gosu/releases/download/1.20/gosu-$TARGETARCH" -o /out/gosu; \
-    printf '%s  %s\n' "$expected" /out/gosu | sha256sum -c -; \
-    chmod 0755 /out/gosu
+    CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /out/gosu .; \
+    go version -m /out/gosu
 
 FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS runtime
 COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
+COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+
+# Upgrade only the Debian base packages from a fixed snapshot. Keep the PGDG
+# PostgreSQL/pgvector packages from the pinned base image unchanged.
+RUN set -eux; \
+    printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99snapshot; \
+    for source in /etc/apt/sources.list.d/*pgdg*; do \
+      if [ -f "$source" ]; then mv "$source" "$source.disabled"; fi; \
+    done; \
+    for source in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list; do \
+      [ -f "$source" ] || continue; \
+      sed -i \
+        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\?://deb.debian.org/debian#https://snapshot.debian.org/archive/debian/20261204T080000Z#g' \
+        "$source"; \
+    done; \
+    apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3; \
+    pg_packages="$(dpkg-query -W -f='${binary:Package}\n' 'postgresql-*' 2>/dev/null || true)"; \
+    if [ -n "$pg_packages" ]; then \
+      while IFS= read -r package; do apt-mark hold "$package"; done <<< "$pg_packages"; \
+    fi; \
+    apt-get upgrade -y --no-install-recommends; \
+    if [ -n "$pg_packages" ]; then \
+      while IFS= read -r package; do apt-mark unhold "$package"; done <<< "$pg_packages"; \
+    fi; \
+    rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99snapshot; \
+    rm -f /etc/apt/sources.list.d/*.disabled
