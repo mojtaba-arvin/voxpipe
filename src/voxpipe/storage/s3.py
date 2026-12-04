@@ -274,8 +274,10 @@ class S3CompatibleObjectStore:
             next_key = response.get("NextKeyMarker")
             if not next_key:
                 raise StorageIOError("provider returned incomplete version pagination")
-            key_marker = str(next_key)
             next_version = response.get("NextVersionIdMarker")
+            if next_key == key and next_version is None:
+                raise StorageIOError("provider returned incomplete version pagination")
+            key_marker = str(next_key)
             version_marker = str(next_version) if next_version is not None else None
         return objects
 
