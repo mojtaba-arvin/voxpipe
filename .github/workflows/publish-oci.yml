@@ -134,6 +134,25 @@ jobs:
           cache-from: type=gha,scope=voxpipe-worker
           cache-to: type=gha,mode=max,scope=voxpipe-worker
 
+      - name: Build and push patched PostgreSQL/pgvector candidate index
+        id: postgres-build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.postgres
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          labels: |
+            org.opencontainers.image.title=VoxPipe PostgreSQL/pgvector
+            org.opencontainers.image.source=https://github.com/mojtaba-arvin/voxpipe
+            org.opencontainers.image.version=${{ github.event.workflow_run.head_branch }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=voxpipe-postgres
+          cache-to: type=gha,mode=max,scope=voxpipe-postgres
+
       - name: Install pinned Trivy scanner
         uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
         with:
@@ -144,14 +163,15 @@ jobs:
         env:
           API_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
           WORKER_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          POSTGRES_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
           trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$API_CANDIDATE"
           trivy image --platform linux/arm64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$API_CANDIDATE"
           trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$WORKER_CANDIDATE"
           trivy image --platform linux/arm64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$WORKER_CANDIDATE"
-          trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f"
-          trivy image --platform linux/arm64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f"
+          trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$POSTGRES_CANDIDATE"
+          trivy image --platform linux/arm64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$POSTGRES_CANDIDATE"
           trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
           trivy image --platform linux/arm64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
 
@@ -160,6 +180,7 @@ jobs:
         env:
           VOXPIPE_API_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-api@${{ steps.api-build.outputs.digest }}
           VOXPIPE_WORKER_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@${{ steps.worker-build.outputs.digest }}
+          VOXPIPE_POSTGRES_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres@${{ steps.postgres-build.outputs.digest }}
         run: |
           set -euo pipefail
           POSTGRES_PASSWORD="$(openssl rand -hex 24)"
@@ -178,7 +199,7 @@ jobs:
           trap cleanup EXIT
 
           "${compose[@]}" config --format json > "$RUNNER_TEMP/voxpipe-compose-images.json"
-          python - "$RUNNER_TEMP/voxpipe-compose-images.json" "$VOXPIPE_API_IMAGE" "$VOXPIPE_WORKER_IMAGE" <<'PY'
+          python - "$RUNNER_TEMP/voxpipe-compose-images.json" "$VOXPIPE_API_IMAGE" "$VOXPIPE_WORKER_IMAGE" "$VOXPIPE_POSTGRES_IMAGE" <<'PY'
           import json
           import sys
           from pathlib import Path
@@ -188,6 +209,7 @@ jobs:
               "bootstrap": sys.argv[3],
               "api": sys.argv[2],
               "worker": sys.argv[3],
+              "postgres": sys.argv[4],
           }
           for name, image in expected.items():
               service = config["services"][name]
@@ -231,6 +253,17 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
+      - name: Generate PostgreSQL SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres@${{ steps.postgres-build.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ github.token }}
+          format: cyclonedx-json
+          output-file: dist/voxpipe-postgres.sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
       - name: Attest API image provenance in GHCR
         id: api-attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
@@ -247,16 +280,26 @@ jobs:
           subject-digest: ${{ steps.worker-build.outputs.digest }}
           push-to-registry: true
 
+      - name: Attest PostgreSQL image provenance in GHCR
+        id: postgres-attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres
+          subject-digest: ${{ steps.postgres-build.outputs.digest }}
+          push-to-registry: true
+
       - name: Promote scanned candidate indexes to immutable version and commit tags
         id: promote
         shell: bash
         env:
           API_DIGEST: ${{ steps.api-build.outputs.digest }}
           WORKER_DIGEST: ${{ steps.worker-build.outputs.digest }}
+          POSTGRES_DIGEST: ${{ steps.postgres-build.outputs.digest }}
         run: |
           set -euo pipefail
           API_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-api"
           WORKER_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-worker"
+          POSTGRES_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-postgres"
           COMMIT_TAG="sha-${SOURCE_SHA}"
 
           image_digest() {
@@ -285,27 +328,33 @@ jobs:
           promote_tag "$API_IMAGE" "$COMMIT_TAG" "$API_DIGEST"
           promote_tag "$WORKER_IMAGE" "$RELEASE_TAG" "$WORKER_DIGEST"
           promote_tag "$WORKER_IMAGE" "$COMMIT_TAG" "$WORKER_DIGEST"
+          promote_tag "$POSTGRES_IMAGE" "$RELEASE_TAG" "$POSTGRES_DIGEST"
+          promote_tag "$POSTGRES_IMAGE" "$COMMIT_TAG" "$POSTGRES_DIGEST"
 
           api_final="$(image_digest "$API_IMAGE:$RELEASE_TAG")"
           worker_final="$(image_digest "$WORKER_IMAGE:$RELEASE_TAG")"
+          postgres_final="$(image_digest "$POSTGRES_IMAGE:$RELEASE_TAG")"
           [[ "$api_final" == "$API_DIGEST" ]] || { echo "API digest changed during promotion" >&2; exit 1; }
           [[ "$worker_final" == "$WORKER_DIGEST" ]] || { echo "Worker digest changed during promotion" >&2; exit 1; }
-          for image in "$API_IMAGE:$RELEASE_TAG" "$WORKER_IMAGE:$RELEASE_TAG"; do
+          [[ "$postgres_final" == "$POSTGRES_DIGEST" ]] || { echo "PostgreSQL digest changed during promotion" >&2; exit 1; }
+          for image in "$API_IMAGE:$RELEASE_TAG" "$WORKER_IMAGE:$RELEASE_TAG" "$POSTGRES_IMAGE:$RELEASE_TAG"; do
             raw="$(docker buildx imagetools inspect --raw "$image")"
             jq -e '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64")] | length == 1' <<<"$raw" >/dev/null
             jq -e '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "arm64")] | length == 1' <<<"$raw" >/dev/null
           done
-          printf 'api_digest=%s\nworker_digest=%s\n' "$api_final" "$worker_final" >> "$GITHUB_OUTPUT"
+          printf 'api_digest=%s\nworker_digest=%s\npostgres_digest=%s\n' "$api_final" "$worker_final" "$postgres_final" >> "$GITHUB_OUTPUT"
 
       - name: Verify GHCR provenance attestations
         shell: bash
         env:
           API_DIGEST: ${{ steps.promote.outputs.api_digest }}
           WORKER_DIGEST: ${{ steps.promote.outputs.worker_digest }}
+          POSTGRES_DIGEST: ${{ steps.promote.outputs.postgres_digest }}
         run: |
           set -euo pipefail
           gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-api@$API_DIGEST" --repo "$GITHUB_REPOSITORY"
           gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-worker@$WORKER_DIGEST" --repo "$GITHUB_REPOSITORY"
+          gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-postgres@$POSTGRES_DIGEST" --repo "$GITHUB_REPOSITORY"
 
       - name: Download successful binary release-candidate artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -320,12 +369,15 @@ jobs:
         env:
           API_DIGEST: ${{ steps.promote.outputs.api_digest }}
           WORKER_DIGEST: ${{ steps.promote.outputs.worker_digest }}
+          POSTGRES_DIGEST: ${{ steps.promote.outputs.postgres_digest }}
           API_ATTESTATION_URL: ${{ steps.api-attest.outputs.attestation-url }}
           WORKER_ATTESTATION_URL: ${{ steps.worker-attest.outputs.attestation-url }}
+          POSTGRES_ATTESTATION_URL: ${{ steps.postgres-attest.outputs.attestation-url }}
         run: |
           set -euo pipefail
           test -s dist/voxpipe-api.sbom.cdx.json
           test -s dist/voxpipe-worker.sbom.cdx.json
+          test -s dist/voxpipe-postgres.sbom.cdx.json
           test -s dist/release-candidate/SHA256SUMS
           API_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-api"
           WORKER_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-worker"
@@ -341,6 +393,10 @@ jobs:
             --arg worker_digest "$WORKER_DIGEST" \
             --arg worker_attestation "$WORKER_ATTESTATION_URL" \
             --arg worker_sbom "voxpipe-worker.sbom.cdx.json" \
+            --arg postgres_image "ghcr.io/${GHCR_OWNER}/voxpipe-postgres" \
+            --arg postgres_digest "$POSTGRES_DIGEST" \
+            --arg postgres_attestation "$POSTGRES_ATTESTATION_URL" \
+            --arg postgres_sbom "voxpipe-postgres.sbom.cdx.json" \
             --arg run_id "${{ github.event.workflow_run.id }}" \
             --arg run_url "https://github.com/$GITHUB_REPOSITORY/actions/runs/${{ github.event.workflow_run.id }}" \
             '{
@@ -349,7 +405,8 @@ jobs:
               platforms: ["linux/amd64", "linux/arm64"],
               images: {
                 api: {name: $api_image, version_tag: ($api_image + ":" + $version), commit_tag: ($api_image + ":sha-" + $commit), digest: $api_digest, sbom: $api_sbom, provenance_attestation: $api_attestation},
-                worker: {name: $worker_image, version_tag: ($worker_image + ":" + $version), commit_tag: ($worker_image + ":sha-" + $commit), digest: $worker_digest, sbom: $worker_sbom, provenance_attestation: $worker_attestation}
+                worker: {name: $worker_image, version_tag: ($worker_image + ":" + $version), commit_tag: ($worker_image + ":sha-" + $commit), digest: $worker_digest, sbom: $worker_sbom, provenance_attestation: $worker_attestation},
+                postgres: {name: $postgres_image, version_tag: ($postgres_image + ":" + $version), commit_tag: ($postgres_image + ":sha-" + $commit), digest: $postgres_digest, sbom: $postgres_sbom, provenance_attestation: $postgres_attestation}
               },
               retrieval: {published: false, reason: "Optional embedding dependency and multi-architecture runtime contract not yet accepted."},
               security: {trivy_fixable_high_critical_scan: "passed", buildkit_sbom_attestation: true, buildkit_provenance: true, github_provenance_attestation: true, non_root_uid_gid: "10001:10001"},
@@ -359,7 +416,7 @@ jobs:
                 worker_runtime: "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
               },
               compose_infrastructure: {
-                postgres: "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f",
+                postgres: ($postgres_image + "@" + $postgres_digest),
                 storage_init: "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
               }
             }' > dist/oci-release-manifest.json
@@ -370,6 +427,7 @@ jobs:
 
           - API digest: $API_DIGEST
           - Worker digest: $WORKER_DIGEST
+          - PostgreSQL/pgvector digest: $POSTGRES_DIGEST
           - Source commit: $SOURCE_SHA
           - OCI manifest, CycloneDX SBOMs, binary release artifacts and SHA256SUMS are attached below.
           - Verify image provenance with gh attestation verify oci://... before deployment.
@@ -377,7 +435,7 @@ jobs:
 
           Retrieval remains source-build-only and is not included in this release.
           EOF
-          (cd dist && sha256sum oci-release-manifest.json voxpipe-api.sbom.cdx.json voxpipe-worker.sbom.cdx.json > OCI-SHA256SUMS)
+          (cd dist && sha256sum oci-release-manifest.json voxpipe-api.sbom.cdx.json voxpipe-worker.sbom.cdx.json voxpipe-postgres.sbom.cdx.json > OCI-SHA256SUMS)
           python -m pip install --disable-pip-version-check "jsonschema==4.26.0"
           python scripts/validate_oci_release_manifest.py --manifest dist/oci-release-manifest.json
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -390,5 +448,6 @@ jobs:
             dist/oci-release-manifest.json \
             dist/voxpipe-api.sbom.cdx.json \
             dist/voxpipe-worker.sbom.cdx.json \
+            dist/voxpipe-postgres.sbom.cdx.json \
             dist/OCI-SHA256SUMS \
             --clobber
