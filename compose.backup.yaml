@@ -27,7 +27,8 @@ services:
       dockerfile: Dockerfile.postgres
     user: postgres
     profiles: ["backup"]
-    command: ["sh", "/usr/local/bin/pgbackrest_backup.sh"]
+    entrypoint: ["sh"]
+    command: ["/usr/local/bin/pgbackrest_backup.sh"]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
@@ -53,7 +54,8 @@ services:
       dockerfile: Dockerfile.postgres
     user: postgres
     profiles: ["restore"]
-    command: ["sh", "/usr/local/bin/pgbackrest_restore.sh"]
+    entrypoint: ["sh"]
+    command: ["/usr/local/bin/pgbackrest_restore.sh"]
     environment:
       PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
       PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS}
@@ -71,6 +73,7 @@ services:
       context: .
       dockerfile: Dockerfile.postgres
     profiles: ["restore-start"]
+    command: ["postgres", "-c", "archive_mode=off"]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
