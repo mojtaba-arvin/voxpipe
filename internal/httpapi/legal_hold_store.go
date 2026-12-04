@@ -55,10 +55,6 @@ func (s *PostgresStore) CreateLegalHold(ctx context.Context, tenantID, holdID, a
 		return nil, ErrConflict
 	}
 
-	var scopeID *string
-	if input.ScopeID != "" {
-		scopeID = &input.ScopeID
-	}
 	var expiresAt *string
 	if input.ExpiresAt != nil {
 		value := input.ExpiresAt.UTC().Format(time.RFC3339Nano)
@@ -72,7 +68,7 @@ func (s *PostgresStore) CreateLegalHold(ctx context.Context, tenantID, holdID, a
 			 owner_actor_ref, registered_at, review_after, expires_at)
 		VALUES ($1::uuid, $2::uuid, $3, nullif($4,'')::uuid, $5, $6, $7, $8, $9, nullif($10,'')::timestamptz)
 		RETURNING hold_id::text, scope_type, scope_id::text, data_categories, status,
-			registered_at::text, review_after::text, expires_at::text,
+			registered_at::text, review_after::text, expires_at,
 			reviewed_at::text, released_at::text
 	`, holdID, tenantID, input.ScopeType, input.ScopeID, input.DataCategories,
 		input.ReasonReference, actorRef, registeredAt, input.ReviewAfter, expiresAt)
@@ -190,21 +186,20 @@ func (s *PostgresStore) ReleaseLegalHold(ctx context.Context, tenantID, holdID, 
 
 func scanLegalHold(row pgx.Row) (map[string]any, error) {
 	var id, scopeType, status, registeredAt, reviewAfter string
-	var scopeID, expiresAt, reviewedAt, releasedAt *string
+	var scopeID, reviewedAt, releasedAt *string
+	var expiresAt *time.Time
 	var categories []string
 	if err := row.Scan(&id, &scopeType, &scopeID, &categories, &status,
 		&registeredAt, &reviewAfter, &expiresAt, &reviewedAt, &releasedAt); err != nil {
 		return nil, err
 	}
 	state := status
-	if status == "active" && expiresAt != nil {
-		if expiry, err := time.Parse(time.RFC3339Nano, *expiresAt); err == nil && !expiry.After(time.Now().UTC()) {
-			state = "expired"
-		}
+	if status == "active" && expiresAt != nil && !expiresAt.After(time.Now().UTC()) {
+		state = "expired"
 	}
 	var scopeValue, expiryValue, reviewedValue, releasedValue any
 	if scopeID != nil { scopeValue = *scopeID }
-	if expiresAt != nil { expiryValue = *expiresAt }
+	if expiresAt != nil { expiryValue = expiresAt.UTC().Format(time.RFC3339Nano) }
 	if reviewedAt != nil { reviewedValue = *reviewedAt }
 	if releasedAt != nil { releasedValue = *releasedAt }
 	return map[string]any{
