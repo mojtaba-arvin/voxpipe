@@ -415,7 +415,7 @@ class BatchIngestionServiceTests(unittest.TestCase):
 
         self.service._repository = OrderedRepository()
         self.service._object_store = OrderedObjectStore()
-        self.assertFalse(self.service._cleanup_artifacts(self.tenant_id, "asset-id", "object-key"))
+        self.assertFalse(self.service._cleanup_artifacts(self.tenant_id, "session-id", "asset-id", "object-key"))
         self.assertEqual(events, ["object", "metadata"])
 
     def test_compensation_retains_metadata_when_object_delete_fails(self) -> None:
