@@ -14,13 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class OCIDistributionContractTests(unittest.TestCase):
     def test_all_dockerfiles_pin_multiarch_base_image_digests(self) -> None:
-        for name in ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.retrieval"):
+        for name in ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.retrieval", "Dockerfile.postgres"):
             with self.subTest(dockerfile=name):
                 content = (ROOT / name).read_text(encoding="utf-8")
-                base_refs = re.findall(r"(?m)^FROM\s+(\S+)", content)
+                base_refs = re.findall(r"(?m)^FROM(?:\s+--platform=\S+)?\s+(\S+)", content)
                 self.assertTrue(base_refs)
                 self.assertTrue(all(re.search(r"@sha256:[0-9a-f]{64}$", ref) for ref in base_refs))
-                self.assertIn("USER 10001:10001", content)
+                if name != "Dockerfile.postgres":
+                    self.assertIn("USER 10001:10001", content)
 
     def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None:
         api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
@@ -49,6 +50,7 @@ class OCIDistributionContractTests(unittest.TestCase):
         )
         self.assertIn("steps.api-build.outputs.digest", smoke["env"]["VOXPIPE_API_IMAGE"])
         self.assertIn("steps.worker-build.outputs.digest", smoke["env"]["VOXPIPE_WORKER_IMAGE"])
+        self.assertIn("steps.postgres-build.outputs.digest", smoke["env"]["VOXPIPE_POSTGRES_IMAGE"])
         self.assertIn("compose.yaml -f compose.images.yaml", smoke["run"])
         self.assertIn("config --format json", smoke["run"])
         self.assertIn("up -d --wait --wait-timeout 180", smoke["run"])
@@ -66,6 +68,7 @@ class OCIDistributionContractTests(unittest.TestCase):
             ("bootstrap", "VOXPIPE_WORKER_IMAGE"),
             ("api", "VOXPIPE_API_IMAGE"),
             ("worker", "VOXPIPE_WORKER_IMAGE"),
+            ("postgres", "VOXPIPE_POSTGRES_IMAGE"),
         ):
             with self.subTest(service=service):
                 self.assertIsNotNone(base["services"][service]["build"])
@@ -73,7 +76,8 @@ class OCIDistributionContractTests(unittest.TestCase):
                 self.assertIn(variable, overlay["services"][service]["image"])
                 self.assertIn("@sha256", overlay["services"][service]["image"])
                 self.assertEqual(overlay["services"][service]["pull_policy"], "always")
-        self.assertIn("@sha256:", base["services"]["postgres"]["image"])
+        self.assertIn("@sha256:", overlay["services"]["postgres"]["image"])
+        self.assertIsNotNone(base["services"]["postgres"]["build"])
         self.assertIn("@sha256:", base["services"]["storage-init"]["image"])
         retrieval = overlay["services"]["retrieval"]
         self.assertEqual(retrieval["profiles"], ["retrieval-local-build"])
@@ -112,8 +116,8 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("aquasecurity/setup-trivy@", workflow)
         self.assertEqual(workflow.count("--platform linux/amd64"), 4)
         self.assertEqual(workflow.count("--platform linux/arm64"), 4)
-        self.assertEqual(workflow.count("docker/build-push-action@"), 2)
-        self.assertEqual(workflow.count("actions/attest-build-provenance@"), 2)
+        self.assertEqual(workflow.count("docker/build-push-action@"), 3)
+        self.assertEqual(workflow.count("actions/attest-build-provenance@"), 3)
 
     def test_all_external_actions_are_full_commit_pinned(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
@@ -154,6 +158,14 @@ class OCIDistributionContractTests(unittest.TestCase):
                     "sbom": "voxpipe-worker.sbom.cdx.json",
                     "provenance_attestation": "https://github.com/mojtaba-arvin/voxpipe/attestations/2",
                 },
+                "postgres": {
+                    "name": "ghcr.io/mojtaba-arvin/voxpipe-postgres",
+                    "version_tag": "ghcr.io/mojtaba-arvin/voxpipe-postgres:v1.2.3",
+                    "commit_tag": "ghcr.io/mojtaba-arvin/voxpipe-postgres:sha-" + "a" * 40,
+                    "digest": "sha256:" + "d" * 64,
+                    "sbom": "voxpipe-postgres.sbom.cdx.json",
+                    "provenance_attestation": "https://github.com/mojtaba-arvin/voxpipe/attestations/3",
+                },
             },
             "retrieval": {
                 "published": False,
@@ -170,9 +182,11 @@ class OCIDistributionContractTests(unittest.TestCase):
                 "api_builder": "golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3",
                 "api_runtime": "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
                 "worker_runtime": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+                "postgres_gosu_builder": "golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3",
+                "postgres_runtime": "pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8",
             },
             "compose_infrastructure": {
-                "postgres": "pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f",
+                "postgres": "ghcr.io/mojtaba-arvin/voxpipe-postgres@sha256:" + "e" * 64,
                 "storage_init": "busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e",
             },
         }
