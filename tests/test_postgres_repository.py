@@ -1100,6 +1100,9 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                 (str(uuid4()), tenant_a, hold_id, actor_ref),
             )
 
+        with self.assertRaises(IngestionRepositoryConflict):
+            self.repository.delete_asset(tenant_a, asset_a["asset_id"])
+
         with tempfile.TemporaryDirectory() as temporary:
             object_store = LocalFilesystemObjectStore(Path(temporary) / "objects")
             object_store.put(object_key, io.BytesIO(b"audio"))
