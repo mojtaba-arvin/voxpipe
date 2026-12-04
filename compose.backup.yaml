@@ -4,6 +4,7 @@
 # Start restored instance separately: add --profile restore-start and start postgres-restore.
 services:
   postgres:
+    image: voxpipe-postgres-backup:local
     command:
       - postgres
       - -c
