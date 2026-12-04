@@ -1,0 +1,96 @@
+# Local encrypted PostgreSQL backup and isolated point-in-time restore profile.
+# Run backup: docker compose -f compose.yaml -f compose.backup.yaml --profile backup run --rm backup
+# Run restore: docker compose -f compose.yaml -f compose.backup.yaml --profile restore run --rm restore
+# Start restored instance separately: add --profile restore-start and start postgres-restore.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=voxpipe archive-push %p
+      - -c
+      - archive_timeout=60s
+    environment:
+      PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
+      PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS to a high-entropy secret}
+    volumes:
+      - postgres_socket:/var/run/postgresql
+      - pgbackrest_repo:/var/lib/pgbackrest
+      - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+
+  backup:
+    image: voxpipe-postgres-backup:local
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    user: postgres
+    profiles: ["backup"]
+    command: ["sh", "/usr/local/bin/pgbackrest_backup.sh"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: voxpipe_dev
+      PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
+      PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS}
+      VOXPIPE_BACKUP_TYPE: ${VOXPIPE_BACKUP_TYPE:-full}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:ro
+      - postgres_socket:/var/run/postgresql
+      - pgbackrest_repo:/var/lib/pgbackrest
+      - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ./scripts/pgbackrest_backup.sh:/usr/local/bin/pgbackrest_backup.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  restore:
+    image: voxpipe-postgres-backup:local
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    user: postgres
+    profiles: ["restore"]
+    command: ["sh", "/usr/local/bin/pgbackrest_restore.sh"]
+    environment:
+      PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
+      PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS}
+      VOXPIPE_RESTORE_TARGET_TIME: ${VOXPIPE_RESTORE_TARGET_TIME:?set an ISO-8601 restore target with timezone}
+    volumes:
+      - postgres_restore_data:/var/lib/postgresql/data
+      - pgbackrest_repo:/var/lib/pgbackrest
+      - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ./scripts/pgbackrest_restore.sh:/usr/local/bin/pgbackrest_restore.sh:ro
+    restart: "no"
+
+  postgres-restore:
+    image: voxpipe-postgres-backup:local
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    profiles: ["restore-start"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: voxpipe_dev
+      PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
+      PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS}
+    volumes:
+      - postgres_restore_data:/var/lib/postgresql/data
+      - postgres_restore_socket:/var/run/postgresql
+      - pgbackrest_repo:/var/lib/pgbackrest
+      - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d voxpipe_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+volumes:
+  postgres_socket:
+  pgbackrest_repo:
+  postgres_restore_data:
+  postgres_restore_socket:
