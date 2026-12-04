@@ -114,6 +114,20 @@ def main() -> None:
         ]
         subprocess.run(restore_command, cwd=ROOT, env=restore_env, text=True, check=True)
         compose("--profile", "restore-start", "up", "-d", "--wait", "--wait-timeout", "180", "postgres-restore")
+        recovery_deadline = time.monotonic() + 120
+        while time.monotonic() < recovery_deadline:
+            recovery_state = compose(
+                "--profile", "restore-start",
+                "exec", "-T", "postgres-restore",
+                "psql", "-X", "-A", "-t", "-U", "postgres", "-d", "voxpipe_dev",
+                "-c", "SELECT pg_is_in_recovery();",
+                capture=True,
+            ).stdout.strip()
+            if recovery_state == "f":
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError("restored PostgreSQL did not finish point-in-time recovery")
         restored_values = compose(
             "--profile", "restore-start",
             "exec", "-T", "postgres-restore",
