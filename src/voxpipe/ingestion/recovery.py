@@ -153,82 +153,90 @@ class IngestionOrphanReconciler:
             error_code: str | None = None
             failure_stage = "load_session"
             try:
-                session = self._repository.get_session(tenant, session_id)
-                if session is None:
-                    raise ValueError("erasure session metadata is missing")
-                failure_stage = "delete_staging"
-                reference = session.get("staging_reference")
-                if reference:
-                    backend = session.get("staging_backend", "local")
-                    if backend == "local":
-                        if self._staging_root is None:
-                            raise ValueError("local staging root is not configured")
-                        staging_deleted = remove_staged_source(
-                            self._staging_root, tenant, session_id, reference,
-                            include_temporary=True,
+                with self._repository.erasure_guard(tenant, session_id, asset_id):
+                    if self._repository.has_active_legal_hold(tenant, session_id, asset_id):
+                        deferred = self._repository.defer_erasure_for_legal_hold(
+                            tenant, erasure_id, worker_id, now_text,
                         )
-                    elif backend == "s3_compatible":
-                        expected = f"staging/v1/{tenant}/{session_id}/source"
-                        if self._storage_provider != "s3_compatible" or reference != expected:
-                            raise ValueError("S3 staging reference does not match the session identity")
-                        self._object_store.delete(reference)
-                        try:
-                            self._object_store.head(reference)
-                        except ObjectNotFoundError:
-                            staging_deleted = True
+                        if not deferred:
+                            raise RuntimeError("erasure lease was lost while deferring for legal hold")
+                        continue
+                    session = self._repository.get_session(tenant, session_id)
+                    if session is None:
+                        raise ValueError("erasure session metadata is missing")
+                    failure_stage = "delete_staging"
+                    reference = session.get("staging_reference")
+                    if reference:
+                        backend = session.get("staging_backend", "local")
+                        if backend == "local":
+                            if self._staging_root is None:
+                                raise ValueError("local staging root is not configured")
+                            staging_deleted = remove_staged_source(
+                                self._staging_root, tenant, session_id, reference,
+                                include_temporary=True,
+                            )
+                        elif backend == "s3_compatible":
+                            expected = f"staging/v1/{tenant}/{session_id}/source"
+                            if self._storage_provider != "s3_compatible" or reference != expected:
+                                raise ValueError("S3 staging reference does not match the session identity")
+                            self._object_store.delete(reference)
+                            try:
+                                self._object_store.head(reference)
+                            except ObjectNotFoundError:
+                                staging_deleted = True
+                            else:
+                                raise OSError("staging object remains after delete")
                         else:
-                            raise OSError("staging object remains after delete")
-                    else:
-                        raise ValueError("unsupported staging backend")
+                            raise ValueError("unsupported staging backend")
 
-                if asset_id:
-                    failure_stage = "delete_source_object"
-                    asset = self._repository.get_asset(tenant, asset_id)
-                    storage = (asset or {}).get("storage") or {}
-                    object_key = storage.get("object_key") or f"tenant/{tenant}/assets/{asset_id}/source"
-                    self._object_store.delete(object_key)
-                    try:
-                        self._object_store.head(object_key)
-                    except ObjectNotFoundError:
-                        object_deleted = True
-                    else:
-                        raise OSError("durable object remains after delete")
+                    if asset_id:
+                        failure_stage = "delete_source_object"
+                        asset = self._repository.get_asset(tenant, asset_id)
+                        storage = (asset or {}).get("storage") or {}
+                        object_key = storage.get("object_key") or f"tenant/{tenant}/assets/{asset_id}/source"
+                        self._object_store.delete(object_key)
+                        try:
+                            self._object_store.head(object_key)
+                        except ObjectNotFoundError:
+                            object_deleted = True
+                        else:
+                            raise OSError("durable object remains after delete")
 
-                    failure_stage = "delete_asset_metadata"
-                    asset_deleted = self._repository.delete_asset(tenant, asset_id)
-                    if self._repository.get_asset(tenant, asset_id) is not None:
-                        raise OSError("asset metadata remains after delete")
-                failure_stage = "record_completion_audit"
-                self._repository.record_audit_event(
-                    tenant, session_id, asset_id, "asset.erasure_local_data_verified", "succeeded", None,
-                    {"staging_deleted": staging_deleted, "asset_deleted": asset_deleted,
-                     "object_deleted": object_deleted},
-                )
-                # Replace the session payload with a minimal tombstone so source
-                # metadata, checksums and private staging references do not linger.
-                tombstone = {
-                    "schema_version": "1.0.0",
-                    "session_id": session_id,
-                    "tenant_id": tenant,
-                    "state": "cancelled",
-                    "erasure_id": erasure_id,
-                    "erasure_requested_at": session.get("erasure_requested_at"),
-                    "erasure_completed_at": now_text,
-                    "staging_cleanup_completed_at": now_text,
-                    "updated_at": now_text,
-                }
-                failure_stage = "redact_session"
-                self._repository.update_session(
-                    tenant, session_id, session["state"], tombstone,
-                )
-                failure_stage = "finalize_ledger"
-                finished = self._repository.finish_erasure(
-                    tenant, erasure_id, worker_id,
-                    completed=True, error_code=None, now=now_text, retry_at=now_text,
-                )
-                if not finished:
-                    raise RuntimeError("erasure lease was lost before completion was recorded")
-                completed += 1
+                        failure_stage = "delete_asset_metadata"
+                        asset_deleted = self._repository.delete_asset(tenant, asset_id)
+                        if self._repository.get_asset(tenant, asset_id) is not None:
+                            raise OSError("asset metadata remains after delete")
+                    failure_stage = "record_completion_audit"
+                    self._repository.record_audit_event(
+                        tenant, session_id, asset_id, "asset.erasure_local_data_verified", "succeeded", None,
+                        {"staging_deleted": staging_deleted, "asset_deleted": asset_deleted,
+                         "object_deleted": object_deleted},
+                    )
+                    # Replace the session payload with a minimal tombstone so source
+                    # metadata, checksums and private staging references do not linger.
+                    tombstone = {
+                        "schema_version": "1.0.0",
+                        "session_id": session_id,
+                        "tenant_id": tenant,
+                        "state": "cancelled",
+                        "erasure_id": erasure_id,
+                        "erasure_requested_at": session.get("erasure_requested_at"),
+                        "erasure_completed_at": now_text,
+                        "staging_cleanup_completed_at": now_text,
+                        "updated_at": now_text,
+                    }
+                    failure_stage = "redact_session"
+                    self._repository.update_session(
+                        tenant, session_id, session["state"], tombstone,
+                    )
+                    failure_stage = "finalize_ledger"
+                    finished = self._repository.finish_erasure(
+                        tenant, erasure_id, worker_id,
+                        completed=True, error_code=None, now=now_text, retry_at=now_text,
+                    )
+                    if not finished:
+                        raise RuntimeError("erasure lease was lost before completion was recorded")
+                    completed += 1
             except Exception as error:
                 error_code = "ASSET_ERASURE_CLEANUP_FAILED"
                 errors += 1
