@@ -164,6 +164,10 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             schemas["LegalHoldStatus"]["properties"]["state"]["enum"],
             ["unknown", "active", "released", "expired", "not_required"],
         )
+        self.assertEqual(
+            schemas["LegalHoldStatus"]["properties"]["provider_state"]["enum"],
+            ["unknown", "active", "released", "expired", "not_required"],
+        )
 
     def test_legal_hold_deferral_is_a_documented_local_erasure_state(self) -> None:
         erasure = self.spec["components"]["schemas"]["ErasureStatus"]["properties"]
