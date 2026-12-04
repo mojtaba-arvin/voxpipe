@@ -263,14 +263,44 @@ class PostgresIngestionRepository:
         return self._payload(row["payload"]) if row else None
 
     def delete_asset(self, tenant_id: str, asset_id: str) -> bool:
-        with self._tenant_connection(tenant_id) as connection:
+        tenant = self._required_tenant(tenant_id)
+        with self._tenant_connection(tenant) as connection:
+            asset = connection.execute(
+                """
+                SELECT payload->>'session_id' AS session_id
+                FROM audio_assets
+                WHERE tenant_id = %s AND asset_id = %s
+                FOR UPDATE
+                """,
+                (tenant, asset_id),
+            ).fetchone()
+            if asset is None:
+                return False
+            held = connection.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM legal_holds
+                    WHERE tenant_id = %s AND status = 'active'
+                      AND (expires_at IS NULL OR expires_at > now())
+                      AND 'audio_transcript_content' = ANY(data_categories)
+                      AND (
+                          scope_type = 'tenant'
+                          OR (scope_type = 'session' AND scope_id = nullif(%s, '')::uuid)
+                          OR (scope_type = 'asset' AND scope_id = %s::uuid)
+                      )
+                ) AS active
+                """,
+                (tenant, asset["session_id"] or "", asset_id),
+            ).fetchone()
+            if held["active"]:
+                raise IngestionRepositoryConflict("active legal hold blocks asset deletion")
             row = connection.execute(
                 """
                 DELETE FROM audio_assets
                 WHERE tenant_id = %s AND asset_id = %s
                 RETURNING asset_id
                 """,
-                (tenant_id, asset_id),
+                (tenant, asset_id),
             ).fetchone()
         return row is not None
 
