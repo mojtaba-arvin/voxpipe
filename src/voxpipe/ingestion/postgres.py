@@ -406,12 +406,27 @@ class PostgresIngestionRepository:
                 WHERE tenant_id = %s AND (
                     (state = 'accepted' AND available_at <= %s::timestamptz)
                     OR (state = 'processing' AND lease_expires_at <= %s::timestamptz)
+                    OR (
+                        state = 'held'
+                        AND NOT EXISTS (
+                            SELECT 1 FROM legal_holds h
+                            WHERE h.tenant_id = ingestion_erasures.tenant_id
+                              AND h.status = 'active'
+                              AND (h.expires_at IS NULL OR h.expires_at > %s::timestamptz)
+                              AND 'audio_transcript_content' = ANY(h.data_categories)
+                              AND (
+                                  h.scope_type = 'tenant'
+                                  OR (h.scope_type = 'session' AND h.scope_id = ingestion_erasures.session_id)
+                                  OR (h.scope_type = 'asset' AND h.scope_id = ingestion_erasures.asset_id)
+                              )
+                        )
+                    )
                 )
                 ORDER BY requested_at ASC
                 LIMIT %s
                 FOR UPDATE SKIP LOCKED
                 """,
-                (tenant, now, now, limit),
+                (tenant, now, now, now, limit),
             ).fetchall()
             claimed: list[dict[str, Any]] = []
             for row in rows:
@@ -1020,6 +1035,80 @@ class PostgresIngestionRepository:
                 (tenant_id,),
             )
             yield connection
+
+    @contextmanager
+    def erasure_guard(
+        self, tenant_id: str, session_id: str, asset_id: str | None = None,
+    ) -> Iterator[None]:
+        """Serialize destructive cleanup against tenant/session/asset hold registration."""
+        tenant = self._required_tenant(tenant_id)
+        keys = [tenant + ":tenant", tenant + ":session:" + session_id]
+        if asset_id:
+            keys.append(tenant + ":asset:" + asset_id)
+        with self._tenant_connection(tenant) as connection:
+            acquired: list[str] = []
+            try:
+                for key in keys:
+                    connection.execute(
+                        "SELECT pg_advisory_lock(hashtextextended(%s, 0))",
+                        (key,),
+                    )
+                    acquired.append(key)
+                yield
+            finally:
+                for key in reversed(acquired):
+                    try:
+                        connection.execute(
+                            "SELECT pg_advisory_unlock(hashtextextended(%s, 0))",
+                            (key,),
+                        )
+                    except Exception:
+                        # Closing the connection also releases session-level locks.
+                        pass
+
+    def has_active_legal_hold(
+        self, tenant_id: str, session_id: str, asset_id: str | None = None,
+    ) -> bool:
+        tenant = self._required_tenant(tenant_id)
+        with self._tenant_connection(tenant) as connection:
+            row = connection.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM legal_holds
+                    WHERE tenant_id = %s
+                      AND status = 'active'
+                      AND (expires_at IS NULL OR expires_at > now())
+                      AND 'audio_transcript_content' = ANY(data_categories)
+                      AND (
+                          scope_type = 'tenant'
+                          OR (scope_type = 'session' AND scope_id = %s::uuid)
+                          OR (scope_type = 'asset' AND scope_id = nullif(%s, '')::uuid)
+                      )
+                ) AS active
+                """,
+                (tenant, session_id, asset_id or ""),
+            ).fetchone()
+        return bool(row["active"])
+
+    def defer_erasure_for_legal_hold(
+        self, tenant_id: str, erasure_id: str, worker_id: str, now: str,
+    ) -> bool:
+        tenant = self._required_tenant(tenant_id)
+        with self._tenant_connection(tenant) as connection:
+            row = connection.execute(
+                """
+                UPDATE ingestion_erasures
+                SET state='held', lease_owner=NULL, lease_expires_at=NULL,
+                    last_error_code='LEGAL_HOLD_ACTIVE',
+                    available_at=%s::timestamptz, updated_at=%s::timestamptz
+                WHERE tenant_id=%s AND erasure_id=%s
+                  AND state='processing' AND lease_owner=%s::uuid
+                RETURNING erasure_id
+                """,
+                (now, now, tenant, erasure_id, worker_id),
+            ).fetchone()
+        return row is not None
 
     @staticmethod
     def _required_tenant(tenant_id: str | None) -> str:
