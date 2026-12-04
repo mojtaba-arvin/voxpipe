@@ -37,13 +37,14 @@ Use a dedicated backup bucket, not the active VoxPipe media bucket. Configure bu
 export VOXPIPE_BACKUP_CIPHER_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
 export VOXPIPE_BACKUP_S3_BUCKET="voxpipe-backups"
 export VOXPIPE_BACKUP_S3_ENDPOINT="s3.example.net"
+export VOXPIPE_BACKUP_S3_PORT="443"
 export VOXPIPE_BACKUP_S3_REGION="eu-central-1"
 export VOXPIPE_BACKUP_S3_ACCESS_KEY_ID="..."
 export VOXPIPE_BACKUP_S3_SECRET_ACCESS_KEY="..."
 docker compose -f compose.yaml -f compose.backup.yaml -f compose.backup.s3.yaml --profile backup run --rm backup
 ```
 
-The endpoint is a hostname (and optional port), without an `https://` prefix. Path-style addressing is the default for S3-compatible services. Set `VOXPIPE_BACKUP_S3_VERIFY_TLS=n` only for an explicitly trusted local test endpoint.
+The endpoint is a hostname without an `https://` prefix; set its port separately with `VOXPIPE_BACKUP_S3_PORT` (443 by default). Path-style addressing is the default for S3-compatible services. Set `VOXPIPE_BACKUP_S3_VERIFY_TLS=n` only for an explicitly trusted local test endpoint.
 
 For published-image mode, also include `compose.images.yaml` and `compose.backup.images.yaml`; set `VOXPIPE_POSTGRES_IMAGE` to the PostgreSQL image's GHCR digest from the release manifest.
 
