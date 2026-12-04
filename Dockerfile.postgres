@@ -1,0 +1,17 @@
+# Build a platform-matched gosu 1.20 binary from the upstream signed release assets.
+# SHA-256 values are pinned to GitHub's release asset digests for tag 1.20.
+FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3 AS gosu-build
+ARG TARGETARCH
+RUN set -eux; \
+    case "$TARGETARCH" in \
+      amd64) expected="b1892636c281590f34bc63c1118f058cd9de66c4ea463772e3909672d8b302ac" ;; \
+      arm64) expected="c216cb762520edb5ab0acb21cb9bc4bcc5f1544d365e8952a21514f04ea233ee" ;; \
+      *) echo "unsupported target architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    mkdir -p /out; \
+    curl -fsSL "https://github.com/tianon/gosu/releases/download/1.20/gosu-$TARGETARCH" -o /out/gosu; \
+    printf '%s  %s\n' "$expected" /out/gosu | sha256sum -c -; \
+    chmod 0755 /out/gosu
+
+FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS runtime
+COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
