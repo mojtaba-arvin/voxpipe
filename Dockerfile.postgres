@@ -16,9 +16,6 @@ COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-cert
 ARG PG_BACKREST_COMMIT=46cdca625a73403cad4774d97354a1fac1e91e51
 RUN set -eux; \
     printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
-    for source in /etc/apt/sources.list.d/*pgdg*; do \
-      if [ -f "$source" ]; then mv "$source" "$source.disabled"; fi; \
-    done; \
     for source in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list; do \
       [ -f "$source" ] || continue; \
       sed -i \
@@ -30,7 +27,7 @@ RUN set -eux; \
     apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3; \
     apt-get install -y --no-install-recommends \
       build-essential ca-certificates git meson ninja-build pkg-config \
-      libpq-dev libssl-dev libxml2-dev libssh2-1-dev liblz4-dev libzstd-dev \
+      libpq-dev=18.7-1.pgdg13+2 libssl-dev libxml2-dev libssh2-1-dev liblz4-dev libzstd-dev \
       libbz2-dev zlib1g-dev libsystemd-dev libcurl4-openssl-dev; \
     rm -rf /var/lib/apt/lists/*; \
     git clone --depth 1 --branch release/2.59.3 https://github.com/pgbackrest/pgbackrest.git /src; \
