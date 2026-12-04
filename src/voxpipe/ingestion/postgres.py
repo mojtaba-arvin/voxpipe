@@ -276,18 +276,24 @@ class PostgresIngestionRepository:
             ).fetchone()
             if asset is None:
                 return False
-            completed_erasure = connection.execute(
+            completion_state = connection.execute(
                 """
-                SELECT EXISTS (
-                    SELECT 1 FROM ingestion_erasures
-                    WHERE tenant_id = %s AND session_id = nullif(%s, '')::uuid
-                      AND state = 'completed'
-                ) AS completed
+                SELECT
+                    EXISTS (
+                        SELECT 1 FROM ingestion_sessions
+                        WHERE tenant_id = %s AND session_id = nullif(%s, '')::uuid
+                          AND state = 'completed'
+                    ) AS session_completed,
+                    EXISTS (
+                        SELECT 1 FROM ingestion_erasures
+                        WHERE tenant_id = %s AND session_id = nullif(%s, '')::uuid
+                          AND state IN ('accepted', 'in_progress', 'held')
+                    ) AS erasure_pending
                 """,
-                (tenant, asset["session_id"] or ""),
+                (tenant, asset["session_id"] or "", tenant, asset["session_id"] or ""),
             ).fetchone()
-            if completed_erasure["completed"]:
-                raise IngestionRepositoryConflict("asset belongs to a completed erasure")
+            if completion_state["session_completed"] and not completion_state["erasure_pending"]:
+                raise IngestionRepositoryConflict("completed session assets require an active erasure")
             held = connection.execute(
                 """
                 SELECT EXISTS (
