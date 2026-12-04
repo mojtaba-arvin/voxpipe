@@ -69,11 +69,21 @@ func (s *PostgresStore) CreateLegalHold(ctx context.Context, tenantID, holdID, a
 			`, tenantID, input.ScopeID, input.DataCategories).Scan(&exists)
 			if err != nil { return nil, err }
 		} else {
-			err := tx.QueryRow(ctx,
-				"SELECT EXISTS (SELECT 1 FROM audio_assets WHERE tenant_id=$1::uuid AND asset_id=$2::uuid)",
-				tenantID, input.ScopeID,
-			).Scan(&exists)
-			if err != nil { return nil, err }
+			hasAudioCategory := false
+			for _, category := range input.DataCategories {
+				if category == "audio_transcript_content" {
+					hasAudioCategory = true
+					break
+				}
+			}
+			targetTable := "ingestion_provider_retention_events"
+			if hasAudioCategory {
+				targetTable = "audio_assets"
+			}
+			query := "SELECT EXISTS (SELECT 1 FROM " + targetTable + " WHERE tenant_id=$1::uuid AND asset_id=$2::uuid)"
+			if err := tx.QueryRow(ctx, query, tenantID, input.ScopeID).Scan(&exists); err != nil {
+				return nil, err
+			}
 		}
 		if !exists {
 			return nil, ErrNotFound
