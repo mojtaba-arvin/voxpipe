@@ -72,7 +72,8 @@ CREATE TABLE legal_hold_events (
     event_type TEXT NOT NULL CHECK (event_type IN ('registered', 'reviewed', 'released')),
     actor_ref TEXT NOT NULL CHECK (actor_ref ~ '^[a-f0-9]{64}$'),
     metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (
-        metadata - ARRAY['scope_type', 'category_count', 'review_after', 'expires_at', 'release_reason_code']::text[] = '{}'::jsonb
+        jsonb_typeof(metadata) = 'object'
+        AND metadata - ARRAY['scope_type', 'category_count', 'review_after', 'expires_at', 'release_reason_code']::text[] = '{}'::jsonb
     ),
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT fk_legal_hold_events_tenant_hold
