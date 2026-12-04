@@ -35,6 +35,19 @@ func (s *PostgresStore) CreateLegalHold(ctx context.Context, tenantID, holdID, a
 	}
 	defer tx.Rollback(ctx)
 
+	// Serialize hold registration with the worker's destructive-boundary guard.
+	// Workers acquire the same tenant key before session/asset keys and retain
+	// session-level advisory locks while deleting objects and metadata.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID+":tenant"); err != nil {
+		return nil, err
+	}
+	if input.ScopeType == "session" || input.ScopeType == "asset" {
+		lockKey := tenantID + ":" + input.ScopeType + ":" + input.ScopeID
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lockKey); err != nil {
+			return nil, err
+		}
+	}
+
 	if input.ScopeType == "session" || input.ScopeType == "asset" {
 		if !isUUID(input.ScopeID) {
 			return nil, ErrConflict
