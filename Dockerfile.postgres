@@ -42,12 +42,6 @@ FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c
 COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
 COPY --from=pgbackrest-build /usr/bin/pgbackrest /usr/bin/pgbackrest
 COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-RUN set -eux; \
-    if ldd /usr/bin/pgbackrest | grep -q 'not found'; then \
-      ldd /usr/bin/pgbackrest; exit 1; \
-    fi; \
-    pgbackrest version | grep -F '2.59.3'
-
 # Upgrade only the Debian base packages from a fixed snapshot. Keep the PGDG
 # PostgreSQL/pgvector packages from the pinned base image unchanged.
 RUN set -eux; \
@@ -80,5 +74,7 @@ RUN set -eux; \
     done; \
     apt-get upgrade -y --no-install-recommends; \
     for package in $held_pg_packages; do apt-mark unhold "$package"; done; \
+    if ldd /usr/bin/pgbackrest | grep -q 'not found'; then ldd /usr/bin/pgbackrest; exit 1; fi; \
+    pgbackrest version | grep -F '2.59.3'; \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99snapshot; \
     rm -f /etc/apt/sources.list.d/*.disabled
