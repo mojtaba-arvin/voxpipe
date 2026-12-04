@@ -261,6 +261,34 @@ func insertLegalHoldEvent(ctx context.Context, tx pgx.Tx, tenantID, holdID, even
 	return err
 }
 
+func (s *PostgresStore) applicableProviderLegalHoldStatus(ctx context.Context, tx pgx.Tx, tenantID, sessionID string, assetID *string) (map[string]any, error) {
+	var asset string
+	if assetID != nil { asset = *assetID }
+	var state string
+	err := tx.QueryRow(ctx, `
+		SELECT CASE
+			WHEN bool_or(status='active' AND (expires_at IS NULL OR expires_at > now())) THEN 'active'
+			WHEN bool_or(status='released') THEN 'released'
+			WHEN bool_or(status='active' AND expires_at <= now()) THEN 'expired'
+			ELSE 'not_required'
+		END
+		FROM legal_holds
+		WHERE tenant_id=$1::uuid
+		  AND data_categories && ARRAY['request_metadata','summarized_usage','external_provider_data','all_provider_data']::text[]
+		  AND (
+			scope_type='tenant'
+			OR (scope_type='session' AND scope_id=$2::uuid)
+			OR (scope_type='asset' AND scope_id=nullif($3,'')::uuid)
+		)
+	`, tenantID, sessionID, asset).Scan(&state)
+	if err != nil { return nil, err }
+	reason := "NO_APPLICABLE_PROVIDER_HOLD"
+	if state == "active" { reason = "ACTIVE_PROVIDER_DATA_HOLD" }
+	if state == "released" { reason = "PROVIDER_HOLD_RELEASED" }
+	if state == "expired" { reason = "PROVIDER_HOLD_EXPIRED" }
+	return map[string]any{"state": state, "reason_code": reason, "evidence_source": "legal_hold_registry"}, nil
+}
+
 func (s *PostgresStore) applicableLegalHoldStatus(ctx context.Context, tx pgx.Tx, tenantID, sessionID string, assetID *string) (map[string]any, error) {
 	var asset string
 	if assetID != nil { asset = *assetID }
