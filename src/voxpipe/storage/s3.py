@@ -221,6 +221,8 @@ class S3CompatibleObjectStore:
         # A concurrent writer or provider inconsistency must not be reported as
         # successful hard deletion while versions remain.
         remaining = self._list_exact_key_versions(key)
+        if remaining is None:
+            raise StorageIOError("provider stopped supporting version listing during hard deletion")
         if remaining:
             raise StorageIOError("object versions remain after hard deletion")
         return deleted_any
