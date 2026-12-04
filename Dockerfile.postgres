@@ -1,0 +1,46 @@
+# Rebuild the upstream gosu 1.20 source with the repository's pinned, patched Go toolchain.
+FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3 AS gosu-build
+ARG TARGETARCH
+RUN set -eux; \
+    git clone --depth 1 --branch 1.20 https://github.com/tianon/gosu.git /src; \
+    test "$(git -C /src rev-parse HEAD)" = "29b939aa5bd4dc588af765b8248f6e39150d2565"; \
+    cd /src; \
+    go mod download; \
+    go mod verify; \
+    mkdir -p /out; \
+    CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /out/gosu .; \
+    go version -m /out/gosu
+
+FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS runtime
+COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
+COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+
+# Upgrade only the Debian base packages from a fixed snapshot. Keep the PGDG
+# PostgreSQL/pgvector packages from the pinned base image unchanged.
+RUN set -eux; \
+    printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
+    for source in /etc/apt/sources.list.d/*pgdg*; do \
+      if [ -f "$source" ]; then mv "$source" "$source.disabled"; fi; \
+    done; \
+    for source in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list; do \
+      [ -f "$source" ] || continue; \
+      sed -i \
+        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\?://deb.debian.org/debian#https://snapshot.debian.org/archive/debian/20261204T080000Z#g' \
+        "$source"; \
+    done; \
+    apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3; \
+    pg_packages="$(dpkg-query -W -f='${binary:Package}\n' 'postgresql-*' 2>/dev/null || true)"; \
+    held_pg_packages=""; \
+    for package in $pg_packages; do \
+      candidate="$(apt-cache policy "$package" | awk '/^[[:space:]]*Candidate:/ { print $2; exit }')"; \
+      if [ -n "$candidate" ] && [ "$candidate" != "(none)" ]; then \
+        apt-mark hold "$package"; \
+        held_pg_packages="$held_pg_packages $package"; \
+      fi; \
+    done; \
+    apt-get upgrade -y --no-install-recommends; \
+    for package in $held_pg_packages; do apt-mark unhold "$package"; done; \
+    rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99snapshot; \
+    rm -f /etc/apt/sources.list.d/*.disabled
