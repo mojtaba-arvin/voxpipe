@@ -39,6 +39,15 @@ def classify_validate_paths(paths: Iterable[str]) -> dict[str, bool]:
             "requirements-postgres.txt",
             "scripts/prepare_test_database.py",
             "scripts/verify_postgres_backup_restore.py",
+            "scripts/verify_pgbackrest_pitr.py",
+            "scripts/pgbackrest_backup.sh",
+            "scripts/pgbackrest_restore.sh",
+            "Dockerfile.postgres",
+            "compose.backup.yaml",
+            "compose.backup.images.yaml",
+            "compose.backup.s3.yaml",
+            "deploy/backup/pgbackrest.conf",
+            "tests/test_pgbackrest_contract.py",
         }:
             flags["postgres"] = True
     return flags
