@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import secrets
@@ -18,6 +19,10 @@ def compose(*args: str, check: bool = True, capture: bool = False) -> subprocess
     env["COMPOSE_PROJECT_NAME"] = PROJECT
     env["POSTGRES_PASSWORD"] = env.get("POSTGRES_PASSWORD") or secrets.token_urlsafe(32)
     env["VOXPIPE_BACKUP_CIPHER_PASS"] = env.get("VOXPIPE_BACKUP_CIPHER_PASS") or secrets.token_urlsafe(48)
+    env.setdefault("APP_DB_PASSWORD", secrets.token_urlsafe(32))
+    env.setdefault("API_TOKEN_HASHES", "sha256:" + hashlib.sha256(secrets.token_bytes(32)).hexdigest())
+    env.setdefault("TENANT_ID", str(uuid.uuid4()))
+    env.setdefault("VOXPIPE_RESTORE_TARGET_TIME", "2000-01-01T00:00:00+00:00")
     command = [
         "docker", "compose", "-p", PROJECT,
         "-f", "compose.yaml",
@@ -51,6 +56,10 @@ def parse_timestamp(value: str) -> datetime:
 def main() -> None:
     os.environ.setdefault("POSTGRES_PASSWORD", secrets.token_urlsafe(32))
     os.environ.setdefault("VOXPIPE_BACKUP_CIPHER_PASS", secrets.token_urlsafe(48))
+    os.environ.setdefault("APP_DB_PASSWORD", secrets.token_urlsafe(32))
+    os.environ.setdefault("API_TOKEN_HASHES", "sha256:" + hashlib.sha256(secrets.token_bytes(32)).hexdigest())
+    os.environ.setdefault("TENANT_ID", str(uuid.uuid4()))
+    os.environ.setdefault("VOXPIPE_RESTORE_TARGET_TIME", "2000-01-01T00:00:00+00:00")
     metrics: dict[str, object] = {}
     try:
         compose("build", "postgres", "backup", "restore", "postgres-restore")
