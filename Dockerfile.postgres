@@ -11,8 +11,36 @@ RUN set -eux; \
     CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /out/gosu .; \
     go version -m /out/gosu
 
+FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS pgbackrest-build
+ARG PG_BACKREST_COMMIT=46cdca625a73403cad4774d97354a1fac1e91e51
+RUN set -eux; \
+    printf '%s\\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
+    for source in /etc/apt/sources.list.d/*pgdg*; do \
+      if [ -f "$source" ]; then mv "$source" "$source.disabled"; fi; \
+    done; \
+    for source in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list; do \
+      [ -f "$source" ] || continue; \
+      sed -i \
+        -e 's#https\\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\\?://deb.debian.org/debian#https://snapshot.debian.org/archive/debian/20261204T080000Z#g' \
+        "$source"; \
+    done; \
+    apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3; \
+    apt-get install -y --no-install-recommends \
+      build-essential ca-certificates git meson ninja-build pkg-config \
+      libpq-dev libssl-dev libxml2-dev libssh2-1-dev liblz4-dev libzstd-dev \
+      libbz2-dev zlib1g-dev libsystemd-dev; \
+    rm -rf /var/lib/apt/lists/*; \
+    git clone --depth 1 --branch release/2.59.3 https://github.com/pgbackrest/pgbackrest.git /src; \
+    test "$(git -C /src rev-parse HEAD)" = "$PG_BACKREST_COMMIT"; \
+    meson setup /build/pgbackrest /src --prefix=/usr --buildtype=release; \
+    ninja -C /build/pgbackrest; \
+    ninja -C /build/pgbackrest install
+
 FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS runtime
 COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
+COPY --from=pgbackrest-build /usr/bin/pgbackrest /usr/bin/pgbackrest
 COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 # Upgrade only the Debian base packages from a fixed snapshot. Keep the PGDG
@@ -31,6 +59,11 @@ RUN set -eux; \
         "$source"; \
     done; \
     apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3; \
+    apt-get install -y --no-install-recommends \
+      libbz2-1.0 liblz4-1 libpq5 libssh2-1t64 libssl3t64 libsystemd0 \
+      libxml2 libzstd1 zlib1g; \
+    mkdir -p /var/lib/pgbackrest /var/log/pgbackrest /var/spool/pgbackrest; \
+    chown -R postgres:postgres /var/lib/pgbackrest /var/log/pgbackrest /var/spool/pgbackrest; \
     pg_packages="$(dpkg-query -W -f='${binary:Package}\n' 'postgresql-*' 2>/dev/null || true)"; \
     held_pg_packages=""; \
     for package in $pg_packages; do \
