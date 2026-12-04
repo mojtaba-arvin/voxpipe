@@ -54,6 +54,7 @@ class PgBackRestContractTests(unittest.TestCase):
         self.assertIn("compose.backup.yaml", script)
         self.assertIn("VOXPIPE_RESTORE_TARGET_TIME", script)
         self.assertIn('if restored_values != "before":', script)
+        self.assertIn("SELECT pg_is_in_recovery();", script)
         self.assertIn('"restore_to_ready_seconds"', script)
 
 
