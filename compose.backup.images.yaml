@@ -1,0 +1,11 @@
+# Add after compose.yaml, compose.images.yaml and compose.backup.yaml
+services:
+  backup:
+    image: ${VOXPIPE_POSTGRES_IMAGE:?set VOXPIPE_POSTGRES_IMAGE to a pinned GHCR digest}
+    build: null
+  restore:
+    image: ${VOXPIPE_POSTGRES_IMAGE:?set VOXPIPE_POSTGRES_IMAGE to a pinned GHCR digest}
+    build: null
+  postgres-restore:
+    image: ${VOXPIPE_POSTGRES_IMAGE:?set VOXPIPE_POSTGRES_IMAGE to a pinned GHCR digest}
+    build: null
