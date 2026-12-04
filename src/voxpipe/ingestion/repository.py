@@ -29,17 +29,6 @@ class IngestionRepositoryPort(Protocol):
     def erasure_guard(self, tenant_id: str, session_id: str, asset_id: str | None = None) -> ContextManager[None]: ...
     def has_active_legal_hold(self, tenant_id: str, session_id: str, asset_id: str | None = None) -> bool: ...
     def defer_erasure_for_legal_hold(self, tenant_id: str, erasure_id: str, worker_id: str, now: str) -> bool: ...
-    def erasure_guard(self, tenant_id: str, session_id: str, asset_id: str | None = None) -> ContextManager[None]:
-        # SQLite/local mode has no legal-hold registry; PostgreSQL production mode
-        # supplies the tenant/session/asset advisory-lock implementation.
-        return nullcontext()
-
-    def has_active_legal_hold(self, tenant_id: str, session_id: str, asset_id: str | None = None) -> bool:
-        return False
-
-    def defer_erasure_for_legal_hold(self, tenant_id: str, erasure_id: str, worker_id: str, now: str) -> bool:
-        return False
-
     def claim_session(self, tenant_id: str, session_id: str, worker_id: str, now: str, lease_expires_at: str) -> dict[str, Any] | None: ...
     def list_recoverable_sessions(self, now: str, limit: int, tenant_id: str | None = None) -> list[dict[str, Any]]: ...
     def list_sessions_by_state(self, state: str, limit: int, tenant_id: str | None = None) -> list[dict[str, Any]]: ...
@@ -211,6 +200,17 @@ class SQLiteIngestionRepository:
             )
             connection.commit()
         return cursor.rowcount > 0
+
+    def erasure_guard(self, tenant_id: str, session_id: str, asset_id: str | None = None) -> ContextManager[None]:
+        # SQLite/local mode has no legal-hold registry; PostgreSQL production mode
+        # supplies the tenant/session/asset advisory-lock implementation.
+        return nullcontext()
+
+    def has_active_legal_hold(self, tenant_id: str, session_id: str, asset_id: str | None = None) -> bool:
+        return False
+
+    def defer_erasure_for_legal_hold(self, tenant_id: str, erasure_id: str, worker_id: str, now: str) -> bool:
+        return False
 
     def claim_session(
         self,
