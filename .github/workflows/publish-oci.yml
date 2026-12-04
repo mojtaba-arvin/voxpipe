@@ -423,7 +423,7 @@ jobs:
           cat > dist/release-notes.md <<EOF
           ## VoxPipe $RELEASE_TAG
 
-          API and worker OCI images are published for linux/amd64 and linux/arm64.
+          API, worker and patched PostgreSQL/pgvector OCI images are published for linux/amd64 and linux/arm64.
 
           - API digest: $API_DIGEST
           - Worker digest: $WORKER_DIGEST
