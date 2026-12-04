@@ -240,7 +240,14 @@ paths:
           in: path
           required: true
           schema:
-            $ref: '#/components/schemas/LegalHoldReleaseRequest'
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalHoldReleaseRequest'
       responses:
         '200':
           description: Legal hold released
