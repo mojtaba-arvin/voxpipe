@@ -310,102 +310,108 @@ class IngestionOrphanReconciler:
             tenant = session["tenant_id"]
             session_id = session["session_id"]
             asset_id = session["asset_id"]
-            completed = session["state"] == "completed"
-            object_key = f"tenant/{tenant}/assets/{asset_id}/source"
-            asset_deleted = False
-            object_deleted = False
-            staging_deleted = False
-            error_code: str | None = None
+            with self._repository.erasure_guard(tenant, session_id, asset_id):
+                if self._repository.has_active_legal_hold(tenant, session_id, asset_id):
+                    continue
+                completed = session["state"] == "completed"
+                object_key = f"tenant/{tenant}/assets/{asset_id}/source"
+                asset_deleted = False
+                object_deleted = False
+                staging_deleted = False
+                error_code: str | None = None
 
-            try:
-                reference = session.get("staging_reference")
-                if reference:
-                    staging_backend = session.get("staging_backend", "local")
-                    if staging_backend == "local":
-                        if self._staging_root is None:
-                            raise ValueError("local staging root is not configured")
-                        staging_deleted = remove_staged_source(
-                            self._staging_root, tenant, session_id, reference,
-                            include_temporary=True,
-                        )
-                    elif staging_backend == "s3_compatible":
-                        expected_reference = f"staging/v1/{tenant}/{session_id}/source"
-                        if self._storage_provider != "s3_compatible" or reference != expected_reference:
-                            raise ValueError("S3 staging reference does not match the session identity")
-                        staging_deleted = self._object_store.delete(reference)
-                    else:
-                        raise ValueError("unsupported staging backend")
-            except Exception:
-                error_code = "INGESTION_RECONCILE_STAGING_FAILED"
-
-            if not completed:
                 try:
-                    existing_asset = self._repository.get_asset(tenant, asset_id)
-                    if existing_asset:
-                        object_key = (existing_asset.get("storage") or {}).get("object_key") or object_key
+                    reference = session.get("staging_reference")
+                    if reference:
+                        staging_backend = session.get("staging_backend", "local")
+                        if staging_backend == "local":
+                            if self._staging_root is None:
+                                raise ValueError("local staging root is not configured")
+                            staging_deleted = remove_staged_source(
+                                self._staging_root, tenant, session_id, reference,
+                                include_temporary=True,
+                            )
+                        elif staging_backend == "s3_compatible":
+                            expected_reference = f"staging/v1/{tenant}/{session_id}/source"
+                            if self._storage_provider != "s3_compatible" or reference != expected_reference:
+                                raise ValueError("S3 staging reference does not match the session identity")
+                            staging_deleted = self._object_store.delete(reference)
+                        else:
+                            raise ValueError("unsupported staging backend")
                 except Exception:
-                    error_code = error_code or "INGESTION_RECONCILE_METADATA_FAILED"
-                if error_code is None:
-                    try:
-                        object_deleted = self._object_store.delete(object_key)
-                    except Exception:
-                        error_code = "INGESTION_RECONCILE_OBJECT_FAILED"
-                if error_code is None:
-                    try:
-                        asset_deleted = self._repository.delete_asset(tenant, asset_id)
-                    except Exception:
-                        error_code = "INGESTION_RECONCILE_METADATA_FAILED"
+                    error_code = "INGESTION_RECONCILE_STAGING_FAILED"
 
-            try:
-                self._repository.record_audit_event(
-                    tenant, session_id, asset_id, "ingestion.cleanup",
-                    "failed" if error_code else "succeeded", error_code,
-                    {"staging_deleted": staging_deleted, "asset_deleted": asset_deleted,
-                     "object_deleted": object_deleted},
-                )
-            except Exception:
-                error_code = error_code or "INGESTION_AUDIT_WRITE_FAILED"
+                if not completed:
+                    try:
+                        existing_asset = self._repository.get_asset(tenant, asset_id)
+                        if existing_asset:
+                            object_key = (existing_asset.get("storage") or {}).get("object_key") or object_key
+                    except Exception:
+                        error_code = error_code or "INGESTION_RECONCILE_METADATA_FAILED"
+                    if error_code is None:
+                        try:
+                            object_deleted = self._object_store.delete(object_key)
+                        except Exception:
+                            error_code = "INGESTION_RECONCILE_OBJECT_FAILED"
+                    if error_code is None:
+                        try:
+                            asset_deleted = self._repository.delete_asset(tenant, asset_id)
+                        except Exception:
+                            error_code = "INGESTION_RECONCILE_METADATA_FAILED"
 
-            if error_code is None:
-                cleaned = dict(session)
-                cleaned["staging_cleanup_completed_at"] = now_text
-                cleaned["updated_at"] = now_text
                 try:
-                    self._repository.update_session(tenant, session_id, session["state"], cleaned)
+                    self._repository.record_audit_event(
+                        tenant, session_id, asset_id, "ingestion.cleanup",
+                        "failed" if error_code else "succeeded", error_code,
+                        {"staging_deleted": staging_deleted, "asset_deleted": asset_deleted,
+                         "object_deleted": object_deleted},
+                    )
                 except Exception:
-                    error_code = "INGESTION_CLEANUP_STATE_UPDATE_FAILED"
+                    error_code = error_code or "INGESTION_AUDIT_WRITE_FAILED"
 
-            items.append(ReconciliationItem(
-                session_id=session_id, asset_deleted=asset_deleted,
-                object_deleted=object_deleted, error_code=error_code,
-                staging_deleted=staging_deleted,
-            ))
+                if error_code is None:
+                    cleaned = dict(session)
+                    cleaned["staging_cleanup_completed_at"] = now_text
+                    cleaned["updated_at"] = now_text
+                    try:
+                        self._repository.update_session(tenant, session_id, session["state"], cleaned)
+                    except Exception:
+                        error_code = "INGESTION_CLEANUP_STATE_UPDATE_FAILED"
+
+                items.append(ReconciliationItem(
+                    session_id=session_id, asset_deleted=asset_deleted,
+                    object_deleted=object_deleted, error_code=error_code,
+                    staging_deleted=staging_deleted,
+                ))
 
         retention_deleted = 0
         retention_errors = 0
         for asset in self._repository.list_expired_assets(now_text, limit, tenant_id=tenant_id):
             tenant = asset["tenant_id"]
             asset_id = asset["asset_id"]
-            object_key = (asset.get("storage") or {}).get("object_key")
-            try:
-                if object_key:
-                    self._object_store.delete(object_key)
-                self._repository.delete_asset(tenant, asset_id)
-                self._repository.record_audit_event(
-                    tenant, asset.get("session_id"), asset_id,
-                    "asset.retention_deleted", "succeeded", None,
-                    {"retention_expires_at": asset.get("retention_expires_at")},
-                )
-                retention_deleted += 1
-            except Exception:
-                retention_errors += 1
+            with self._repository.erasure_guard(tenant, str(asset.get("session_id") or ""), asset_id):
+                if self._repository.has_active_legal_hold(tenant, str(asset.get("session_id") or ""), asset_id):
+                    continue
+                object_key = (asset.get("storage") or {}).get("object_key")
                 try:
+                    if object_key:
+                        self._object_store.delete(object_key)
+                    self._repository.delete_asset(tenant, asset_id)
                     self._repository.record_audit_event(
                         tenant, asset.get("session_id"), asset_id,
-                        "asset.retention_deleted", "failed",
-                        "ASSET_RETENTION_DELETE_FAILED", {},
+                        "asset.retention_deleted", "succeeded", None,
+                        {"retention_expires_at": asset.get("retention_expires_at")},
                     )
+                    retention_deleted += 1
                 except Exception:
-                    pass
+                    retention_errors += 1
+                    try:
+                        self._repository.record_audit_event(
+                            tenant, asset.get("session_id"), asset_id,
+                            "asset.retention_deleted", "failed",
+                            "ASSET_RETENTION_DELETE_FAILED", {},
+                        )
+                    except Exception:
+                        pass
 
         return ReconciliationReport(tuple(items), retention_deleted, retention_errors, erasure_completed, erasure_errors)
