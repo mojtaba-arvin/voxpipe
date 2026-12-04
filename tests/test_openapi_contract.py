@@ -165,6 +165,12 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             ["unknown", "active", "released", "expired", "not_required"],
         )
 
+    def test_legal_hold_deferral_is_a_documented_local_erasure_state(self) -> None:
+        erasure = self.spec["components"]["schemas"]["ErasureStatus"]["properties"]
+        self.assertIn("held", erasure["state"]["enum"])
+        self.assertIn("held", erasure["local_state"]["enum"])
+        self.assertIn("retention_exception", erasure["end_to_end_state"]["enum"])
+
     def test_public_response_schemas_do_not_expose_tenant_or_storage_internals(self) -> None:
         schemas = json.dumps(self.spec["components"]["schemas"])
         for forbidden in ('"tenant_id"', '"object_key"', '"staging_reference"', '"storage_path"', '"storage_key"'):
