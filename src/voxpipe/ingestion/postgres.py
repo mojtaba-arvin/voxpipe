@@ -1082,7 +1082,7 @@ class PostgresIngestionRepository:
                     connection.execute(
                         "SELECT pg_advisory_lock(hashtextextended(%s, 0))",
                         (key,),
-                    )
+                    ).fetchone()
                     acquired.append(key)
                 yield
             finally:
@@ -1091,7 +1091,7 @@ class PostgresIngestionRepository:
                         connection.execute(
                             "SELECT pg_advisory_unlock(hashtextextended(%s, 0))",
                             (key,),
-                        )
+                        ).fetchone()
                     except Exception:
                         # Closing the connection also releases session-level locks.
                         pass
