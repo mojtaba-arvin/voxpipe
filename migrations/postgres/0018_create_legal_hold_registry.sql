@@ -44,8 +44,15 @@ CREATE TABLE legal_holds (
         expires_at IS NULL OR review_after <= expires_at
     ),
     CONSTRAINT ck_legal_hold_release CHECK (
-        (status = 'released') =
-        (released_at IS NOT NULL AND released_by_actor_ref IS NOT NULL AND release_reason_code IS NOT NULL)
+        (status = 'released'
+            AND released_at IS NOT NULL
+            AND released_by_actor_ref IS NOT NULL
+            AND release_reason_code IS NOT NULL)
+        OR
+        (status = 'active'
+            AND released_at IS NULL
+            AND released_by_actor_ref IS NULL
+            AND release_reason_code IS NULL)
     )
 );
 
@@ -63,7 +70,9 @@ CREATE TABLE legal_hold_events (
     hold_id UUID NOT NULL REFERENCES legal_holds (hold_id),
     event_type TEXT NOT NULL CHECK (event_type IN ('registered', 'reviewed', 'released')),
     actor_ref TEXT NOT NULL CHECK (actor_ref ~ '^[a-f0-9]{64}$'),
-    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (
+        metadata - ARRAY['scope_type', 'category_count', 'review_after', 'expires_at', 'release_reason_code']::text[] = '{}'::jsonb
+    ),
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
