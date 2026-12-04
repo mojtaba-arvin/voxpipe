@@ -131,13 +131,18 @@ jobs:
           for platform in linux/amd64 linux/arm64; do
             suffix="${platform##*/}"
             name="voxpipe-postgres-preflight-$suffix"
-            docker run --rm --platform "$platform" --entrypoint /usr/local/bin/gosu "$POSTGRES_CANDIDATE" --version
+            docker run --rm --platform "$platform" \
+              --entrypoint /usr/local/bin/gosu "$POSTGRES_CANDIDATE" --version
             docker run -d --platform "$platform" --name "$name" \
               -e POSTGRES_PASSWORD=preflight-only \
               -e POSTGRES_DB=voxpipe_preflight "$POSTGRES_CANDIDATE"
             ready=0
             for attempt in $(seq 1 60); do
-              if docker exec "$name" pg_isready -U postgres -d voxpipe_preflight; then ready=1; break; fi
+              if docker exec "$name" pg_isready -U postgres -d voxpipe_preflight; then
+                ready=1
+                break
+              fi
+              printf 'waiting for postgres readiness (%s/60)\n' "$attempt"
               sleep 2
             done
             [[ "$ready" == 1 ]]
