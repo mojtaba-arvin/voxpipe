@@ -123,7 +123,9 @@
       "required": [
         "api_builder",
         "api_runtime",
-        "worker_runtime"
+        "worker_runtime",
+        "postgres_gosu_builder",
+        "postgres_runtime"
       ],
       "properties": {
         "api_builder": {
@@ -134,6 +136,12 @@
         },
         "worker_runtime": {
           "const": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+        },
+        "postgres_gosu_builder": {
+          "const": "golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3"
+        },
+        "postgres_runtime": {
+          "const": "pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8"
         }
       }
     },
