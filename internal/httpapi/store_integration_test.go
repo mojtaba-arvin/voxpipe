@@ -525,8 +525,8 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 		t.Fatalf("unconfigured backup expiry must remain unknown: %#v", status["backup_retention"])
 	}
 	legalHold, ok := status["legal_hold"].(map[string]any)
-	if !ok || legalHold["state"] != "unknown" {
-		t.Fatalf("unconfigured legal hold registry must remain unknown: %#v", status["legal_hold"])
+	if !ok || legalHold["state"] != "not_required" {
+		t.Fatalf("installed legal hold registry with no applicable holds must report not_required: %#v", status["legal_hold"])
 	}
 	otherTenant, _ := newUUID()
 	if _, err := store.GetErasure(ctx, otherTenant, erasureID); err != ErrNotFound {
