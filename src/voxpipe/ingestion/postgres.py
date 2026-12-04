@@ -276,6 +276,18 @@ class PostgresIngestionRepository:
             ).fetchone()
             if asset is None:
                 return False
+            completed_erasure = connection.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM ingestion_erasures
+                    WHERE tenant_id = %s AND session_id = nullif(%s, '')::uuid
+                      AND state = 'completed'
+                ) AS completed
+                """,
+                (tenant, asset["session_id"] or ""),
+            ).fetchone()
+            if completed_erasure["completed"]:
+                raise IngestionRepositoryConflict("asset belongs to a completed erasure")
             held = connection.execute(
                 """
                 SELECT EXISTS (
