@@ -267,11 +267,21 @@ class PostgresIngestionRepository:
         with self._tenant_connection(tenant) as connection:
             asset = connection.execute(
                 """
-                SELECT payload->>'session_id' AS session_id,
-                       payload->>'retention_expires_at' AS retention_expires_at
-                FROM audio_assets
-                WHERE tenant_id = %s AND asset_id = %s
-                FOR UPDATE
+                SELECT COALESCE(
+                           a.payload->>'session_id',
+                           (
+                               SELECT s.session_id::text
+                               FROM ingestion_sessions AS s
+                               WHERE s.tenant_id = a.tenant_id
+                                 AND s.payload->>'asset_id' = a.asset_id::text
+                               ORDER BY s.updated_at DESC, s.session_id DESC
+                               LIMIT 1
+                           )
+                       ) AS session_id,
+                       a.payload->>'retention_expires_at' AS retention_expires_at
+                FROM audio_assets AS a
+                WHERE a.tenant_id = %s AND a.asset_id = %s
+                FOR UPDATE OF a
                 """,
                 (tenant, asset_id),
             ).fetchone()
