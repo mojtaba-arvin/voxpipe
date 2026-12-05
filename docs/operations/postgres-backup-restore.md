@@ -23,11 +23,28 @@ The PostgreSQL image now includes pgBackRest 2.59.3, built from the pinned upstr
 Set a strong random passphrase in the environment (do not commit it or put it in a Compose file):
 
 ```sh
-export VOXPIPE_BACKUP_CIPHER_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export VOXPIPE_BACKUP_CIPHER_PASS="$(openssl rand -base64 48)"
 docker compose -f compose.yaml -f compose.backup.yaml --profile backup run --rm backup
 ```
 
 The local repository is stored in the dedicated `pgbackrest_repo` volume. The current policy retains two full backups and the WAL required to recover those backups. The primary PostgreSQL service uses `archive_mode=on`, `archive_timeout=60s` and `pgbackrest archive-push`.
+
+### Persistent scheduler (no host packages)
+
+Start the scheduler profile after configuring the encrypted repository and bringing up the primary PostgreSQL service:
+
+```sh
+export VOXPIPE_BACKUP_CIPHER_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+docker compose -f compose.yaml -f compose.backup.yaml --profile backup-scheduler up -d backup-scheduler
+docker compose -f compose.yaml -f compose.backup.yaml ps backup-scheduler
+docker compose -f compose.yaml -f compose.backup.yaml logs --tail=100 backup-scheduler
+```
+
+The scheduler runs inside the pinned PostgreSQL/pgBackRest image; it does not install cron or any package on the host. Defaults are a full backup every 7 days, differential every 24 hours, and incremental every hour. Override them with `VOXPIPE_BACKUP_FULL_INTERVAL_SECONDS`, `VOXPIPE_BACKUP_DIFF_INTERVAL_SECONDS`, and `VOXPIPE_BACKUP_INCR_INTERVAL_SECONDS`; the poll interval defaults to 60 seconds. A full backup takes precedence when due, followed by differential and incremental.
+
+Successful backup timestamps are stored in the dedicated `pgbackrest_state` volume, so container restarts do not reset the schedule. The one-shot `backup` profile writes the same state. PostgreSQL archive-push, manual backup, scheduled backup and restore containers share the configured pgBackRest lock path/volume, allowing pgBackRest's native locks to serialize operations on the same stanza.
+
+This is the scheduling slice of #361. Backup-health reporting (missed WAL/archive alerts and repository-capacity thresholds) and repeated, representative RPO/RTO drills remain separate acceptance work; this profile does not claim those gates are complete.
 
 ### Off-host S3-compatible repository
 

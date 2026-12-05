@@ -17,8 +17,10 @@ services:
       PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
       PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS to a high-entropy secret}
     volumes:
+      - postgres_data:/var/lib/postgresql/data
       - postgres_socket:/var/run/postgresql
       - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_lock:/var/spool/pgbackrest
       - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
 
   backup:
@@ -37,16 +39,53 @@ services:
       PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
       PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS}
       VOXPIPE_BACKUP_TYPE: ${VOXPIPE_BACKUP_TYPE:-full}
+      VOXPIPE_BACKUP_STATE_DIR: /var/lib/pgbackrest-state
     volumes:
       - postgres_data:/var/lib/postgresql/data:ro
       - postgres_socket:/var/run/postgresql
       - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_state:/var/lib/pgbackrest-state
+      - pgbackrest_lock:/var/spool/pgbackrest
       - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
       - ./scripts/pgbackrest_backup.sh:/usr/local/bin/pgbackrest_backup.sh:ro
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
+
+  backup-scheduler:
+    image: voxpipe-postgres-backup:local
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    user: postgres
+    profiles: ["backup-scheduler"]
+    entrypoint: ["sh"]
+    command: ["/usr/local/bin/pgbackrest_backup_scheduler.sh"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: voxpipe_dev
+      PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
+      PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS}
+      VOXPIPE_BACKUP_STATE_DIR: /var/lib/pgbackrest-state
+      VOXPIPE_BACKUP_FULL_INTERVAL_SECONDS: ${VOXPIPE_BACKUP_FULL_INTERVAL_SECONDS:-604800}
+      VOXPIPE_BACKUP_DIFF_INTERVAL_SECONDS: ${VOXPIPE_BACKUP_DIFF_INTERVAL_SECONDS:-86400}
+      VOXPIPE_BACKUP_INCR_INTERVAL_SECONDS: ${VOXPIPE_BACKUP_INCR_INTERVAL_SECONDS:-3600}
+      VOXPIPE_BACKUP_SCHEDULER_POLL_SECONDS: ${VOXPIPE_BACKUP_SCHEDULER_POLL_SECONDS:-60}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:ro
+      - postgres_socket:/var/run/postgresql
+      - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_state:/var/lib/pgbackrest-state
+      - pgbackrest_lock:/var/spool/pgbackrest
+      - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ./scripts/pgbackrest_backup.sh:/usr/local/bin/pgbackrest_backup.sh:ro
+      - ./scripts/pgbackrest_backup_scheduler.sh:/usr/local/bin/pgbackrest_backup_scheduler.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
 
   restore:
     image: voxpipe-postgres-backup:local
@@ -64,6 +103,7 @@ services:
     volumes:
       - postgres_restore_data:/var/lib/postgresql/data
       - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_lock:/var/spool/pgbackrest
       - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
       - ./scripts/pgbackrest_restore.sh:/usr/local/bin/pgbackrest_restore.sh:ro
     restart: "no"
@@ -85,6 +125,7 @@ services:
       - postgres_restore_data:/var/lib/postgresql/data
       - postgres_restore_socket:/var/run/postgresql
       - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_lock:/var/spool/pgbackrest
       - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d voxpipe_dev"]
@@ -96,5 +137,7 @@ services:
 volumes:
   postgres_socket:
   pgbackrest_repo:
+  pgbackrest_state:
+  pgbackrest_lock:
   postgres_restore_data:
   postgres_restore_socket:
