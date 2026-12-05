@@ -88,6 +88,10 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             ("/v1/ingestions/{session_id}/finalize", "post"): "ingestion:write",
             ("/v1/ingestions/{session_id}/erasure", "post"): "ingestion:erase",
             ("/v1/erasures/{erasure_id}", "get"): "ingestion:erase",
+            ("/v1/legal-holds", "post"): "operations:admin",
+            ("/v1/legal-holds/{hold_id}", "get"): "operations:admin",
+            ("/v1/legal-holds/{hold_id}/review", "post"): "operations:admin",
+            ("/v1/legal-holds/{hold_id}/release", "post"): "operations:admin",
             ("/v1/ingestions/{session_id}", "get"): "ingestion:read",
             ("/v1/ingestions/{session_id}/result", "get"): "transcript:result:read",
             ("/v1/ingestions/{session_id}", "delete"): "ingestion:write",
@@ -144,6 +148,31 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
         self.assertIn("BackupRetentionStatus", schemas)
         self.assertIn("LegalHoldStatus", schemas)
         self.assertIn("policy_opt_out_requested", erasure["provider_state"]["enum"])
+        self.assertIn("retention_exception", erasure["end_to_end_state"]["enum"])
+
+    def test_legal_hold_api_requires_privileged_scope_and_redacts_legal_reference(self) -> None:
+        schemas = self.spec["components"]["schemas"]
+        record = schemas["LegalHoldRecord"]
+        self.assertIn("state", record["properties"])
+        self.assertNotIn("reason_reference", record["properties"])
+        self.assertNotIn("owner_actor_ref", record["properties"])
+        self.assertEqual(
+            self.spec["paths"]["/v1/legal-holds"]["post"]["x-required-scope"],
+            "operations:admin",
+        )
+        self.assertEqual(
+            schemas["LegalHoldStatus"]["properties"]["state"]["enum"],
+            ["unknown", "active", "released", "expired", "not_required"],
+        )
+        self.assertEqual(
+            schemas["LegalHoldStatus"]["properties"]["provider_state"]["enum"],
+            ["unknown", "active", "released", "expired", "not_required"],
+        )
+
+    def test_legal_hold_deferral_is_a_documented_local_erasure_state(self) -> None:
+        erasure = self.spec["components"]["schemas"]["ErasureStatus"]["properties"]
+        self.assertIn("held", erasure["state"]["enum"])
+        self.assertIn("held", erasure["local_state"]["enum"])
         self.assertIn("retention_exception", erasure["end_to_end_state"]["enum"])
 
     def test_public_response_schemas_do_not_expose_tenant_or_storage_internals(self) -> None:

@@ -144,6 +144,126 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/legal-holds:
+    post:
+      operationId: createLegalHold
+      x-required-scope: operations:admin
+      summary: Register a tenant-scoped legal hold
+      description: Stores a bounded legal reference in the protected registry. The response and audit event never expose the legal reference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalHoldCreateRequest'
+      responses:
+        '201':
+          description: Legal hold registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHoldRecord'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/legal-holds/{hold_id}:
+    get:
+      operationId: getLegalHold
+      x-required-scope: operations:admin
+      summary: Retrieve a legal hold without exposing its legal reference
+      parameters:
+        - name: hold_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Legal hold record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHoldRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/legal-holds/{hold_id}/review:
+    post:
+      operationId: reviewLegalHold
+      x-required-scope: operations:admin
+      summary: Record an authorized legal hold review
+      parameters:
+        - name: hold_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalHoldReviewRequest'
+      responses:
+        '200':
+          description: Legal hold review recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHoldRecord'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/legal-holds/{hold_id}/release:
+    post:
+      operationId: releaseLegalHold
+      x-required-scope: operations:admin
+      summary: Release an active legal hold with an audited reason code
+      parameters:
+        - name: hold_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalHoldReleaseRequest'
+      responses:
+        '200':
+          description: Legal hold released
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHoldRecord'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/assets/{asset_id}:
     get:
       operationId: getAsset
@@ -769,10 +889,10 @@ components:
         state:
           type: string
           description: Backward-compatible alias for local_state; never represents end-to-end provider or backup deletion.
-          enum: [accepted, in_progress, completed, failed]
+          enum: [accepted, in_progress, held, completed, failed]
         local_state:
           type: string
-          enum: [accepted, in_progress, completed, failed]
+          enum: [accepted, in_progress, held, completed, failed]
         end_to_end_state:
           type: string
           enum: [pending, completed, retention_exception, failed]
@@ -844,19 +964,111 @@ components:
         expires_at:
           type: [string, "null"]
           format: date-time
+    LegalHoldCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [scope_type, data_categories, reason_reference, review_after]
+      properties:
+        scope_type:
+          type: string
+          enum: [tenant, asset, session]
+        scope_id:
+          type: string
+          format: uuid
+        data_categories:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            enum: [audio_transcript_content, request_metadata, summarized_usage, external_provider_data, all_provider_data]
+        reason_reference:
+          type: string
+          minLength: 1
+          maxLength: 256
+        review_after:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    LegalHoldReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [review_after]
+      properties:
+        review_after:
+          type: string
+          format: date-time
+    LegalHoldReleaseRequest:
+      type: object
+      additionalProperties: false
+      required: [release_reason_code]
+      properties:
+        release_reason_code:
+          type: string
+          pattern: '^[A-Z0-9_]{1,64}$'
+    LegalHoldRecord:
+      type: object
+      additionalProperties: false
+      required: [hold_id, scope_type, scope_id, data_categories, state, registered_at, review_after, expires_at, reviewed_at, released_at]
+      properties:
+        hold_id:
+          type: string
+          format: uuid
+        scope_type:
+          type: string
+          enum: [tenant, asset, session]
+        scope_id:
+          type: [string, "null"]
+          format: uuid
+        data_categories:
+          type: array
+          items:
+            type: string
+            enum: [audio_transcript_content, request_metadata, summarized_usage, external_provider_data, all_provider_data]
+        state:
+          type: string
+          enum: [active, released, expired]
+        registered_at:
+          type: string
+          format: date-time
+        review_after:
+          type: string
+          format: date-time
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+        reviewed_at:
+          type: [string, "null"]
+          format: date-time
+        released_at:
+          type: [string, "null"]
+          format: date-time
     LegalHoldStatus:
       type: object
       additionalProperties: false
-      required: [state, reason_code, evidence_source]
+      required: [state, reason_code, evidence_source, provider_state, provider_reason_code, provider_evidence_source]
       properties:
         state:
           type: string
-          enum: [unknown, active, released, not_required]
+          enum: [unknown, active, released, expired, not_required]
         reason_code:
           type: string
           pattern: '^[A-Z0-9_]{1,96}$'
         evidence_source:
           type: string
+          enum: [legal_hold_registry, registry_unavailable]
+        provider_state:
+          type: string
+          enum: [unknown, active, released, expired, not_required]
+        provider_reason_code:
+          type: string
+          pattern: '^[A-Z0-9_]{1,96}$'
+        provider_evidence_source:
+          type: string
+          enum: [legal_hold_registry, registry_unavailable]
     AssetMetadata:
       type: object
       additionalProperties: false
