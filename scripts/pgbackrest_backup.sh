@@ -12,9 +12,9 @@ case "$backup_type" in
     ;;
 esac
 
-if ! pgbackrest --stanza="$stanza" info >/dev/null 2>&1; then
-  pgbackrest --stanza="$stanza" stanza-create
-fi
+# stanza-create is idempotent for an already valid stanza. Running it
+# unconditionally also repairs a clean repository whose info files are absent.
+pgbackrest --stanza="$stanza" stanza-create
 
 pgbackrest --stanza="$stanza" check
 pgbackrest --stanza="$stanza" backup --type="$backup_type"
