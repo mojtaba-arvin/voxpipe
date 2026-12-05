@@ -50,6 +50,11 @@ class PgBackRestContractTests(unittest.TestCase):
         self.assertIn("--type=time", restore)
         self.assertIn("--target-action=promote", restore)
 
+    def test_backup_initializes_stanza_without_treating_missing_info_as_initialized(self):
+        backup = (ROOT / "scripts/pgbackrest_backup.sh").read_text(encoding="utf-8")
+        self.assertIn('pgbackrest --stanza="$stanza" stanza-create', backup)
+        self.assertNotIn('if ! pgbackrest --stanza="$stanza" info', backup)
+
     def test_pitr_rehearsal_restores_before_the_post_target_write(self):
         script = (ROOT / "scripts/verify_pgbackrest_pitr.py").read_text(encoding="utf-8")
         self.assertIn("compose.backup.yaml", script)
