@@ -200,6 +200,14 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
             providerState = aggregateProviderRetentionState(providerRetention)
         }
     }
+    legalHold, holdErr := s.applicableLegalHoldStatus(ctx, tx, tenantID, sessionID, assetID)
+    if holdErr != nil {
+        return nil, holdErr
+    }
+    providerLegalHold, providerHoldErr := s.applicableProviderLegalHoldStatus(ctx, tx, tenantID, sessionID, assetID)
+    if providerHoldErr != nil {
+        return nil, providerHoldErr
+    }
     if err := tx.Commit(ctx); err != nil {
         return nil, err
     }
@@ -207,7 +215,7 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
     if lastError != nil {
         errorCode = *lastError
     }
-    return erasureResponse(id, sessionID, state, &requestedAt, completedAt, attempts, errorCode, providerRetention, providerState), nil
+    return erasureResponse(id, sessionID, state, &requestedAt, completedAt, attempts, errorCode, providerRetention, providerState, legalHold, providerLegalHold), nil
 }
 
 func aggregateProviderRetentionState(events []map[string]any) string {
@@ -282,24 +290,47 @@ func aggregateProviderRetentionState(events []map[string]any) string {
     }
 }
 
-func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string, providerRetention []map[string]any, providerState string) map[string]any {
+func erasureResponse(id, sessionID, state string, requestedAt, completedAt *string, attempts int, errorCode string, providerRetention []map[string]any, providerState string, legalHolds ...map[string]any) map[string]any {
+    legalHold := map[string]any{
+        "state": "unknown",
+        "reason_code": "LEGAL_HOLD_REGISTRY_UNAVAILABLE",
+        "evidence_source": "registry_unavailable",
+    }
+    if len(legalHolds) > 0 && legalHolds[0] != nil {
+        legalHold = legalHolds[0]
+    }
+    providerLegalHold := map[string]any{
+        "state": "unknown",
+        "reason_code": "PROVIDER_HOLD_REGISTRY_UNAVAILABLE",
+        "evidence_source": "registry_unavailable",
+    }
+    if len(legalHolds) > 1 && legalHolds[1] != nil {
+        providerLegalHold = legalHolds[1]
+    }
+    combinedLegalHold := make(map[string]any, len(legalHold)+3)
+    for key, value := range legalHold {
+        combinedLegalHold[key] = value
+    }
+    combinedLegalHold["provider_state"] = providerLegalHold["state"]
+    combinedLegalHold["provider_reason_code"] = providerLegalHold["reason_code"]
+    combinedLegalHold["provider_evidence_source"] = providerLegalHold["evidence_source"]
+    legalHold = combinedLegalHold
     publicState := state
     if state == "processing" {
         publicState = "in_progress"
     }
     endToEndState := "pending"
-    if publicState == "failed" {
+    if publicState == "failed" || providerState == "failed" {
         endToEndState = "failed"
+    } else if legalHold["state"] == "active" || legalHold["provider_state"] == "active" {
+        endToEndState = "retention_exception"
     } else if publicState == "completed" {
         if providerState == "pending" {
             endToEndState = "pending"
         } else {
-            // Provider metadata, backups and legal holds are independently tracked.
+            // Provider metadata and backups are independently tracked.
             // Unknown or policy-retained copies prevent end-to-end completion.
             endToEndState = "retention_exception"
-            if providerState == "failed" {
-                endToEndState = "failed"
-            }
         }
     }
     result := map[string]any{
@@ -316,11 +347,7 @@ func erasureResponse(id, sessionID, state string, requestedAt, completedAt *stri
             "evidence_source": "repository_inventory",
             "expires_at": nil,
         },
-        "legal_hold": map[string]any{
-            "state": "unknown",
-            "reason_code": "NO_LEGAL_HOLD_REGISTRY",
-            "evidence_source": "repository_inventory",
-        },
+        "legal_hold": legalHold,
         "attempts": attempts,
     }
     if requestedAt != nil {
