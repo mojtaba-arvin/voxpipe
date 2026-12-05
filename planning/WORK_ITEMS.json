@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-03",
+  "updated_at": "2026-12-05",
   "items": [
     {
       "id": "VP-0001",
@@ -1824,6 +1824,24 @@
         "Draft protocol in docs/evaluation/persian-read-speech-gold-protocol.md on PR #280; covers population, model-independent sampling, pilot/final split, sample-size precision, annotation/adjudication, normalization, scoring, privacy, and leakage controls."
       ],
       "blocked_reason": "Protocol documentation is drafted, but annotation must not begin until the applicable official dataset terms/contributor consent and intended processing/publication rights are explicitly verified, an access-controlled annotation environment is approved, and two qualified independent Persian annotators plus an independent adjudicator are confirmed. No human labels or gold metrics are available."
+    },
+    {
+      "id": "VP-0074",
+      "title": "Verify provider-only legal-hold scope after local erasure (issue #356)",
+      "phase": 11,
+      "priority": 74,
+      "status": "in_progress",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "An asset-scoped provider-only hold can be registered after local audio asset metadata is deleted when a durable provider-retention event remains.",
+        "Erasure status reports local and provider hold states independently; an active provider hold forces end_to_end_state=retention_exception.",
+        "Session and tenant provider-hold scopes remain available, and expired state is not hidden by previously released holds.",
+        "PostgreSQL integration tests exercise the real registry query and erasure status path without changing the public API contract."
+      ],
+      "evidence": [
+        "PR #357 merged at 4385e37f8c30618d8c8979e225a5510f9898a09b provides the initial provider-hold status mapping; exact-head integration evidence for this follow-up is pending."
+      ],
+      "blocked_reason": null
     }
   ]
 }

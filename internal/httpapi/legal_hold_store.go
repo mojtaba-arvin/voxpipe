@@ -268,8 +268,8 @@ func (s *PostgresStore) applicableProviderLegalHoldStatus(ctx context.Context, t
 	err := tx.QueryRow(ctx, `
 		SELECT CASE
 			WHEN bool_or(status='active' AND (expires_at IS NULL OR expires_at > now())) THEN 'active'
-			WHEN bool_or(status='released') THEN 'released'
 			WHEN bool_or(status='active' AND expires_at <= now()) THEN 'expired'
+			WHEN bool_or(status='released') THEN 'released'
 			ELSE 'not_required'
 		END
 		FROM legal_holds
@@ -296,8 +296,8 @@ func (s *PostgresStore) applicableLegalHoldStatus(ctx context.Context, tx pgx.Tx
 	err := tx.QueryRow(ctx, `
 		SELECT CASE
 			WHEN bool_or(status='active' AND (expires_at IS NULL OR expires_at > now())) THEN 'active'
-			WHEN bool_or(status='released') THEN 'released'
 			WHEN bool_or(status='active' AND expires_at <= now()) THEN 'expired'
+			WHEN bool_or(status='released') THEN 'released'
 			ELSE 'not_required'
 		END
 		FROM legal_holds

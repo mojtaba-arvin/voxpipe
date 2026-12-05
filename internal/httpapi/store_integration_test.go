@@ -525,9 +525,85 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 		t.Fatalf("unconfigured backup expiry must remain unknown: %#v", status["backup_retention"])
 	}
 	legalHold, ok := status["legal_hold"].(map[string]any)
-	if !ok || legalHold["state"] != "not_required" {
-		t.Fatalf("installed legal hold registry with no applicable holds must report not_required: %#v", status["legal_hold"])
+	if !ok || legalHold["state"] != "not_required" || legalHold["provider_state"] != "not_required" {
+		t.Fatalf("installed legal hold registry with no applicable local/provider holds must report not_required: %#v", status["legal_hold"])
 	}
+
+	// Local erasure removes the audio asset row, but the provider-retention event
+	// is deliberately durable and remains the anchor for a provider-only hold.
+	deleteAssetTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil { t.Fatal(err) }
+	if _, err = deleteAssetTx.Exec(ctx, "DELETE FROM audio_assets WHERE tenant_id=$1::uuid AND asset_id=$2::uuid", tenantID, assetID); err != nil {
+		deleteAssetTx.Rollback(ctx)
+		t.Fatalf("simulate completed local asset deletion: %v", err)
+	}
+	if err := deleteAssetTx.Commit(ctx); err != nil { t.Fatal(err) }
+
+	operatorRef := strings.Repeat("b", 64)
+	reviewAfter := time.Now().UTC().Add(24 * time.Hour)
+	registerProviderHold := func(scopeType, scopeID string, categories []string) string {
+		t.Helper()
+		holdID, err := newUUID()
+		if err != nil { t.Fatal(err) }
+		_, err = store.CreateLegalHold(ctx, tenantID, holdID, operatorRef, LegalHoldInput{
+			ScopeType: scopeType, ScopeID: scopeID, DataCategories: categories,
+			ReasonReference: "provider-only-retention-matter", ReviewAfter: reviewAfter,
+		})
+		if err != nil { t.Fatalf("register %s provider-data hold: %v", scopeType, err) }
+		return holdID
+	}
+	assertProviderHold := func(expected string) {
+		t.Helper()
+		current, err := store.GetErasure(ctx, tenantID, erasureID)
+		if err != nil { t.Fatalf("read erasure after provider hold %q: %v", expected, err) }
+		currentHold, ok := current["legal_hold"].(map[string]any)
+		if !ok || currentHold["state"] != "not_required" || currentHold["provider_state"] != expected {
+			t.Fatalf("local/provider hold states must remain separate; expected provider=%s: %#v", expected, current["legal_hold"])
+		}
+		if expected == "active" && current["end_to_end_state"] != "retention_exception" {
+			t.Fatalf("active provider-data hold must prevent end-to-end completion: %#v", current)
+		}
+		if _, exists := currentHold["reason_reference"]; exists {
+			t.Fatal("erasure response must not expose the sensitive legal reference")
+		}
+	}
+	releaseProviderHold := func(holdID string) {
+		t.Helper()
+		if _, err := store.ReleaseLegalHold(ctx, tenantID, holdID, operatorRef, "AUTHORITY_RELEASED"); err != nil {
+			t.Fatalf("release provider-data hold %s: %v", holdID, err)
+		}
+	}
+
+	assetHoldID := registerProviderHold("asset", assetID, []string{"request_metadata"})
+	assertProviderHold("active")
+	releaseProviderHold(assetHoldID)
+	assertProviderHold("released")
+
+	sessionHoldID := registerProviderHold("session", sessionID, []string{"summarized_usage"})
+	assertProviderHold("active")
+	releaseProviderHold(sessionHoldID)
+
+	tenantHoldID := registerProviderHold("tenant", "", []string{"all_provider_data"})
+	assertProviderHold("active")
+	releaseProviderHold(tenantHoldID)
+
+	// Expired provider holds must remain distinguishable even when an older
+	// released hold exists for the same tenant.
+	expiredHoldID := registerProviderHold("tenant", "", []string{"external_provider_data"})
+	expiryTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil { t.Fatal(err) }
+	_, err = expiryTx.Exec(ctx, `UPDATE legal_holds
+		SET registered_at=now()-interval '2 days',
+		    review_after=now()-interval '1 day',
+		    expires_at=now()-interval '1 second'
+		WHERE tenant_id=$1::uuid AND hold_id=$2::uuid`, tenantID, expiredHoldID)
+	if err != nil {
+		expiryTx.Rollback(ctx)
+		t.Fatalf("prepare expired provider hold fixture: %v", err)
+	}
+	if err := expiryTx.Commit(ctx); err != nil { t.Fatal(err) }
+	assertProviderHold("expired")
+
 	otherTenant, _ := newUUID()
 	if _, err := store.GetErasure(ctx, otherTenant, erasureID); err != ErrNotFound {
 		t.Fatalf("cross-tenant erasure must be hidden, got %v", err)
