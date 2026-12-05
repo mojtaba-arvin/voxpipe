@@ -1100,6 +1100,12 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
                 (str(uuid4()), tenant_a, hold_id, actor_ref),
             )
 
+        self.assertTrue(
+            self.repository.has_active_legal_hold(
+                tenant_a, session["session_id"], asset_a["asset_id"],
+            ),
+            "session-scoped hold must resolve through the asset's owning ingestion session",
+        )
         with self.assertRaises(IngestionRepositoryConflict):
             self.repository.delete_asset(tenant_a, asset_a["asset_id"])
 
