@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-05T21:24:14.718Z",
+  "updated_at": "2026-12-05T21:40:22.697Z",
   "items": [
     {
       "id": "VP-0001",
@@ -1863,6 +1863,29 @@
         "compose.backup.yaml adds the opt-in backup-scheduler profile and shared state/lock volumes.",
         "scripts/pgbackrest_backup.sh records successful backup timestamps for both manual and scheduled runs.",
         "tests/test_pgbackrest_scheduler.py covers schedule selection, persistence, no-op, failure and manual-run behavior."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0076",
+      "title": "Purge all S3 object versions and delete markers during hard erasure (issue #359)",
+      "phase": 11,
+      "priority": 76,
+      "status": "in_progress",
+      "depends_on": [
+        "VP-0045",
+        "VP-0046"
+      ],
+      "acceptance_criteria": [
+        "Versioned S3 deletion enumerates all exact-key object versions and delete markers with bounded pagination and deletes them in batches of at most 1,000.",
+        "Unversioned providers that explicitly do not implement version listing retain the existing idempotent DeleteObject behavior.",
+        "Permission, timeout, malformed/repeated pagination, mid-pagination capability errors, and partial batch failures fail closed without reporting success or falling back to simple deletion after listing has begun.",
+        "Exact-key matching never deletes child/prefix-collision keys, and missing keys remain idempotent.",
+        "The worker IAM policy grants only the required bucket-scoped ListBucketVersions and object-scoped DeleteObjectVersion permissions."
+      ],
+      "evidence": [
+        "PR #360 adds exact-key S3 object-version and delete-marker enumeration, bounded pagination, <=1,000-object batch deletion, fail-closed error handling, and narrowly scoped worker IAM permissions.",
+        "Prior PR #360 exact-head validation on f858a7722b20d25041a55a846477594d7a411539 passed repository validation and runtime integration; final current-head validation must pass after branch synchronization."
       ],
       "blocked_reason": null
     }

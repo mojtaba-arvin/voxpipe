@@ -22,6 +22,7 @@ from voxpipe.storage.ports import (
 _CHUNK_SIZE = 1024 * 1024
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 _SINGLE_PUT_LIMIT = 5 * 1024 * 1024 * 1024
+_MAX_VERSION_LIST_PAGES = 1000
 
 
 class S3CompatibleObjectStore:
@@ -190,7 +191,44 @@ class S3CompatibleObjectStore:
         return ObjectInfo(key=key, size_bytes=size_bytes, sha256=checksum)
 
     def delete(self, key: str) -> bool:
+        """Hard-delete an exact key, including every version and delete marker.
+
+        Providers that explicitly do not implement ListObjectVersions retain the
+        unversioned DeleteObject behavior. Permission and transport failures are
+        never downgraded to a simple delete because that could leave old versions.
+        """
         validate_object_key(key)
+        deleted_any = False
+        for _ in range(3):
+            versions = self._list_exact_key_versions(key)
+            if versions is None:
+                return self._delete_unversioned(key)
+            if not versions:
+                if deleted_any:
+                    return True
+                return self._delete_unversioned(key)
+            for offset in range(0, len(versions), 1000):
+                batch = versions[offset : offset + 1000]
+                try:
+                    response = self._client.delete_objects(
+                        Bucket=self._bucket,
+                        Delete={"Objects": batch, "Quiet": True},
+                    )
+                except Exception as exc:
+                    self._raise_provider_error(exc, "object versions could not be deleted")
+                if response.get("Errors"):
+                    raise StorageIOError("one or more object versions could not be deleted")
+            deleted_any = True
+        # A concurrent writer or provider inconsistency must not be reported as
+        # successful hard deletion while versions remain.
+        remaining = self._list_exact_key_versions(key)
+        if remaining is None:
+            raise StorageIOError("provider stopped supporting version listing during hard deletion")
+        if remaining:
+            raise StorageIOError("object versions remain after hard deletion")
+        return deleted_any
+
+    def _delete_unversioned(self, key: str) -> bool:
         try:
             self._client.head_object(Bucket=self._bucket, Key=key)
         except Exception as exc:
@@ -201,7 +239,82 @@ class S3CompatibleObjectStore:
             self._client.delete_object(Bucket=self._bucket, Key=key)
             return True
         except Exception as exc:
+            if self._is_not_found(exc):
+                return False
             self._raise_provider_error(exc, "object could not be deleted")
+
+    def _list_exact_key_versions(self, key: str) -> list[dict[str, str]] | None:
+        list_versions = getattr(self._client, "list_object_versions", None)
+        if not callable(list_versions):
+            return None
+        objects: list[dict[str, str]] = []
+        key_marker: str | None = None
+        version_marker: str | None = None
+        seen_markers: set[tuple[str | None, str | None]] = set()
+        page_received = False
+        page_count = 0
+        while True:
+            page_count += 1
+            if page_count > _MAX_VERSION_LIST_PAGES:
+                raise StorageIOError("object version listing exceeded the configured page limit")
+            params: dict[str, Any] = {"Bucket": self._bucket, "Prefix": key, "MaxKeys": 1000}
+            if key_marker is not None:
+                params["KeyMarker"] = key_marker
+            if version_marker is not None:
+                params["VersionIdMarker"] = version_marker
+            try:
+                response = list_versions(**params)
+            except Exception as exc:
+                if self._is_version_listing_unsupported(exc) and not page_received:
+                    return None
+                if self._is_version_listing_unsupported(exc):
+                    raise StorageIOError("provider stopped supporting version listing during pagination") from None
+                raise StorageIOError("object versions could not be enumerated") from None
+            page_received = True
+            if not isinstance(response, dict):
+                raise StorageIOError("provider returned a malformed version listing")
+            for field in ("Versions", "DeleteMarkers"):
+                entries = response.get(field, [])
+                if not isinstance(entries, list):
+                    raise StorageIOError("provider returned malformed version entries")
+                for item in entries:
+                    if not isinstance(item, dict):
+                        raise StorageIOError("provider returned a malformed version entry")
+                    item_key = item.get("Key")
+                    if not isinstance(item_key, str):
+                        raise StorageIOError("provider returned a version without a valid key")
+                    if item_key != key:
+                        continue
+                    version_id = item.get("VersionId")
+                    if not isinstance(version_id, str) or not version_id:
+                        raise StorageIOError("provider returned a version without a valid version id")
+                    objects.append({"Key": key, "VersionId": version_id})
+            is_truncated = response.get("IsTruncated", False)
+            if not isinstance(is_truncated, bool):
+                raise StorageIOError("provider returned an invalid pagination state")
+            if not is_truncated:
+                break
+            next_key = response.get("NextKeyMarker")
+            if not isinstance(next_key, str) or not next_key:
+                raise StorageIOError("provider returned incomplete version pagination")
+            next_version = response.get("NextVersionIdMarker")
+            if next_version is not None and (not isinstance(next_version, str) or not next_version):
+                raise StorageIOError("provider returned an invalid version pagination marker")
+            if next_key == key and next_version is None:
+                raise StorageIOError("provider returned incomplete version pagination")
+            next_marker = (next_key, next_version)
+            if next_marker in seen_markers:
+                raise StorageIOError("provider repeated version pagination marker")
+            seen_markers.add(next_marker)
+            key_marker, version_marker = next_marker
+        return objects
+
+    @classmethod
+    def _is_version_listing_unsupported(cls, exc: Exception) -> bool:
+        if isinstance(exc, NotImplementedError):
+            return True
+        code, status = cls._error_details(exc)
+        return code in {"NotImplemented", "NotImplementedError", "UnsupportedOperation"} or status == 501
 
     def _existing_or_conflict(self, key: str, size_bytes: int, checksum: str) -> ObjectInfo:
         existing = self.head(key)
