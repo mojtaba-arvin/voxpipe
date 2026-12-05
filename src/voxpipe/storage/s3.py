@@ -22,6 +22,7 @@ from voxpipe.storage.ports import (
 _CHUNK_SIZE = 1024 * 1024
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 _SINGLE_PUT_LIMIT = 5 * 1024 * 1024 * 1024
+_MAX_VERSION_LIST_PAGES = 1000
 
 
 class S3CompatibleObjectStore:
@@ -251,8 +252,12 @@ class S3CompatibleObjectStore:
         version_marker: str | None = None
         seen_markers: set[tuple[str | None, str | None]] = set()
         page_received = False
+        page_count = 0
         while True:
-            params: dict[str, Any] = {"Bucket": self._bucket, "Prefix": key}
+            page_count += 1
+            if page_count > _MAX_VERSION_LIST_PAGES:
+                raise StorageIOError("object version listing exceeded the configured page limit")
+            params: dict[str, Any] = {"Bucket": self._bucket, "Prefix": key, "MaxKeys": 1000}
             if key_marker is not None:
                 params["KeyMarker"] = key_marker
             if version_marker is not None:
@@ -266,23 +271,38 @@ class S3CompatibleObjectStore:
                     raise StorageIOError("provider stopped supporting version listing during pagination") from None
                 raise StorageIOError("object versions could not be enumerated") from None
             page_received = True
+            if not isinstance(response, dict):
+                raise StorageIOError("provider returned a malformed version listing")
             for field in ("Versions", "DeleteMarkers"):
-                for item in response.get(field, []):
-                    if item.get("Key") != key:
+                entries = response.get(field, [])
+                if not isinstance(entries, list):
+                    raise StorageIOError("provider returned malformed version entries")
+                for item in entries:
+                    if not isinstance(item, dict):
+                        raise StorageIOError("provider returned a malformed version entry")
+                    item_key = item.get("Key")
+                    if not isinstance(item_key, str):
+                        raise StorageIOError("provider returned a version without a valid key")
+                    if item_key != key:
                         continue
                     version_id = item.get("VersionId")
-                    if version_id is None:
-                        raise StorageIOError("provider returned a version without a version id")
-                    objects.append({"Key": key, "VersionId": str(version_id)})
-            if not response.get("IsTruncated"):
+                    if not isinstance(version_id, str) or not version_id:
+                        raise StorageIOError("provider returned a version without a valid version id")
+                    objects.append({"Key": key, "VersionId": version_id})
+            is_truncated = response.get("IsTruncated", False)
+            if not isinstance(is_truncated, bool):
+                raise StorageIOError("provider returned an invalid pagination state")
+            if not is_truncated:
                 break
             next_key = response.get("NextKeyMarker")
-            if not next_key:
+            if not isinstance(next_key, str) or not next_key:
                 raise StorageIOError("provider returned incomplete version pagination")
             next_version = response.get("NextVersionIdMarker")
+            if next_version is not None and (not isinstance(next_version, str) or not next_version):
+                raise StorageIOError("provider returned an invalid version pagination marker")
             if next_key == key and next_version is None:
                 raise StorageIOError("provider returned incomplete version pagination")
-            next_marker = (str(next_key), str(next_version) if next_version is not None else None)
+            next_marker = (next_key, next_version)
             if next_marker in seen_markers:
                 raise StorageIOError("provider repeated version pagination marker")
             seen_markers.add(next_marker)

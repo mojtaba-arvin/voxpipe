@@ -6,6 +6,7 @@ import base64
 import hashlib
 import io
 import unittest
+from unittest.mock import patch
 
 from voxpipe.storage.s3 import S3CompatibleObjectStore
 from voxpipe.storage.ports import (
@@ -46,6 +47,7 @@ class FakeS3Client:
         self.version_listing_supported = False
         self.version_listing_error: Exception | None = None
         self.version_pages: list[dict | Exception] = []
+        self.version_list_requests: list[dict] = []
         self.versions: list[dict[str, str]] = []
         self.delete_markers: list[dict[str, str]] = []
         self.deleted_batches: list[list[dict[str, str]]] = []
@@ -96,6 +98,7 @@ class FakeS3Client:
         }
 
     def list_object_versions(self, **kwargs) -> dict:
+        self.version_list_requests.append(dict(kwargs))
         if self.version_listing_error is not None:
             raise self.version_listing_error
         if not self.version_listing_supported:
@@ -183,6 +186,7 @@ class S3CompatibleObjectStoreTests(unittest.TestCase):
 
         self.assertTrue(self.store.delete(key))
         self.assertEqual([len(batch) for batch in self.client.deleted_batches], [1000, 1])
+        self.assertTrue(all(request.get("MaxKeys") == 1000 for request in self.client.version_list_requests))
 
     def test_delete_marker_only_key_is_purged_without_head_object(self) -> None:
         key = "tenant-a/deleted.wav"
@@ -248,6 +252,50 @@ class S3CompatibleObjectStoreTests(unittest.TestCase):
         with self.assertRaises(StorageIOError):
             self.store.delete(key)
         self.assertEqual(len(self.client.deleted_batches), 1)
+
+    def test_version_listing_rejects_malformed_page(self) -> None:
+        self.client.version_listing_supported = True
+        self.client.version_pages = [{"Versions": None, "DeleteMarkers": [], "IsTruncated": False}]
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete("tenant-a/malformed.wav")
+        self.assertEqual(self.client.deleted_batches, [])
+
+    def test_version_listing_rejects_missing_version_id(self) -> None:
+        key = "tenant-a/missing-version-id.wav"
+        self.client.version_listing_supported = True
+        self.client.version_pages = [{
+            "Versions": [{"Key": key, "VersionId": ""}],
+            "DeleteMarkers": [],
+            "IsTruncated": False,
+        }]
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete(key)
+        self.assertEqual(self.client.deleted_batches, [])
+
+    def test_version_listing_enforces_page_limit(self) -> None:
+        key = "tenant-a/page-limit.wav"
+        self.client.version_listing_supported = True
+        self.client.version_pages = [
+            {"Versions": [], "DeleteMarkers": [], "IsTruncated": True,
+             "NextKeyMarker": key, "NextVersionIdMarker": "v1"},
+            {"Versions": [], "DeleteMarkers": [], "IsTruncated": False},
+        ]
+
+        with patch("voxpipe.storage.s3._MAX_VERSION_LIST_PAGES", 1):
+            with self.assertRaises(StorageIOError):
+                self.store.delete(key)
+        self.assertEqual(len(self.client.version_list_requests), 1)
+        self.assertEqual(self.client.deleted_batches, [])
+
+    def test_version_listing_rejects_non_boolean_pagination_state(self) -> None:
+        self.client.version_listing_supported = True
+        self.client.version_pages = [{"Versions": [], "DeleteMarkers": [], "IsTruncated": "false"}]
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete("tenant-a/bad-pagination-state.wav")
+        self.assertEqual(self.client.deleted_batches, [])
 
     def test_version_listing_rejects_repeated_pagination_marker(self) -> None:
         key = "tenant-a/repeated-marker.wav"
