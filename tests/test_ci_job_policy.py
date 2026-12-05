@@ -15,6 +15,7 @@ def required_results(**overrides):
         "workflow-lint",
         "observability",
         "postgres-backup-restore",
+        "postgres-pgbackrest-pitr",
         "telemetry-stack",
         "go-required",
         "observability-required",
@@ -47,6 +48,7 @@ class RequiredCIJobPolicyTests(unittest.TestCase):
                 "workflow-lint": "skipped",
                 "observability": "skipped",
                 "postgres-backup-restore": "skipped",
+                "postgres-pgbackrest-pitr": "skipped",
                 "telemetry-stack": "skipped",
             }
         )
