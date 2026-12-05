@@ -23,7 +23,7 @@ The PostgreSQL image now includes pgBackRest 2.59.3, built from the pinned upstr
 Set a strong random passphrase in the environment (do not commit it or put it in a Compose file):
 
 ```sh
-export VOXPIPE_BACKUP_CIPHER_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export VOXPIPE_BACKUP_CIPHER_PASS="$(openssl rand -base64 48)"
 docker compose -f compose.yaml -f compose.backup.yaml --profile backup run --rm backup
 ```
 

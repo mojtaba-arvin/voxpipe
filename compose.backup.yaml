@@ -19,7 +19,6 @@ services:
     volumes:
       - postgres_socket:/var/run/postgresql
       - pgbackrest_repo:/var/lib/pgbackrest
-      - pgbackrest_state:/var/lib/pgbackrest-state
       - pgbackrest_lock:/var/spool/pgbackrest
       - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
 
@@ -44,6 +43,8 @@ services:
       - postgres_data:/var/lib/postgresql/data:ro
       - postgres_socket:/var/run/postgresql
       - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_state:/var/lib/pgbackrest-state
+      - pgbackrest_lock:/var/spool/pgbackrest
       - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
       - ./scripts/pgbackrest_backup.sh:/usr/local/bin/pgbackrest_backup.sh:ro
     depends_on:
@@ -101,6 +102,7 @@ services:
     volumes:
       - postgres_restore_data:/var/lib/postgresql/data
       - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_lock:/var/spool/pgbackrest
       - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
       - ./scripts/pgbackrest_restore.sh:/usr/local/bin/pgbackrest_restore.sh:ro
     restart: "no"
@@ -122,6 +124,7 @@ services:
       - postgres_restore_data:/var/lib/postgresql/data
       - postgres_restore_socket:/var/run/postgresql
       - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_lock:/var/spool/pgbackrest
       - ./deploy/backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d voxpipe_dev"]
