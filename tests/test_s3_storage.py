@@ -211,6 +211,20 @@ class S3CompatibleObjectStoreTests(unittest.TestCase):
             self.store.delete(key)
         self.assertEqual(len(self.client.deleted_batches), 1)
 
+    def test_version_listing_rejects_repeated_pagination_marker(self) -> None:
+        key = "tenant-a/repeated-marker.wav"
+        self.client.version_listing_supported = True
+        self.client.version_pages = [
+            {"Versions": [{"Key": key, "VersionId": "v1"}], "DeleteMarkers": [],
+             "IsTruncated": True, "NextKeyMarker": key, "NextVersionIdMarker": "v1"},
+            {"Versions": [{"Key": key, "VersionId": "v2"}], "DeleteMarkers": [],
+             "IsTruncated": True, "NextKeyMarker": key, "NextVersionIdMarker": "v1"},
+        ]
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete(key)
+        self.assertEqual(self.client.deleted_batches, [])
+
     def test_version_listing_rejects_incomplete_pagination(self) -> None:
         key = "tenant-a/paginated.wav"
         self.client.version_listing_supported = True

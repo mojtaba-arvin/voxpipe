@@ -249,6 +249,7 @@ class S3CompatibleObjectStore:
         objects: list[dict[str, str]] = []
         key_marker: str | None = None
         version_marker: str | None = None
+        seen_markers: set[tuple[str | None, str | None]] = set()
         while True:
             params: dict[str, Any] = {"Bucket": self._bucket, "Prefix": key}
             if key_marker is not None:
@@ -277,8 +278,11 @@ class S3CompatibleObjectStore:
             next_version = response.get("NextVersionIdMarker")
             if next_key == key and next_version is None:
                 raise StorageIOError("provider returned incomplete version pagination")
-            key_marker = str(next_key)
-            version_marker = str(next_version) if next_version is not None else None
+            next_marker = (str(next_key), str(next_version) if next_version is not None else None)
+            if next_marker in seen_markers:
+                raise StorageIOError("provider repeated version pagination marker")
+            seen_markers.add(next_marker)
+            key_marker, version_marker = next_marker
         return objects
 
     @classmethod
