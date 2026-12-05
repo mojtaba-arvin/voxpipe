@@ -298,7 +298,7 @@ class PostgresIngestionRepository:
                     EXISTS (
                         SELECT 1 FROM ingestion_erasures
                         WHERE tenant_id = %s AND session_id = nullif(%s, '')::uuid
-                          AND state IN ('accepted', 'in_progress', 'held')
+                          AND state IN ('accepted', 'processing', 'in_progress', 'held')
                     ) AS erasure_pending,
                     COALESCE(nullif(%s, '')::timestamptz <= now(), false) AS retention_expired
                 """,
