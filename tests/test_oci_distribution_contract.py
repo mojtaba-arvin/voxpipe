@@ -205,5 +205,37 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("retrieval: {published: false", workflow)
 
 
+    def test_worker_storage_policy_can_hard_delete_versioned_objects(self) -> None:
+        policy = json.loads(
+            (ROOT / "deploy" / "s3" / "policies" / "worker-storage.json").read_text(encoding="utf-8")
+        )
+        statements = policy["Statement"]
+        bucket_actions = {
+            action
+            for statement in statements
+            if statement.get("Resource") == ["arn:aws:s3:::voxpipe-staging-e2e"]
+            for action in statement["Action"]
+        }
+        object_actions = {
+            action
+            for statement in statements
+            if any(resource.endswith("/staging/v1/*") or resource.endswith("/tenant/*")
+                   for resource in statement.get("Resource", []))
+            for action in statement["Action"]
+        }
+        self.assertIn("s3:ListBucketVersions", bucket_actions)
+        self.assertIn("s3:DeleteObjectVersion", object_actions)
+        bucket_statements = [
+            statement for statement in statements
+            if "s3:ListBucketVersions" in statement.get("Action", [])
+        ]
+        self.assertEqual(len(bucket_statements), 1)
+        self.assertEqual(
+            bucket_statements[0].get("Condition"),
+            {"StringLike": {"s3:prefix": ["staging/v1/*", "tenant/*"]}},
+        )
+        self.assertNotIn("s3:DeleteBucket", bucket_actions | object_actions)
+
+
 if __name__ == "__main__":
     unittest.main()
