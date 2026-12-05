@@ -250,6 +250,7 @@ class S3CompatibleObjectStore:
         key_marker: str | None = None
         version_marker: str | None = None
         seen_markers: set[tuple[str | None, str | None]] = set()
+        page_received = False
         while True:
             params: dict[str, Any] = {"Bucket": self._bucket, "Prefix": key}
             if key_marker is not None:
@@ -259,9 +260,12 @@ class S3CompatibleObjectStore:
             try:
                 response = list_versions(**params)
             except Exception as exc:
-                if self._is_version_listing_unsupported(exc):
+                if self._is_version_listing_unsupported(exc) and not page_received:
                     return None
+                if self._is_version_listing_unsupported(exc):
+                    raise StorageIOError("provider stopped supporting version listing during pagination") from None
                 raise StorageIOError("object versions could not be enumerated") from None
+            page_received = True
             for field in ("Versions", "DeleteMarkers"):
                 for item in response.get(field, []):
                     if item.get("Key") != key:

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-03",
+  "updated_at": "2026-12-05",
   "items": [
     {
       "id": "VP-0001",
@@ -1824,6 +1824,29 @@
         "Draft protocol in docs/evaluation/persian-read-speech-gold-protocol.md on PR #280; covers population, model-independent sampling, pilot/final split, sample-size precision, annotation/adjudication, normalization, scoring, privacy, and leakage controls."
       ],
       "blocked_reason": "Protocol documentation is drafted, but annotation must not begin until the applicable official dataset terms/contributor consent and intended processing/publication rights are explicitly verified, an access-controlled annotation environment is approved, and two qualified independent Persian annotators plus an independent adjudicator are confirmed. No human labels or gold metrics are available."
+    },
+    {
+      "id": "VP-0075",
+      "title": "Purge all S3 object versions and delete markers during hard erasure (issue #359)",
+      "phase": 11,
+      "priority": 75,
+      "status": "in_progress",
+      "depends_on": [
+        "VP-0045",
+        "VP-0046"
+      ],
+      "acceptance_criteria": [
+        "Versioned S3 deletion enumerates all exact-key object versions and delete markers with bounded pagination and deletes them in batches of at most 1,000.",
+        "Unversioned providers that explicitly do not implement version listing retain the existing idempotent DeleteObject behavior.",
+        "Permission, timeout, malformed/repeated pagination, mid-pagination capability errors, and partial batch failures fail closed without reporting success or falling back to simple deletion after listing has begun.",
+        "Exact-key matching never deletes child/prefix-collision keys, and missing keys remain idempotent.",
+        "The worker IAM policy grants only the required bucket-scoped ListBucketVersions and object-scoped DeleteObjectVersion permissions."
+      ],
+      "evidence": [
+        "PR #360 exact-head implementation adds exact-key version/delete-marker enumeration, bounded pagination, <=1,000-object delete batches, and scoped worker policy actions.",
+        "Exact-head PR #360 checks on f858a7722b20d25041a55a846477594d7a411539 passed repository validation run #47551523141 and runtime integration run #47551523124; follow-up pagination/timeout regression coverage is being added before merge."
+      ],
+      "blocked_reason": null
     }
   ]
 }

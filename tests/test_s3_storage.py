@@ -45,7 +45,7 @@ class FakeS3Client:
         self.last_put: dict | None = None
         self.version_listing_supported = False
         self.version_listing_error: Exception | None = None
-        self.version_pages: list[dict] = []
+        self.version_pages: list[dict | Exception] = []
         self.versions: list[dict[str, str]] = []
         self.delete_markers: list[dict[str, str]] = []
         self.deleted_batches: list[list[dict[str, str]]] = []
@@ -101,7 +101,10 @@ class FakeS3Client:
         if not self.version_listing_supported:
             raise NotImplementedError("version listing is not supported by this endpoint")
         if self.version_pages:
-            return self.version_pages.pop(0)
+            page = self.version_pages.pop(0)
+            if isinstance(page, Exception):
+                raise page
+            return page
         prefix = kwargs.get("Prefix", "")
         return {
             "Versions": [item.copy() for item in self.versions if item["Key"].startswith(prefix)],
@@ -200,6 +203,41 @@ class S3CompatibleObjectStoreTests(unittest.TestCase):
             self.store.delete(key)
         self.assertIn(key, self.client.objects)
         self.assertEqual(self.client.deleted_batches, [])
+
+    def test_unsupported_version_listing_after_first_page_fails_closed(self) -> None:
+        key = "tenant-a/partially-listed.wav"
+        self.client.objects[key] = {"body": b"must-remain"}
+        self.client.version_listing_supported = True
+        self.client.version_pages = [
+            {
+                "Versions": [{"Key": key, "VersionId": "v1"}],
+                "DeleteMarkers": [],
+                "IsTruncated": True,
+                "NextKeyMarker": key,
+                "NextVersionIdMarker": "v1",
+            },
+            FakeClientError("NotImplemented", 501),
+        ]
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete(key)
+        self.assertIn(key, self.client.objects)
+        self.assertEqual(self.client.deleted_batches, [])
+
+    def test_version_listing_timeout_fails_closed(self) -> None:
+        key = "tenant-a/timed-out.wav"
+        self.client.objects[key] = {"body": b"must-remain"}
+        self.client.version_listing_supported = True
+        self.client.version_listing_error = TimeoutError("provider listing timed out")
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete(key)
+        self.assertIn(key, self.client.objects)
+        self.assertEqual(self.client.deleted_batches, [])
+
+    def test_versioned_delete_missing_key_remains_idempotent(self) -> None:
+        self.client.version_listing_supported = True
+        self.assertFalse(self.store.delete("tenant-a/missing.wav"))
 
     def test_partial_version_delete_failure_never_reports_success(self) -> None:
         key = "tenant-a/partial.wav"
