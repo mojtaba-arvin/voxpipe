@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-05",
+  "updated_at": "2026-12-05T21:24:14.718Z",
   "items": [
     {
       "id": "VP-0001",
@@ -1830,7 +1830,7 @@
       "title": "Verify provider-only legal-hold scope after local erasure (issue #356)",
       "phase": 11,
       "priority": 74,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [],
       "acceptance_criteria": [
         "An asset-scoped provider-only hold can be registered after local audio asset metadata is deleted when a durable provider-retention event remains.",
@@ -1839,7 +1839,30 @@
         "PostgreSQL integration tests exercise the real registry query and erasure status path without changing the public API contract."
       ],
       "evidence": [
-        "PR #357 merged at 4385e37f8c30618d8c8979e225a5510f9898a09b provides the initial provider-hold status mapping; exact-head integration evidence for this follow-up is pending."
+        "PR #364 merged at 94077beb9e21a29b7faa6cb4f278abbd9abe54cc; issue #356 closed as completed.",
+        "Merged integration coverage exercises provider-only hold scope after local deletion, independent local/provider hold states, active-hold retention_exception precedence, and tenant/session scope."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0075",
+      "title": "Implement persistent pgBackRest backup scheduling (issue #361)",
+      "phase": 11,
+      "priority": 75,
+      "status": "in_progress",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "A Compose backup-scheduler profile runs inside the pinned PostgreSQL/pgBackRest image without host package installation.",
+        "Full, differential and incremental cadences are configurable and selected deterministically.",
+        "Successful schedule state persists across container restarts and manual/scheduled backups update the same state.",
+        "PostgreSQL archive-push, manual backup, scheduled backup and restore containers share the pgBackRest lock path so native locks serialize same-stanza operations.",
+        "Automated tests cover initial full, differential/incremental selection, no-op intervals, failed-backup state preservation and manual state updates."
+      ],
+      "evidence": [
+        "scripts/pgbackrest_backup_scheduler.sh implements a persistent full/diff/incr schedule with configurable intervals.",
+        "compose.backup.yaml adds the opt-in backup-scheduler profile and shared state/lock volumes.",
+        "scripts/pgbackrest_backup.sh records successful backup timestamps for both manual and scheduled runs.",
+        "tests/test_pgbackrest_scheduler.py covers schedule selection, persistence, no-op, failure and manual-run behavior."
       ],
       "blocked_reason": null
     }
