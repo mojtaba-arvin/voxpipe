@@ -11,14 +11,14 @@ from typing import Any
 
 REQUIRED_JOBS = {
     "changes", "commit-message", "python-tests", "go", "workflow-lint",
-    "observability", "postgres-backup-restore", "telemetry-stack",
+    "observability", "postgres-backup-restore", "postgres-pgbackrest-pitr", "telemetry-stack",
     "go-required", "observability-required", "postgres-backup-restore-required",
     "telemetry-stack-required",
 }
 VALID_RESULTS = {"success", "failure", "cancelled", "skipped"}
 SCOPED_AREAS = {
     "python-tests": "python", "go": "go", "workflow-lint": "workflows",
-    "observability": "observability", "postgres-backup-restore": "postgres",
+    "observability": "observability", "postgres-backup-restore": "postgres", "postgres-pgbackrest-pitr": "postgres",
     "telemetry-stack": "telemetry",
 }
 

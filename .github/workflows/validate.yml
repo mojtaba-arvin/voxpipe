@@ -242,6 +242,22 @@ jobs:
           VOXPIPE_TEST_POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
         run: python scripts/verify_postgres_backup_restore.py
 
+  postgres-pgbackrest-pitr:
+    if: ${{ needs.changes.outputs.postgres == 'true' }}
+    needs: [changes]
+    name: PostgreSQL pgBackRest point-in-time restore rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version-file: ".python-version"
+      - name: Build and exercise encrypted pgBackRest backup and PITR restore
+        run: python scripts/verify_pgbackrest_pitr.py
+
   telemetry-stack:
     if: ${{ needs.changes.outputs.telemetry == 'true' }}
     needs: [changes]
@@ -392,7 +408,7 @@ jobs:
   postgres-backup-restore-required:
     name: PostgreSQL backup and restore rehearsal
     if: ${{ always() }}
-    needs: [changes, postgres-backup-restore]
+    needs: [changes, postgres-backup-restore, postgres-pgbackrest-pitr]
     runs-on: ubuntu-latest
     steps:
       - name: Require selected backup rehearsal or intentional scope skip
@@ -400,12 +416,13 @@ jobs:
           AREA_SELECTED: ${{ needs.changes.outputs.postgres }}
           CLASSIFIER_RESULT: ${{ needs.changes.result }}
           SCOPED_RESULT: ${{ needs.postgres-backup-restore.result }}
+          PITR_RESULT: ${{ needs.postgres-pgbackrest-pitr.result }}
         run: |
           set -euo pipefail
           [[ "$CLASSIFIER_RESULT" == "success" ]] || { echo "CI path classifier did not succeed" >&2; exit 1; }
-          if [[ "$AREA_SELECTED" == "true" && "$SCOPED_RESULT" == "success" ]]; then exit 0; fi
-          if [[ "$AREA_SELECTED" == "false" && "$SCOPED_RESULT" == "skipped" ]]; then exit 0; fi
-          echo "PostgreSQL backup/restore scope/result mismatch: selected=$AREA_SELECTED result=$SCOPED_RESULT" >&2
+          if [[ "$AREA_SELECTED" == "true" && "$SCOPED_RESULT" == "success" && "$PITR_RESULT" == "success" ]]; then exit 0; fi
+          if [[ "$AREA_SELECTED" == "false" && "$SCOPED_RESULT" == "skipped" && "$PITR_RESULT" == "skipped" ]]; then exit 0; fi
+          echo "PostgreSQL backup/restore scope/result mismatch: selected=$AREA_SELECTED logical=$SCOPED_RESULT pitr=$PITR_RESULT" >&2
           exit 1
 
   telemetry-stack-required:
@@ -438,6 +455,7 @@ jobs:
       - workflow-lint
       - observability
       - postgres-backup-restore
+      - postgres-pgbackrest-pitr
       - telemetry-stack
       - go-required
       - observability-required
