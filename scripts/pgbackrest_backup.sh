@@ -27,7 +27,7 @@ now="$(date +%s)"
 write_state() {
   name="$1"
   value="$2"
-  temporary="$state_dir/.${name}.$.tmp"
+  temporary="$(mktemp "$state_dir/.${name}.XXXXXX")"
   printf '%s\n' "$value" > "$temporary"
   mv "$temporary" "$state_dir/$name"
 }
