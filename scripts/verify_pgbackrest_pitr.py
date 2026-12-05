@@ -74,6 +74,11 @@ def main() -> None:
         compose("run", "--rm", "backup")
         metrics["full_backup_seconds"] = round(time.monotonic() - backup_started, 3)
 
+        # Keep the PITR target safely after pgBackRest's completed backup stop
+        # timestamp; otherwise a near-boundary clock/metadata race can make
+        # the just-created backup ineligible for the selected restore target.
+        metrics["pitr_target_settle_seconds"] = 2.0
+        time.sleep(2.0)
         target_time = psql(
             "postgres",
             "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00:00';",
