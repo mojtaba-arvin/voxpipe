@@ -589,19 +589,20 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 
 	// Expired provider holds must remain distinguishable even when an older
 	// released hold exists for the same tenant.
-	expiredHoldID := registerProviderHold("tenant", "", []string{"external_provider_data"})
-	expiryTx, err := store.beginTenant(ctx, tenantID)
-	if err != nil { t.Fatal(err) }
-	_, err = expiryTx.Exec(ctx, `UPDATE legal_holds
-		SET registered_at=now()-interval '2 days',
-		    review_after=now()-interval '1 day',
-		    expires_at=now()-interval '1 second'
-		WHERE tenant_id=$1::uuid AND hold_id=$2::uuid`, tenantID, expiredHoldID)
+	expiredHoldID, err := newUUID()
 	if err != nil {
-		expiryTx.Rollback(ctx)
-		t.Fatalf("prepare expired provider hold fixture: %v", err)
+		t.Fatal(err)
 	}
-	if err := expiryTx.Commit(ctx); err != nil { t.Fatal(err) }
+	expiresAt := time.Now().UTC().Add(750 * time.Millisecond)
+	expiryReviewAfter := time.Now().UTC().Add(250 * time.Millisecond)
+	_, err = store.CreateLegalHold(ctx, tenantID, expiredHoldID, operatorRef, LegalHoldInput{
+		ScopeType: "tenant", DataCategories: []string{"external_provider_data"},
+		ReasonReference: "provider-expiry-matter", ReviewAfter: expiryReviewAfter, ExpiresAt: &expiresAt,
+	})
+	if err != nil {
+		t.Fatalf("register expiring provider-data hold: %v", err)
+	}
+	time.Sleep(time.Until(expiresAt) + 25*time.Millisecond)
 	assertProviderHold("expired")
 
 	otherTenant, _ := newUUID()
