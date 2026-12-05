@@ -134,12 +134,14 @@ class PgBackRestSchedulerTests(unittest.TestCase):
     def test_compose_uses_persistent_state_and_shared_pgbackrest_lock(self):
         compose = (ROOT / "compose.backup.yaml").read_text(encoding="utf-8")
         config = (ROOT / "deploy/backup/pgbackrest.conf").read_text(encoding="utf-8")
-        postgres = compose.split("  postgres:\\n", 1)[1].split("\\n  backup:\\n", 1)[0]
-        backup = compose.split("  backup:\\n", 1)[1].split("\\n  backup-scheduler:\\n", 1)[0]
-        scheduler = compose.split("  backup-scheduler:\\n", 1)[1].split("\\n  restore:\\n", 1)[0]
-        restore = compose.split("  restore:\\n", 1)[1].split("\\n  postgres-restore:\\n", 1)[0]
-        postgres_restore = compose.split("  postgres-restore:\\n", 1)[1].split("\\nvolumes:\\n", 1)[0]
+        postgres = compose.split("  postgres:", 1)[1].split("  backup:", 1)[0]
+        backup = compose.split("  backup:", 1)[1].split("  backup-scheduler:", 1)[0]
+        scheduler = compose.split("  backup-scheduler:", 1)[1].split("  restore:", 1)[0]
+        restore = compose.split("  restore:", 1)[1].split("  postgres-restore:", 1)[0]
+        postgres_restore = compose.split("  postgres-restore:", 1)[1].split(chr(10) + "volumes:", 1)[0]
         self.assertIn('profiles: ["backup-scheduler"]', scheduler)
+        self.assertIn("postgres_data:/var/lib/postgresql/data", postgres)
+        self.assertIn("postgres_data:/var/lib/postgresql/data:ro", backup)
         self.assertNotIn("pgbackrest_state:/var/lib/pgbackrest-state", postgres)
         self.assertIn("pgbackrest_state:/var/lib/pgbackrest-state", backup)
         self.assertIn("pgbackrest_state:/var/lib/pgbackrest-state", scheduler)

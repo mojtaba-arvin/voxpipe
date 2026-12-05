@@ -17,6 +17,7 @@ services:
       PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
       PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS to a high-entropy secret}
     volumes:
+      - postgres_data:/var/lib/postgresql/data
       - postgres_socket:/var/run/postgresql
       - pgbackrest_repo:/var/lib/pgbackrest
       - pgbackrest_lock:/var/spool/pgbackrest
