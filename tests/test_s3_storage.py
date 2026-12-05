@@ -228,6 +228,17 @@ class S3CompatibleObjectStoreTests(unittest.TestCase):
         self.assertIn(key, self.client.objects)
         self.assertEqual(self.client.deleted_batches, [])
 
+    def test_version_listing_attribute_error_fails_closed(self) -> None:
+        key = "tenant-a/attribute-error.wav"
+        self.client.objects[key] = {"body": b"must-remain"}
+        self.client.version_listing_supported = True
+        self.client.version_listing_error = AttributeError("provider adapter failed internally")
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete(key)
+        self.assertIn(key, self.client.objects)
+        self.assertEqual(self.client.deleted_batches, [])
+
     def test_version_listing_timeout_fails_closed(self) -> None:
         key = "tenant-a/timed-out.wav"
         self.client.objects[key] = {"body": b"must-remain"}

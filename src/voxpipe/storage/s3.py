@@ -311,7 +311,7 @@ class S3CompatibleObjectStore:
 
     @classmethod
     def _is_version_listing_unsupported(cls, exc: Exception) -> bool:
-        if isinstance(exc, (AttributeError, NotImplementedError)):
+        if isinstance(exc, NotImplementedError):
             return True
         code, status = cls._error_details(exc)
         return code in {"NotImplemented", "NotImplementedError", "UnsupportedOperation"} or status == 501
