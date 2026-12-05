@@ -47,6 +47,17 @@ class CIPathClassificationTests(unittest.TestCase):
         self.assertTrue(validate["postgres"])
         self.assertFalse(validate["go"])
 
+    def test_pgbackrest_profile_selects_postgres_and_python_validation(self):
+        validate = classify_validate_paths([
+            "Dockerfile.postgres",
+            "compose.backup.yaml",
+            "deploy/backup/pgbackrest.conf",
+            "scripts/verify_pgbackrest_pitr.py",
+        ])
+        self.assertTrue(validate["python"])
+        self.assertTrue(validate["postgres"])
+        self.assertFalse(validate["go"])
+
     def test_telemetry_test_selects_only_python_and_telemetry_areas(self):
         validate = classify_validate_paths(["tests/test_speech_telemetry_runtime.py"])
         self.assertTrue(validate["python"])
