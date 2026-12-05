@@ -225,6 +225,15 @@ class OCIDistributionContractTests(unittest.TestCase):
         }
         self.assertIn("s3:ListBucketVersions", bucket_actions)
         self.assertIn("s3:DeleteObjectVersion", object_actions)
+        bucket_statements = [
+            statement for statement in statements
+            if "s3:ListBucketVersions" in statement.get("Action", [])
+        ]
+        self.assertEqual(len(bucket_statements), 1)
+        self.assertEqual(
+            bucket_statements[0].get("Condition"),
+            {"StringLike": {"s3:prefix": ["staging/v1/*", "tenant/*"]}},
+        )
         self.assertNotIn("s3:DeleteBucket", bucket_actions | object_actions)
 
 

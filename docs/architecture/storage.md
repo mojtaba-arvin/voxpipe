@@ -80,7 +80,7 @@ CI exercises a disposable S3-compatible endpoint, separate least-privilege ident
 
 ## Versioned S3 deletion
 
-When `S3CompatibleObjectStore.delete(key)` is used with a provider that implements `ListObjectVersions`, the adapter paginates the exact-key prefix, filters out child/prefix-collision keys, and deletes every matching object version and delete marker in `DeleteObjects` batches of at most 1,000. It rechecks for remaining versions and fails closed on permission, timeout, malformed/repeated pagination, or partial batch errors. If a provider stops supporting version listing after a page has already been received, the operation fails; it must not downgrade to a simple delete-marker operation mid-pagination.
+When `S3CompatibleObjectStore.delete(key)` is used with a provider that implements `ListObjectVersions`, the adapter paginates the exact-key prefix, filters out child/prefix-collision keys, and deletes every matching object version and delete marker in `DeleteObjects` batches of at most 1,000. Enumeration requests at most 1,000 entries per page and stops after 1,000 pages (one million entries); exceeding that cap fails closed for operator handling. It rechecks for remaining versions and fails closed on permission, timeout, malformed/repeated pagination, or partial batch errors. If a provider stops supporting version listing after a page has already been received, the operation fails; it must not downgrade to a simple delete-marker operation mid-pagination.
 
 The worker policy therefore needs `s3:ListBucketVersions` on the bucket ARN and `s3:DeleteObjectVersion` on the permitted object prefixes. The checked-in policy is a scoped deployment example, not a substitute for validating the target account's bucket and object ARNs.
 
