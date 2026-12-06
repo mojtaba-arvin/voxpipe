@@ -64,9 +64,15 @@ def validate_lifecycle_configuration(
     tenant_noncurrent = _rule_by_id(rules, "voxpipe-tenant-noncurrent-expiration", "tenant/")
     tenant_markers = _rule_by_id(rules, "voxpipe-tenant-delete-marker-cleanup", "tenant/")
 
-    if staging_current.get("Expiration", {}).get("Days") != staging_days:
+    actual_staging_days = staging_current.get("Expiration", {}).get("Days")
+    if not isinstance(actual_staging_days, int) or actual_staging_days < minimum_days:
+        raise RuntimeError(f"staging current-version expiry must be at least {minimum_days} days")
+    if actual_staging_days != staging_days:
         raise RuntimeError("staging current-version expiry does not match the configured policy")
-    if staging_noncurrent.get("NoncurrentVersionExpiration", {}).get("NoncurrentDays") != staging_noncurrent_days:
+    actual_staging_noncurrent_days = staging_noncurrent.get("NoncurrentVersionExpiration", {}).get("NoncurrentDays")
+    if not isinstance(actual_staging_noncurrent_days, int) or actual_staging_noncurrent_days < minimum_days:
+        raise RuntimeError(f"staging noncurrent-version expiry must be at least {minimum_days} days")
+    if actual_staging_noncurrent_days != staging_noncurrent_days:
         raise RuntimeError("staging noncurrent-version expiry does not match the configured policy")
     if staging_markers.get("Expiration", {}).get("ExpiredObjectDeleteMarker") is not True:
         raise RuntimeError("staging expired delete-marker cleanup is required")

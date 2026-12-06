@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import copy
-
 import pytest
 
 from scripts.validate_s3_lifecycle_policy import validate_lifecycle_configuration
@@ -42,14 +40,20 @@ def _rules() -> list[dict]:
     ]
 
 
-def _validate(rules: list[dict] | None = None, active: dict | None = None, recovery: dict | None = None) -> None:
+def _validate(
+    rules: list[dict] | None = None,
+    active: dict | None = None,
+    recovery: dict | None = None,
+    staging_days: int = 90,
+    staging_noncurrent_days: int = 90,
+) -> None:
     validate_lifecycle_configuration(
-        active or {"Status": "Enabled"},
-        recovery or {"Status": "Enabled"},
+        {"Status": "Enabled"} if active is None else active,
+        {"Status": "Enabled"} if recovery is None else recovery,
         _rules() if rules is None else rules,
         minimum_days=39,
-        staging_days=90,
-        staging_noncurrent_days=90,
+        staging_days=staging_days,
+        staging_noncurrent_days=staging_noncurrent_days,
         tenant_noncurrent_days=30,
     )
 
@@ -69,7 +73,14 @@ def test_staging_current_and_noncurrent_retention_must_cover_recovery_window() -
     rules = _rules()
     rules[0]["Expiration"]["Days"] = 30
     with pytest.raises(RuntimeError, match="at least 39 days"):
-        _validate(rules=rules)
+        _validate(rules=rules, staging_days=30)
+
+
+def test_staging_noncurrent_versions_must_cover_recovery_window() -> None:
+    rules = _rules()
+    rules[1]["NoncurrentVersionExpiration"]["NoncurrentDays"] = 30
+    with pytest.raises(RuntimeError, match="at least 39 days"):
+        _validate(rules=rules, staging_noncurrent_days=30)
 
 
 def test_tenant_current_objects_must_not_expire_by_lifecycle() -> None:
