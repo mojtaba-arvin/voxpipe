@@ -34,33 +34,6 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
-    paths:
-      - "src/**"
-      - "cmd/**"
-      - "internal/**"
-      - "contracts/**"
-      - "scripts/bootstrap_local_postgres.py"
-      - "scripts/prepare_s3_e2e_bucket.py"
-      - "scripts/run_ingestion_worker.py"
-      - "scripts/voxpipe_cli.py"
-      - "migrations/**"
-      - "compose*.yaml"
-      - "Dockerfile*"
-      - "scripts/dev_quickstart.py"
-      - "scripts/prepare_s3_e2e_env.py"
-      - "scripts/configure_s3_e2e_bucket.py"
-      - "scripts/validate_s3_lifecycle_policy.py"
-      - "scripts/verify_s3*.py"
-      - "scripts/reconcile_ingestion.py"
-      - "deploy/s3/**"
-      - "requirements-s3.txt"
-      - "requirements-dev.txt"
-      - "requirements-postgres.txt"
-      - "tests/test_dev_quickstart.py"
-      - "tests/test_s3_storage_integration.py"
-      - "tests/test_s3_lifecycle_policy.py"
-      - "tests/test_s3_iam_policies.py"
-      - ".github/workflows/runtime-integration.yml"
   schedule:
     - cron: "41 3 * * 1"
   workflow_dispatch:
