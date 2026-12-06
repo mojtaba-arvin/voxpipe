@@ -1796,7 +1796,7 @@
       ],
       "evidence": [
         "Manual run #46841551923 and aggregate-only artifact #15587139339 recorded the frozen 50-clip Common Voice 27.0 Persian baseline on evaluated SHA 4e28bdb5ce2db3b64adecd8fdfd5234debb023c0: WER 0.740741 (260/351 words), whitespace-excluded CER 0.341772 (459/1,343 characters), word edits 25 insertions/42 deletions/193 substitutions, character edits 89/110/260, reference-length buckets 17/28/5/0 and LID bands 3/4/3/4/36. This is a deterministic model-filtered scripted-read-speech sample, not representative or human-gold accuracy.",
-        "PR #248 merged as f24fd318b543a913e0e79525d2d7ee3feb3a5a94; it delivered the exact-manifest Qwen-to-WhisperX implementation and aggregate diagnostic reporting. The cited full-data run predates the final branch synchronization and is not represented as a fresh run on the merge SHA.",
+        "PR #248 merged as f24fd318b543a913e0e79525d2b7ee3feb3a5a94; it delivered the exact-manifest Qwen-to-WhisperX implementation and aggregate diagnostic reporting. The cited full-data run predates the final branch synchronization and is not represented as a fresh run on the merge SHA.",
         "PR #291 merged as 75157299d52b19855e7c59ee747b535b8d264ee6 and PR #289 merged as f60598606ff2550d5cddc41105becff24aa79e94; the diagnostic-only normalization/tokenization sensitivity harness and scorer-policy matrix are present without rewriting the canonical M1 scorer or historical metrics.",
         "Issue #274 closed as completed on 2026-12-02 after the aggregate investigation and evidence-backed limitation were documented. No causal acoustic/linguistic root cause is claimed; further human-gold and representative-quality claims are not part of this completed investigation."
       ],
