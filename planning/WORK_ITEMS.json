@@ -1704,7 +1704,7 @@
       "title": "Acquire consented natural Persian conversation audio (issue #185)",
       "phase": 10,
       "priority": 68,
-      "status": "blocked",
+      "status": "cancelled",
       "depends_on": [
         "VP-0064"
       ],
@@ -1713,15 +1713,17 @@
         "Complete privacy/legal review, retention and access controls before processing.",
         "Preserve speaker/overlap provenance without exposing participant identity."
       ],
-      "evidence": [],
-      "blocked_reason": "Requires real participants, explicit informed consent, approved collection/storage terms and privacy/legal review. Synthetic TTS and read-speech are not substitutes for natural conversation."
+      "evidence": [
+        "Issue #185 was closed on 2026-11-27 with an explicit not_planned scope decision: collecting at least 10 hours of consented natural Persian conversation is outside available project resources; read-speech and synthetic audio are not substitutes."
+      ],
+      "blocked_reason": null
     },
     {
       "id": "VP-0069",
       "title": "Validate natural-audio diarization and overlap (issue #186)",
       "phase": 10,
       "priority": 69,
-      "status": "planned",
+      "status": "cancelled",
       "depends_on": [
         "VP-0068"
       ],
@@ -1730,7 +1732,9 @@
         "Report speaker-attributed and overlap-specific metrics with uncertainty.",
         "Do not claim natural conversational performance before the consented dataset and review exist."
       ],
-      "evidence": [],
+      "evidence": [
+        "Issue #186 was closed on 2026-11-27 as not_planned because the required consented natural-conversation corpus in #185 is unavailable; no natural-audio diarization/overlap acceptance or claims are made."
+      ],
       "blocked_reason": null
     },
     {
