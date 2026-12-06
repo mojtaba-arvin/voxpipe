@@ -199,7 +199,7 @@ func TestS3StagerSiloVersionedDeleteWithStagingIdentity(t *testing.T) {
 		Bucket: aws.String(bucket),
 		Delete: &types.Delete{Objects: []types.ObjectIdentifier{{Key: aws.String(tenantProbeKey), VersionId: tenantVersion.VersionId}}},
 	})
-	if deleteErr == nil && deleteAttempt != nil && len(deleteAttempt.Errors) == 0 {
+	if deleteErr == nil && (deleteAttempt == nil || len(deleteAttempt.Errors) == 0) {
 		t.Fatal("API staging identity must not delete tenant object versions")
 	}
 	if err := stager.Remove(ctx, tenantID, sessionID); err != nil {
