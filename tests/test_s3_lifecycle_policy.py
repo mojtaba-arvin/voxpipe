@@ -171,7 +171,7 @@ class LifecyclePolicyTests(unittest.TestCase):
                 "ID": "unsafe-tenant-noncurrent-without-days",
                 "Status": "Enabled",
                 "Filter": {"Prefix": "tenant/"},
-                "NoncurrentVersionExpiration": {},
+                "NoncurrentVersionExpiration": {"NewerNoncurrentVersions": 1},
             }
         )
         with self.assertRaisesRegex(RuntimeError, "explicit day count"):
