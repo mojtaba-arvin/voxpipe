@@ -104,7 +104,7 @@ query="SELECT
   COALESCE(a.last_archived_wal, ''),
   COALESCE(a.last_failed_wal, ''),
   COALESCE(EXTRACT(EPOCH FROM a.stats_reset)::bigint, 0),
-  w.wal_bytes,
+  w.wal_bytes::bigint,
   COALESCE(EXTRACT(EPOCH FROM w.stats_reset)::bigint, 0)
 FROM pg_stat_archiver AS a CROSS JOIN pg_stat_wal AS w;"
 archiver_data=""
