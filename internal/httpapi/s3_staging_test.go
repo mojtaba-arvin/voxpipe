@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -25,8 +26,19 @@ type fakeS3StagingObject struct {
 }
 
 type fakeS3StagingClient struct {
-	objects      map[string]fakeS3StagingObject
-	omitChecksum bool
+	objects                  map[string]fakeS3StagingObject
+	omitChecksum             bool
+	versionListingSupported  bool
+	versionListingError      error
+	versionListingErrorAfter int
+	versionListingCalls      int
+	versionPages             []*s3.ListObjectVersionsOutput
+	versions                 []types.ObjectVersion
+	deleteMarkers            []types.DeleteMarkerEntry
+	deleteObjectsError       bool
+	deleteObjectsCalls       int
+	deletedBatchSizes        []int
+	deleteObjectCalls        int
 }
 
 func newFakeS3StagingClient() *fakeS3StagingClient {
@@ -94,13 +106,207 @@ func (f *fakeS3StagingClient) GetObject(_ context.Context, input *s3.GetObjectIn
 }
 
 func (f *fakeS3StagingClient) DeleteObject(_ context.Context, input *s3.DeleteObjectInput, _ ...func(*s3.Options)) (*s3.DeleteObjectOutput, error) {
+	f.deleteObjectCalls++
 	delete(f.objects, aws.ToString(input.Key))
 	return &s3.DeleteObjectOutput{}, nil
+}
+
+func (f *fakeS3StagingClient) ListObjectVersions(
+	_ context.Context,
+	input *s3.ListObjectVersionsInput,
+	_ ...func(*s3.Options),
+) (*s3.ListObjectVersionsOutput, error) {
+	f.versionListingCalls++
+	if f.versionListingError != nil &&
+		(f.versionListingErrorAfter == 0 || f.versionListingCalls > f.versionListingErrorAfter) {
+		return nil, f.versionListingError
+	}
+	if !f.versionListingSupported {
+		return nil, &smithy.GenericAPIError{Code: "NotImplemented", Message: "unsupported", Fault: smithy.FaultClient}
+	}
+	if len(f.versionPages) > 0 {
+		page := f.versionPages[0]
+		f.versionPages = f.versionPages[1:]
+		return page, nil
+	}
+	prefix := aws.ToString(input.Prefix)
+	output := &s3.ListObjectVersionsOutput{IsTruncated: aws.Bool(false)}
+	for _, version := range f.versions {
+		if version.Key != nil && strings.HasPrefix(aws.ToString(version.Key), prefix) {
+			output.Versions = append(output.Versions, version)
+		}
+	}
+	for _, marker := range f.deleteMarkers {
+		if marker.Key != nil && strings.HasPrefix(aws.ToString(marker.Key), prefix) {
+			output.DeleteMarkers = append(output.DeleteMarkers, marker)
+		}
+	}
+	return output, nil
+}
+
+func (f *fakeS3StagingClient) DeleteObjects(
+	_ context.Context,
+	input *s3.DeleteObjectsInput,
+	_ ...func(*s3.Options),
+) (*s3.DeleteObjectsOutput, error) {
+	f.deleteObjectsCalls++
+	if f.deleteObjectsError {
+		return &s3.DeleteObjectsOutput{Errors: []types.Error{{}}}, nil
+	}
+	for _, object := range input.Delete.Objects {
+		key := aws.ToString(object.Key)
+		versionID := aws.ToString(object.VersionId)
+		versions := f.versions[:0]
+		for _, current := range f.versions {
+			if aws.ToString(current.Key) != key || aws.ToString(current.VersionId) != versionID {
+				versions = append(versions, current)
+			}
+		}
+		f.versions = versions
+		markers := f.deleteMarkers[:0]
+		for _, current := range f.deleteMarkers {
+			if aws.ToString(current.Key) != key || aws.ToString(current.VersionId) != versionID {
+				markers = append(markers, current)
+			}
+		}
+		f.deleteMarkers = markers
+		hasRemaining := false
+		for _, current := range f.versions {
+			if aws.ToString(current.Key) == key {
+				hasRemaining = true
+				break
+			}
+		}
+		if !hasRemaining {
+			for _, current := range f.deleteMarkers {
+				if aws.ToString(current.Key) == key {
+					hasRemaining = true
+					break
+				}
+			}
+		}
+		if !hasRemaining {
+			delete(f.objects, key)
+		}
+	}
+	f.deletedBatchSizes = append(f.deletedBatchSizes, len(input.Delete.Objects))
+	return &s3.DeleteObjectsOutput{}, nil
 }
 
 func sha256Bytes(value []byte) []byte {
 	digest := sha256.Sum256(value)
 	return digest[:]
+}
+
+func TestS3StagerVersionedRemovePurgesExactKeyVersionsAndDeleteMarkers(t *testing.T) {
+	client := newFakeS3StagingClient()
+	client.versionListingSupported = true
+	key := "staging/v1/tenant/session/source"
+	childKey := key + "/child"
+	client.objects[key] = fakeS3StagingObject{body: []byte("current")}
+	client.objects[childKey] = fakeS3StagingObject{body: []byte("child")}
+	client.versions = []types.ObjectVersion{
+		{Key: aws.String(key), VersionId: aws.String("v1")},
+		{Key: aws.String(key), VersionId: aws.String("v2")},
+		{Key: aws.String(childKey), VersionId: aws.String("child-v1")},
+	}
+	client.deleteMarkers = []types.DeleteMarkerEntry{{Key: aws.String(key), VersionId: aws.String("marker-v1")}}
+	stager := newFaultlessStagerForTest(t, client)
+	if err := stager.Remove(context.Background(), "7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10", "e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21"); err != nil {
+		t.Fatalf("versioned staging removal failed: %v", err)
+	}
+	if len(client.versions) != 1 || aws.ToString(client.versions[0].Key) != childKey {
+		t.Fatalf("hard deletion must preserve only the prefix-neighbor version: %#v", client.versions)
+	}
+	if len(client.deleteMarkers) != 0 {
+		t.Fatalf("exact-key delete markers remain: %#v", client.deleteMarkers)
+	}
+	if _, exists := client.objects[key]; exists {
+		t.Fatal("exact-key object remains after hard deletion")
+	}
+	if _, exists := client.objects[childKey]; !exists {
+		t.Fatal("prefix-neighbor object was deleted")
+	}
+	if client.deleteObjectCalls != 0 {
+		t.Fatal("versioned hard deletion must not fall back to DeleteObject")
+	}
+}
+
+func TestS3StagerVersionedRemoveFailsClosedOnListingPermissionFailure(t *testing.T) {
+	client := newFakeS3StagingClient()
+	client.versionListingSupported = true
+	client.versionListingError = &smithy.GenericAPIError{Code: "AccessDenied", Message: "private provider detail", Fault: smithy.FaultClient}
+	key := "staging/v1/tenant/session/source"
+	client.objects[key] = fakeS3StagingObject{body: []byte("must remain")}
+	client.versions = []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}}
+	stager := newFaultlessStagerForTest(t, client)
+	err := stager.Remove(context.Background(), "7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10", "e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21")
+	if err == nil {
+		t.Fatal("version-list permission failure must fail closed")
+	}
+	if client.deleteObjectsCalls != 0 || client.deleteObjectCalls != 0 || len(client.versions) != 1 {
+		t.Fatal("permission failure must preserve versions and must not trigger deletion")
+	}
+	if strings.Contains(err.Error(), "private provider detail") {
+		t.Fatalf("provider error details leaked: %v", err)
+	}
+}
+
+func TestS3StagerVersionedRemoveFailsClosedAfterPaginationStarts(t *testing.T) {
+	client := newFakeS3StagingClient()
+	client.versionListingSupported = true
+	client.versionListingError = &smithy.GenericAPIError{Code: "NotImplemented", Message: "unsupported", Fault: smithy.FaultClient}
+	client.versionListingErrorAfter = 1
+	key := "staging/v1/tenant/session/source"
+	client.versionPages = []*s3.ListObjectVersionsOutput{{
+		Versions: []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}},
+		IsTruncated: aws.Bool(true), NextKeyMarker: aws.String(key), NextVersionIdMarker: aws.String("v1"),
+	}}
+	client.versions = []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}}
+	stager := newFaultlessStagerForTest(t, client)
+	if err := stager.Remove(context.Background(), "7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10", "e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21"); err == nil {
+		t.Fatal("mid-pagination capability loss must fail closed")
+	}
+	if client.deleteObjectsCalls != 0 || client.deleteObjectCalls != 0 {
+		t.Fatal("mid-pagination failure must not delete or downgrade to DeleteObject")
+	}
+}
+
+func TestS3StagerVersionedRemovePaginatesAndBatchesAtOneThousand(t *testing.T) {
+	client := newFakeS3StagingClient()
+	client.versionListingSupported = true
+	key := "staging/v1/tenant/session/source"
+	firstPage := make([]types.ObjectVersion, 1000)
+	for index := range firstPage {
+		version := types.ObjectVersion{Key: aws.String(key), VersionId: aws.String(fmt.Sprintf("v%d", index))}
+		firstPage[index] = version
+		client.versions = append(client.versions, version)
+	}
+	last := types.ObjectVersion{Key: aws.String(key), VersionId: aws.String("v1000")}
+	client.versions = append(client.versions, last)
+	client.versionPages = []*s3.ListObjectVersionsOutput{
+		{Versions: firstPage, IsTruncated: aws.Bool(true), NextKeyMarker: aws.String(key), NextVersionIdMarker: aws.String("v999")},
+		{Versions: []types.ObjectVersion{last}, IsTruncated: aws.Bool(false)},
+	}
+	stager := newFaultlessStagerForTest(t, client)
+	if err := stager.Remove(context.Background(), "7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10", "e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21"); err != nil {
+		t.Fatalf("paginated versioned removal failed: %v", err)
+	}
+	if len(client.deletedBatchSizes) != 2 || client.deletedBatchSizes[0] != 1000 || client.deletedBatchSizes[1] != 1 {
+		t.Fatalf("expected delete batches [1000, 1], got %#v", client.deletedBatchSizes)
+	}
+	if len(client.versions) != 0 {
+		t.Fatalf("versions remain after paginated deletion: %d", len(client.versions))
+	}
+}
+
+func newFaultlessStagerForTest(t *testing.T, client S3StagingClient) *S3Stager {
+	t.Helper()
+	stager, err := NewS3Stager(client, "voxpipe-test", 1024, "AES256", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stager
 }
 
 func TestS3StagerWriteVerifyAndRemove(t *testing.T) {

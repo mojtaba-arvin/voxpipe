@@ -13,15 +13,23 @@ def _policy(name: str) -> dict:
 
 
 class S3RuntimePolicyTests(unittest.TestCase):
-    def test_api_staging_identity_cannot_list_or_delete_historical_versions(self) -> None:
+    def test_api_staging_identity_can_hard_delete_only_staging_versions(self) -> None:
         policy = _policy("api-staging.json")
+        list_versions = next(
+            statement for statement in policy["Statement"]
+            if "s3:ListBucketVersions" in statement["Action"]
+        )
+        delete_versions = next(
+            statement for statement in policy["Statement"]
+            if "s3:DeleteObjectVersion" in statement["Action"]
+        )
+        self.assertEqual(list_versions["Resource"], ["arn:aws:s3:::voxpipe-staging-e2e"])
+        self.assertEqual(list_versions["Condition"]["StringLike"]["s3:prefix"], ["staging/v1/*"])
+        self.assertEqual(delete_versions["Resource"], ["arn:aws:s3:::voxpipe-staging-e2e/staging/v1/*"])
+        self.assertNotIn("tenant/*", json.dumps(policy))
         actions = {
-            action
-            for statement in policy["Statement"]
-            for action in statement["Action"]
+            action for statement in policy["Statement"] for action in statement["Action"]
         }
-        self.assertNotIn("s3:ListBucketVersions", actions)
-        self.assertNotIn("s3:DeleteObjectVersion", actions)
         self.assertIn("s3:DeleteObject", actions)
 
     def test_worker_version_permissions_are_limited_to_staging_and_tenant_prefixes(self) -> None:

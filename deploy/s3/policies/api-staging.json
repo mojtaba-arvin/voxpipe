@@ -11,6 +11,31 @@
       "Resource": [
         "arn:aws:s3:::voxpipe-staging-e2e/staging/v1/*"
       ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucketVersions"
+      ],
+      "Resource": [
+        "arn:aws:s3:::voxpipe-staging-e2e"
+      ],
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "staging/v1/*"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:DeleteObjectVersion"
+      ],
+      "Resource": [
+        "arn:aws:s3:::voxpipe-staging-e2e/staging/v1/*"
+      ]
     }
   ]
 }
