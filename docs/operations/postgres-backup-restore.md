@@ -44,7 +44,27 @@ The scheduler runs inside the pinned PostgreSQL/pgBackRest image; it does not in
 
 Successful backup timestamps are stored in the dedicated `pgbackrest_state` volume, so container restarts do not reset the schedule. The one-shot `backup` profile writes the same state. PostgreSQL archive-push, manual backup, scheduled backup and restore containers share the configured pgBackRest lock path/volume, allowing pgBackRest's native locks to serialize operations on the same stanza.
 
-This is the scheduling slice of #361. Backup-health reporting (missed WAL/archive alerts and repository-capacity thresholds) and repeated, representative RPO/RTO drills remain separate acceptance work; this profile does not claim those gates are complete.
+This profile now includes the repository-verifiable backup-health slice of #361. Repeated RPO/RTO drills against representative data volumes remain separate acceptance work; the small CI fixture and local health monitor do not establish production RPO/RTO.
+
+### Backup health and missed-WAL alerts
+
+The scheduler container has a Docker healthcheck that runs `pgbackrest_backup_health.sh` every 60 seconds. It emits one JSON health record and exits nonzero for critical conditions; Docker marks the scheduler unhealthy after three consecutive failures. Inspect the health state and captured output with:
+
+```sh
+docker compose -f compose.yaml -f compose.backup.yaml ps backup-scheduler
+docker inspect --format '{{json .State.Health}}' "$(docker compose -f compose.yaml -f compose.backup.yaml ps -q backup-scheduler)"
+```
+
+The check reports the latest successful full-backup age, PostgreSQL WAL archive freshness/failure counters, the latest archived WAL, and repository capacity where the repository is a local POSIX filesystem. It reads pgBackRest's machine-readable `info --output=json` output and PostgreSQL's `pg_stat_archiver` / `pg_stat_wal` views. WAL age becomes critical when new WAL bytes have been generated since the previous health sample but the latest archive remains stale; this avoids treating a quiet database with no new WAL as a stalled archiver. A failed archive newer than the last successful archive is always critical.
+
+Default thresholds are deliberately configurable:
+- Full-backup age: scheduled full interval plus a 24-hour grace period (8 days with the default weekly schedule). Override with `VOXPIPE_BACKUP_FULL_MAX_AGE_SECONDS` or change the grace via `VOXPIPE_BACKUP_FULL_GRACE_SECONDS`.
+- WAL archive age: 180 seconds (three times the default 60-second `archive_timeout`); override with `VOXPIPE_BACKUP_WAL_MAX_AGE_SECONDS`.
+- POSIX repository free space: warning at 20% and critical at 10%; override with `VOXPIPE_BACKUP_REPO_WARN_FREE_PERCENT` and `VOXPIPE_BACKUP_REPO_CRITICAL_FREE_PERCENT`.
+
+The health image includes `jq`; no host package installation is required. The S3 overlay also configures the scheduler's dedicated backup-bucket credentials. Generic `df` capacity is not meaningful for an S3 bucket, so the monitor reports S3 capacity as `not_reported_for_s3` and emits a warning rather than inventing a free-space value. Provider-side bucket capacity, replication, Object Lock, key recovery and expiry remain external acceptance in #362/#339.
+
+The health monitor is an operational alert, not a backup restore proof. It does not claim representative-volume RPO/RTO; retain those as unknown until repeated drills use representative data and the intended off-host repository.
 
 ### Off-host S3-compatible repository
 
@@ -82,6 +102,6 @@ For an S3 repository, include `compose.backup.s3.yaml` in both restore commands.
 
 - The 60-second `archive_timeout` is a WAL switch trigger, not a measured RPO. Actual RPO also includes WAL archive upload and provider latency.
 - RTO is not yet claimed: it must be measured against representative production data and the actual off-host repository.
-- CI now proves both logical dump/restore and local encrypted pgBackRest PITR. The CI timings are a small disposable fixture, not a production-sized RPO/RTO guarantee. Off-host S3 PITR, bucket immutability and key recovery are tracked in #362; scheduling, missed-WAL monitoring, alerting and production RPO/RTO SLO measurement are tracked in #361.
+- CI now proves both logical dump/restore and local encrypted pgBackRest PITR. The CI timings are a small disposable fixture, not a production-sized RPO/RTO guarantee. Off-host S3 PITR, bucket immutability and key recovery are tracked in #362; repository-verifiable backup-health reporting is implemented under #361; representative-volume RPO/RTO SLO measurement remains open in #361.
 - The cipher passphrase is a critical recovery secret. Store it outside the backup bucket and database host, test retrieval during restore drills, and never log it.
 - A local POSIX repository on the same host is not disaster recovery. Production deployments must configure the dedicated off-host S3-compatible repository and verify immutability and retention independently.

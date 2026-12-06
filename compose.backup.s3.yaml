@@ -16,6 +16,10 @@ services:
       PGBACKREST_REPO1_CIPHER_PASS: ${VOXPIPE_BACKUP_CIPHER_PASS:?set VOXPIPE_BACKUP_CIPHER_PASS}
   backup:
     environment: *pgbackrest_s3
+  backup-scheduler:
+    environment:
+      <<: *pgbackrest_s3
+      VOXPIPE_BACKUP_REPO_TYPE: s3
   restore:
     environment: *pgbackrest_s3
   postgres-restore:
