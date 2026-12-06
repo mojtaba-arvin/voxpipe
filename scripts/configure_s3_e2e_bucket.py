@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the disposable bucket's versioning and staging lifecycle policy."""
+"""Apply disposable active-bucket versioning and prefix-scoped lifecycle rules."""
 
 from __future__ import annotations
 
@@ -21,9 +21,12 @@ def main() -> int:
         config=Config(s3={"addressing_style": env.get("VOXPIPE_S3_ADDRESSING_STYLE", "path")}),
     )
     bucket = env["VOXPIPE_S3_BUCKET"]
-    days = int(env["VOXPIPE_S3_STAGING_LIFECYCLE_DAYS"])
-    if days < 1:
-        raise ValueError("staging lifecycle days must be positive")
+    staging_days = int(env["VOXPIPE_S3_STAGING_LIFECYCLE_DAYS"])
+    staging_noncurrent_days = int(env["VOXPIPE_S3_STAGING_NONCURRENT_RETENTION_DAYS"])
+    tenant_noncurrent_days = int(env["VOXPIPE_S3_TENANT_NONCURRENT_RETENTION_DAYS"])
+    if min(staging_days, staging_noncurrent_days, tenant_noncurrent_days) < 1:
+        raise ValueError("all lifecycle retention windows must be positive")
+
     recovery_bucket = env["VOXPIPE_S3_RECOVERY_BUCKET"]
     try:
         client.head_bucket(Bucket=recovery_bucket)
@@ -32,6 +35,13 @@ def main() -> int:
         if code not in {"404", "NoSuchBucket", "NotFound"}:
             raise
         client.create_bucket(Bucket=recovery_bucket)
+
+    # PR #360 provides all-version deletion; the disposable active bucket now
+    # exercises that path with versioning enabled.
+    client.put_bucket_versioning(
+        Bucket=bucket,
+        VersioningConfiguration={"Status": "Enabled"},
+    )
     client.put_bucket_versioning(
         Bucket=recovery_bucket,
         VersioningConfiguration={"Status": "Enabled"},
@@ -41,15 +51,39 @@ def main() -> int:
         LifecycleConfiguration={
             "Rules": [
                 {
-                    "ID": "voxpipe-staging-expiration",
+                    "ID": "voxpipe-staging-current-expiration",
                     "Status": "Enabled",
                     "Filter": {"Prefix": "staging/v1/"},
-                    "Expiration": {"Days": days},
-                }
+                    "Expiration": {"Days": staging_days},
+                },
+                {
+                    "ID": "voxpipe-staging-noncurrent-expiration",
+                    "Status": "Enabled",
+                    "Filter": {"Prefix": "staging/v1/"},
+                    "NoncurrentVersionExpiration": {"NoncurrentDays": staging_noncurrent_days},
+                },
+                {
+                    "ID": "voxpipe-staging-delete-marker-cleanup",
+                    "Status": "Enabled",
+                    "Filter": {"Prefix": "staging/v1/"},
+                    "Expiration": {"ExpiredObjectDeleteMarker": True},
+                },
+                {
+                    "ID": "voxpipe-tenant-noncurrent-expiration",
+                    "Status": "Enabled",
+                    "Filter": {"Prefix": "tenant/"},
+                    "NoncurrentVersionExpiration": {"NoncurrentDays": tenant_noncurrent_days},
+                },
+                {
+                    "ID": "voxpipe-tenant-delete-marker-cleanup",
+                    "Status": "Enabled",
+                    "Filter": {"Prefix": "tenant/"},
+                    "Expiration": {"ExpiredObjectDeleteMarker": True},
+                },
             ]
         },
     )
-    print("Staging lifecycle configured on the active bucket; versioning enabled only on the recovery bucket.")
+    print("Active bucket versioning and prefix-scoped staging/tenant retention rules configured.")
     return 0
 
 
