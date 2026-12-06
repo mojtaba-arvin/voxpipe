@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import pytest
+import unittest
 
 from scripts.validate_s3_lifecycle_policy import validate_lifecycle_configuration
 
@@ -58,68 +58,66 @@ def _validate(
     )
 
 
-def test_valid_versioned_bucket_policy_passes() -> None:
-    _validate()
+class LifecyclePolicyTests(unittest.TestCase):
+    def test_valid_versioned_bucket_policy_passes(self) -> None:
+        _validate()
+
+    def test_active_and_recovery_buckets_must_be_versioned(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "active VoxPipe bucket versioning"):
+            _validate(active={})
+        with self.assertRaisesRegex(RuntimeError, "recovery bucket versioning"):
+            _validate(recovery={})
+
+    def test_staging_current_versions_must_cover_recovery_window(self) -> None:
+        rules = _rules()
+        rules[0]["Expiration"]["Days"] = 30
+        with self.assertRaisesRegex(RuntimeError, "at least 39 days"):
+            _validate(rules=rules, staging_days=30)
+
+    def test_staging_noncurrent_versions_must_cover_recovery_window(self) -> None:
+        rules = _rules()
+        rules[1]["NoncurrentVersionExpiration"]["NoncurrentDays"] = 30
+        with self.assertRaisesRegex(RuntimeError, "at least 39 days"):
+            _validate(rules=rules, staging_noncurrent_days=30)
+
+    def test_tenant_current_objects_must_not_expire_by_lifecycle(self) -> None:
+        rules = _rules()
+        rules.append(
+            {
+                "ID": "unsafe-tenant-current-expiration",
+                "Status": "Enabled",
+                "Filter": {"Prefix": "tenant/"},
+                "Expiration": {"Days": 30},
+            }
+        )
+        with self.assertRaisesRegex(RuntimeError, "must not expire"):
+            _validate(rules=rules)
+
+    def test_unscoped_expiration_rule_is_rejected(self) -> None:
+        rules = _rules()
+        rules.append(
+            {
+                "ID": "unsafe-bucket-wide-expiration",
+                "Status": "Enabled",
+                "Filter": {"Prefix": ""},
+                "Expiration": {"Days": 30},
+            }
+        )
+        with self.assertRaisesRegex(RuntimeError, "must not expire"):
+            _validate(rules=rules)
+
+    def test_missing_delete_marker_cleanup_is_rejected(self) -> None:
+        rules = _rules()
+        rules[4]["Expiration"] = {}
+        with self.assertRaisesRegex(RuntimeError, "tenant expired delete-marker cleanup"):
+            _validate(rules=rules)
+
+    def test_tenant_noncurrent_retention_must_match_operator_policy(self) -> None:
+        rules = _rules()
+        rules[3]["NoncurrentVersionExpiration"]["NoncurrentDays"] = 60
+        with self.assertRaisesRegex(RuntimeError, "tenant noncurrent-version expiry"):
+            _validate(rules=rules)
 
 
-def test_active_and_recovery_buckets_must_be_versioned() -> None:
-    with pytest.raises(RuntimeError, match="active VoxPipe bucket versioning"):
-        _validate(active={})
-    with pytest.raises(RuntimeError, match="recovery bucket versioning"):
-        _validate(recovery={})
-
-
-def test_staging_current_and_noncurrent_retention_must_cover_recovery_window() -> None:
-    rules = _rules()
-    rules[0]["Expiration"]["Days"] = 30
-    with pytest.raises(RuntimeError, match="at least 39 days"):
-        _validate(rules=rules, staging_days=30)
-
-
-def test_staging_noncurrent_versions_must_cover_recovery_window() -> None:
-    rules = _rules()
-    rules[1]["NoncurrentVersionExpiration"]["NoncurrentDays"] = 30
-    with pytest.raises(RuntimeError, match="at least 39 days"):
-        _validate(rules=rules, staging_noncurrent_days=30)
-
-
-def test_tenant_current_objects_must_not_expire_by_lifecycle() -> None:
-    rules = _rules()
-    rules.append(
-        {
-            "ID": "unsafe-tenant-current-expiration",
-            "Status": "Enabled",
-            "Filter": {"Prefix": "tenant/"},
-            "Expiration": {"Days": 30},
-        }
-    )
-    with pytest.raises(RuntimeError, match="must not expire"):
-        _validate(rules=rules)
-
-
-def test_unscoped_expiration_rule_is_rejected() -> None:
-    rules = _rules()
-    rules.append(
-        {
-            "ID": "unsafe-bucket-wide-expiration",
-            "Status": "Enabled",
-            "Filter": {"Prefix": ""},
-            "Expiration": {"Days": 30},
-        }
-    )
-    with pytest.raises(RuntimeError, match="must not expire"):
-        _validate(rules=rules)
-
-
-def test_missing_delete_marker_cleanup_is_rejected() -> None:
-    rules = _rules()
-    rules[4]["Expiration"] = {}
-    with pytest.raises(RuntimeError, match="tenant expired delete-marker cleanup"):
-        _validate(rules=rules)
-
-
-def test_tenant_noncurrent_retention_must_match_operator_policy() -> None:
-    rules = _rules()
-    rules[3]["NoncurrentVersionExpiration"]["NoncurrentDays"] = 60
-    with pytest.raises(RuntimeError, match="tenant noncurrent-version expiry"):
-        _validate(rules=rules)
+if __name__ == "__main__":
+    unittest.main()
