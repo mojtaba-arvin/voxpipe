@@ -23,7 +23,7 @@ Use separate runtime identities:
 
 The API rejects half-configured static credential pairs. If its staging pair is absent, the Go SDK uses the API process's own workload/default credential chain; it never falls back to the worker's VoxPipe credential variables. The worker similarly uses its own pair or workload identity.
 
-The API policy needs object Put/Get/Delete plus s3:ListBucketVersions on the bucket ARN and s3:DeleteObjectVersion on staging/v1/* when the active bucket is versioned; it must not access tenant/* durable assets. The worker needs the same version-list/delete-version permissions for staging/v1/* and tenant/*, in addition to its staging and durable-object operations. Scope ListBucketVersions with an s3:prefix condition. Do not grant runtime identities bucket administration, lifecycle, versioning configuration or policy-management permissions.
+The API policy needs Put/Get/Delete only under staging/v1/ and must not access tenant/ durable assets or historical versions. An API DeleteObject on a versioned staging key creates a delete marker; the configured staging noncurrent-version lifecycle is the backstop. The worker needs s3:ListBucketVersions on the bucket ARN (conditioned to staging/v1/ and tenant/) and s3:DeleteObjectVersion on both object prefixes so terminal reconciliation and durable erasure can hard-delete all versions. Do not grant runtime identities bucket administration, lifecycle, versioning configuration or policy-management permissions.
 
 The disposable Silo CI provisions independent API and worker users and proves that the API identity is denied read, write and delete operations on a durable tenant object. Production policies must preserve the same prefix boundary.
 
@@ -70,7 +70,7 @@ The versioned S3-compatible profile requires all of the following:
 - VOXPIPE_S3_TENANT_NONCURRENT_RETENTION_DAYS explicitly set by the storage/backup owner. There is no production default.
 - Expired-delete-marker cleanup scoped separately to staging/v1/ and tenant/.
 - No lifecycle rule expires current tenant objects.
-- API and worker identities have ListBucketVersions and DeleteObjectVersion only for prefixes they are allowed to delete.
+- The worker identity has ListBucketVersions and DeleteObjectVersion for staging/v1/ and tenant/; the API identity deliberately does not receive historical-version permissions.
 
 The CI values (staging current/noncurrent 90 days; tenant noncurrent 30 days) are disposable test inputs, not a production retention recommendation. Lifecycle configuration verification proves the configured rule, not that a provider has already executed expiry. Until actual provider expiry evidence is collected, noncurrent versions and backup copies remain retained_by_policy/unknown in the erasure/backup boundary.
 

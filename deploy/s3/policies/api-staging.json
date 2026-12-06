@@ -2,29 +2,11 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "ListStagingObjectVersions",
-      "Effect": "Allow",
-      "Action": [
-        "s3:ListBucketVersions"
-      ],
-      "Resource": [
-        "arn:aws:s3:::voxpipe-staging-e2e"
-      ],
-      "Condition": {
-        "StringLike": {
-          "s3:prefix": [
-            "staging/v1/*"
-          ]
-        }
-      }
-    },
-    {
       "Effect": "Allow",
       "Action": [
         "s3:PutObject",
         "s3:GetObject",
-        "s3:DeleteObject",
-        "s3:DeleteObjectVersion"
+        "s3:DeleteObject"
       ],
       "Resource": [
         "arn:aws:s3:::voxpipe-staging-e2e/staging/v1/*"

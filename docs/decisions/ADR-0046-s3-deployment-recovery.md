@@ -19,8 +19,8 @@ The first implementation deliberately uses one S3 credential pair for both API a
 - The Python worker receives the durable-object identity through `VOXPIPE_S3_ACCESS_KEY_ID` and `VOXPIPE_S3_SECRET_ACCESS_KEY`, or its own workload identity/default credential chain.
 - Reject half-configured static credential pairs. Do not log either identity, tokens, endpoint credentials, or provider error bodies.
 - Keep endpoint, bucket, region, addressing, checksum and encryption configuration common, but keep credentials process-specific.
-- The API identity is limited to staging/v1/: conditional PutObject, GetObject/HeadObject for checksum verification, DeleteObject and (for versioned buckets) ListBucketVersions/DeleteObjectVersion for cancellation and cleanup. It must not access tenant/* durable assets.
-- The worker identity can read/delete staging/v1/ and create/read/delete tenant/ durable objects. For versioned buckets it also needs ListBucketVersions and DeleteObjectVersion scoped to those prefixes. Reconciliation does not require unrestricted bucket listing. Runtime identities should not receive bucket-administration, lifecycle, versioning-configuration or policy-management permissions.
+- The API identity is limited to staging/v1/: conditional PutObject, GetObject/HeadObject for checksum verification and DeleteObject for cancellation/cleanup. It must not access tenant/* durable assets or historical object versions; an API DeleteObject creates a marker and staging noncurrent lifecycle is the backstop.
+- The worker identity can read/delete staging/v1/ and create/read/delete tenant/ durable objects. For versioned buckets it also needs ListBucketVersions and DeleteObjectVersion scoped to those prefixes so reconciliation and erasure can hard-delete every version. Reconciliation does not require unrestricted bucket listing. Runtime identities should not receive bucket-administration, lifecycle, versioning-configuration or policy-management permissions.
 - Bucket administration belongs to a separate deployment/provisioning identity. Where supported, use workload roles rather than long-lived static keys.
 
 ### 2. Lifecycle and retention safety
@@ -58,7 +58,7 @@ Document:
 - The worker can read staging, write durable objects and reconcile staging using its own identity.
 - Tests prove missing/half-configured credentials and insecure non-loopback endpoints fail closed.
 - Lifecycle tests verify staging current and noncurrent expiry exceed session, retry and recovery windows; tenant noncurrent retention is explicit; current tenant objects are not lifecycle-expired; and expired delete markers are cleaned by prefix.
-- The disposable active bucket is versioned. Exact-key all-version deletion is verified using the worker identity for tenant/* and the API identity for staging/v1/*, including a prefix-collision guard. A separate versioned recovery bucket test proves an object can be restored after a delete marker.
+- The disposable active bucket is versioned. Exact-key all-version deletion is verified using the worker identity for both tenant/* and staging/v1/*, including a prefix-collision guard. The API staging identity remains without ListBucketVersions/DeleteObjectVersion permissions. A separate versioned recovery bucket test proves an object can be restored after a delete marker.
 - CI verifies lifecycle configuration, not elapsed-time provider expiry or off-host backup/replication. Those remain unknown/retained_by_policy until target-provider evidence exists.
 
 
