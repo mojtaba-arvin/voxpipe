@@ -106,6 +106,45 @@ class LifecyclePolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "must not expire"):
             _validate(rules=rules)
 
+    def test_conflicting_short_staging_rule_is_rejected(self) -> None:
+        rules = _rules()
+        rules.append(
+            {
+                "ID": "unsafe-short-staging-expiration",
+                "Status": "Enabled",
+                "Filter": {"Prefix": "staging/v1/"},
+                "Expiration": {"Days": 7},
+            }
+        )
+        with self.assertRaisesRegex(RuntimeError, "conflicts with the configured policy"):
+            _validate(rules=rules)
+
+    def test_conflicting_tenant_noncurrent_rule_is_rejected(self) -> None:
+        rules = _rules()
+        rules.append(
+            {
+                "ID": "unsafe-short-tenant-noncurrent",
+                "Status": "Enabled",
+                "Filter": {"Prefix": "tenant/"},
+                "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
+            }
+        )
+        with self.assertRaisesRegex(RuntimeError, "tenant noncurrent-version expiry conflicts"):
+            _validate(rules=rules)
+
+    def test_unscoped_noncurrent_rule_is_rejected(self) -> None:
+        rules = _rules()
+        rules.append(
+            {
+                "ID": "unsafe-unscoped-noncurrent",
+                "Status": "Enabled",
+                "Filter": {"Prefix": ""},
+                "NoncurrentVersionExpiration": {"NoncurrentDays": 30},
+            }
+        )
+        with self.assertRaisesRegex(RuntimeError, "unscoped lifecycle rules"):
+            _validate(rules=rules)
+
     def test_missing_delete_marker_cleanup_is_rejected(self) -> None:
         rules = _rules()
         rules[4]["Expiration"] = {}

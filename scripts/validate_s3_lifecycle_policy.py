@@ -80,9 +80,19 @@ def validate_lifecycle_configuration(
 
     for rule in rules:
         prefix = rule.get("Filter", {}).get("Prefix", "")
-        expiration_days = rule.get("Expiration", {}).get("Days")
-        if expiration_days is not None and (prefix == "" or prefix.startswith("tenant/")):
-            raise RuntimeError("lifecycle policy must not expire all objects or current durable tenant objects")
+        expiration = rule.get("Expiration", {})
+        expiration_days = expiration.get("Days")
+        noncurrent_days = rule.get("NoncurrentVersionExpiration", {}).get("NoncurrentDays")
+        if prefix == "" and (expiration or noncurrent_days is not None):
+            raise RuntimeError("unscoped lifecycle rules are not allowed")
+        if prefix.startswith("tenant/") and expiration_days is not None:
+            raise RuntimeError("lifecycle policy must not expire current durable tenant objects")
+        if prefix.startswith("tenant/") and noncurrent_days is not None and noncurrent_days != tenant_noncurrent_days:
+            raise RuntimeError("tenant noncurrent-version expiry conflicts with the configured policy")
+        if prefix.startswith("staging/v1/") and expiration_days is not None and expiration_days != staging_days:
+            raise RuntimeError("staging current-version expiry conflicts with the configured policy")
+        if prefix.startswith("staging/v1/") and noncurrent_days is not None and noncurrent_days != staging_noncurrent_days:
+            raise RuntimeError("staging noncurrent-version expiry conflicts with the configured policy")
 
 
 def main() -> int:
