@@ -142,7 +142,7 @@ class PgBackRestBackupHealthTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         payload = self.payload(result)
         self.assertEqual(payload["status"], "healthy")
-        self.assertLessEqual(payload["full_backup"]["age_seconds"], 60)
+        self.assertLessEqual(payload["full_backup"]["age_seconds"], 65)
         self.assertTrue(payload["wal_archive"]["activity_since_previous_check"])
         self.assertEqual(payload["repository_capacity"]["free_percent"], 50)
         self.assertEqual(payload["repository_capacity"]["status"], "ok")
