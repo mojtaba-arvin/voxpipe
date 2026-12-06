@@ -60,7 +60,8 @@ Document:
 - Lifecycle tests verify staging current and noncurrent expiry exceed session, retry and recovery windows; tenant noncurrent retention is explicit; current tenant objects are not lifecycle-expired; and expired delete markers are cleaned by prefix.
 - The disposable active bucket is versioned. Exact-key all-version deletion is verified using the worker identity for both tenant/* and staging/v1/*, including a prefix-collision guard. The API staging identity remains without ListBucketVersions/DeleteObjectVersion permissions. A separate versioned recovery bucket test proves an object can be restored after a delete marker.
 - CI verifies lifecycle configuration, not elapsed-time provider expiry or off-host backup/replication. Those remain unknown/retained_by_policy until target-provider evidence exists.
-
+- Fault-injection tests cover transient object-store outage, ambiguous write, denied permissions and cleanup retry.
+- All CI uses disposable Silo and generated credentials. No production cloud account, live customer data, paid resource, RPO/RTO or multi-region durability claim is implied.
 
 ## Implementation progress
 
@@ -69,7 +70,7 @@ Document:
 - PR #160 merged as `0c61824b0c1bd6f2618c5d7e32f4310c10916df1`; exact-head CI run `45634043287` passed all seven jobs. Fault-injection coverage proves transient S3 reads are surfaced as sanitized storage errors and failed staging deletion remains retryable without losing source bytes or deleting the durable asset.
 - Post-merge main validation run `45641155682` passed all seven jobs. VP-0046 is complete for repository scope; production deployment evidence remains target-specific.
 
-PR #360 now covers historical-version hard deletion. Disposable CI enables active-bucket versioning and validates the runtime purge permissions; production retention values, provider expiry execution, backup copies, Object Lock and key recovery remain target-operator evidence.
+- PR #360 merged at `87a6b6b11f1342906436a8bfc1b07acd8bab663c` and implements exact-key hard deletion of all historical versions and delete markers. The #339 slice enables active-bucket versioning in disposable CI and validates worker purge permissions; production retention values, provider expiry execution, backup copies, Object Lock and key recovery remain target-operator evidence.
 
 ## Consequences and limits
 
