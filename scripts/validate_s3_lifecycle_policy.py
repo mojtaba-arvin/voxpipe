@@ -6,9 +6,6 @@ from __future__ import annotations
 import math
 import os
 
-import boto3
-from botocore.config import Config
-
 
 def minimum_staging_retention_days(
     session_ttl_seconds: int,
@@ -89,6 +86,9 @@ def validate_lifecycle_configuration(
 
 
 def main() -> int:
+    import boto3
+    from botocore.config import Config
+
     env = os.environ
     client = boto3.client(
         "s3",
