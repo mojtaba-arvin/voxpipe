@@ -1848,7 +1848,7 @@
       "title": "Implement persistent pgBackRest backup scheduling (issue #361)",
       "phase": 11,
       "priority": 75,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [],
       "acceptance_criteria": [
         "A Compose backup-scheduler profile runs inside the pinned PostgreSQL/pgBackRest image without host package installation.",
@@ -1864,7 +1864,7 @@
         "tests/test_pgbackrest_scheduler.py covers schedule selection, persistence, no-op, failure and manual-run behavior.",
         "PR #365 merged with merge commit 72807ce091611f603781f27979ecd84f5cfb7058; persistent full/diff/incr scheduling, shared pgBackRest state/lock volumes and exact-head Python/PostgreSQL, Go/PostgreSQL, OpenTelemetry, backup/restore, PITR and Compose checks passed.",
         "PR #366 merged with merge commit f0834658c4f6c3e5af011eda61ad7fcbb42c63a2; the PITR target-window settle-margin fix passed exact-head checks. Synthetic CI rehearsal reported full_backup_seconds=4.042, wal_archive_wait_seconds=1.411, pitr_target_settle_seconds=2.0 and restore_to_ready_seconds=7.205; these are not representative-volume RPO/RTO results.",
-        "Post-merge main validation run #47573087408 passed on f0834658c4f6c3e5af011eda61ad7fcbb42c63a2. Issue #361 remains open for backup-health reporting (full-backup age, WAL freshness/failure count, repository capacity) and repeated representative-volume RPO/RTO drills."
+        "PR #373 merged at 62cdf360e96f4447afd5eae044fdbc8413e6c270 and completes the repository-verifiable backup-health slice (full-backup age, activity-aware WAL freshness/failure detection, POSIX repository capacity, Docker healthcheck and runbook). Exact-head Validate repository #47632593971 and Runtime integration #47632594058 passed; post-merge mainline Validate #47632988160 and Runtime integration #47632988187 passed on the merge SHA. The scheduler work item acceptance is complete; Issue #361 remains open only for owner-approved off-host repository setup in #362 and repeated representative-volume RPO/RTO evidence. Synthetic CI timing is not production RPO/RTO."
       ],
       "blocked_reason": null
     },
