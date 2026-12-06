@@ -23,7 +23,7 @@ Use separate runtime identities:
 
 The API rejects half-configured static credential pairs. If its staging pair is absent, the Go SDK uses the API process's own workload/default credential chain; it never falls back to the worker's VoxPipe credential variables. The worker similarly uses its own pair or workload identity.
 
-The API policy needs object Put/Get/Delete only under `staging/v1/*). GetObject also authorizes HeadObject/checksum verification. It must not access `tenant/*`. The worker needs staging reads and cleanup plus durable tenant object Put/Get/Delete. The current runtime paths do not require bucket-wide object listing. Do not grant runtime identities bucket administration, lifecycle, versioning or policy-management permissions.
+The API policy needs object Put/Get/Delete plus s3:ListBucketVersions on the bucket ARN and s3:DeleteObjectVersion on staging/v1/* when the active bucket is versioned; it must not access tenant/* durable assets. The worker needs the same version-list/delete-version permissions for staging/v1/* and tenant/*, in addition to its staging and durable-object operations. Scope ListBucketVersions with an s3:prefix condition. Do not grant runtime identities bucket administration, lifecycle, versioning configuration or policy-management permissions.
 
 The disposable Silo CI provisions independent API and worker users and proves that the API identity is denied read, write and delete operations on a durable tenant object. Production policies must preserve the same prefix boundary.
 
@@ -39,7 +39,7 @@ The disposable Silo CI provisions independent API and worker users and proves th
 
 Application reconciliation is the primary cleanup mechanism. Bucket lifecycle expiry is only a safety net for abandoned staging objects; it must not decide whether a job is retryable.
 
-Apply lifecycle expiry only to the `staging/v1/` prefix. Never attach a lifecycle rule to the whole bucket or `tenant/*` durable objects as a side effect of staging cleanup.
+Apply current-object expiry only to staging/v1/. The versioned profile also requires a separate noncurrent-version retention rule for staging/v1/ and an operator-selected noncurrent retention rule for tenant/, plus expired-delete-marker cleanup for both prefixes. Never expire current tenant durable objects or attach a bucket-wide expiry rule.
 
 Calculate the minimum expiry as:
 
@@ -52,19 +52,31 @@ minimum_days = ceil(
 )
 ```
 
-Use the actual deployment values. Increase the operator recovery window for slow incident response, long-running processing or a delayed reconciliation schedule. The 90-day expiry used by disposable CI is a test value, not a universal production recommendation. The CI validation uses a 30-day recovery window and a 7-day safety margin; its computed minimum is lower than 90 days.
+Use the actual deployment values. Increase the operator recovery window for slow incident response, long-running processing or a delayed reconciliation schedule. The disposable CI uses 90 days for both current and noncurrent staging expiry and 30 days for tenant noncurrent versions. These are test values, not production recommendations. CI uses a 30-day recovery window and a 7-day safety margin; its computed staging minimum is lower than 90 days. Production values must be selected by the storage/backup owner and supplied explicitly; the repository has no universal retention default.
 
 A lifecycle policy that expires a live or retryable object is a deployment defect. Do not shorten the expiry to reduce storage costs without changing and revalidating the session, retry and recovery contract.
 
 The API readiness probe uses a reserved, content-free object under `staging/v1/`. Lifecycle may eventually remove it; the next readiness probe recreates and verifies it. It is not associated with an ingestion session.
 
-## Versioning and deletion semantics
+## Versioning, deletion and backup-retention semantics
 
-The active VoxPipe object bucket is intentionally unversioned in the current deployment contract. With S3 versioning enabled, an ordinary `DeleteObject` creates a delete marker and leaves previous object bytes in noncurrent versions. VoxPipe's current durable-object deletion path does not yet purge every historical version.
+PR #360 implements exact-key hard deletion: the storage adapter enumerates every version and delete marker, deletes them in bounded batches, and verifies that none remain. It does not silently downgrade to a delete-marker operation when version listing is denied or fails. The disposable Silo profile now enables versioning on the active bucket and verifies this path with both runtime identities:
+- worker identity: tenant/_system/hard-delete/*;
+- API identity: staging/v1/_system/hard-delete/*.
 
-Do not enable versioning on the active tenant-object bucket until hard-delete semantics and the privacy/retention policy for noncurrent versions are implemented and verified. If a provider requires versioning, define a separate privileged purge path for all versions and delete markers, with audit evidence and a documented retention policy.
+The versioned S3-compatible profile requires all of the following:
+- Bucket versioning enabled.
+- VOXPIPE_S3_STAGING_LIFECYCLE_DAYS and VOXPIPE_S3_STAGING_NONCURRENT_RETENTION_DAYS both meet the computed session/retry/recovery minimum.
+- VOXPIPE_S3_TENANT_NONCURRENT_RETENTION_DAYS explicitly set by the storage/backup owner. There is no production default.
+- Expired-delete-marker cleanup scoped separately to staging/v1/ and tenant/.
+- No lifecycle rule expires current tenant objects.
+- API and worker identities have ListBucketVersions and DeleteObjectVersion only for prefixes they are allowed to delete.
 
-The disposable CI uses a separate versioned recovery bucket to verify that an object version can be restored after a delete marker. This test bucket is not the application bucket and is not a production backup design.
+The CI values (staging current/noncurrent 90 days; tenant noncurrent 30 days) are disposable test inputs, not a production retention recommendation. Lifecycle configuration verification proves the configured rule, not that a provider has already executed expiry. Until actual provider expiry evidence is collected, noncurrent versions and backup copies remain retained_by_policy/unknown in the erasure/backup boundary.
+
+Object Lock is disabled by default on the active media bucket. If an operator enables Object Lock or a provider retention hold, hard deletion may be denied; the operation must remain a retention exception and must not be reported as completed. Do not use Object Lock on the active bucket without an approved erasure/hold policy. A separate backup bucket, replication target, snapshot or off-host copy is a distinct retention domain and is not erased by active-bucket hard deletion.
+
+The local filesystem profile has no native object versions. Its backup copies depend on host-volume/snapshot policy, which is not configured or verified by this repository; keep backup retention unknown/retained_by_policy until the host operator supplies evidence. The repository's versioned recovery bucket is disposable CI infrastructure, not a production backup design.
 
 ## Recovery procedures
 
@@ -89,7 +101,7 @@ The Go API uses conditional object creation and checksum verification. If a clie
 
 ### Backup and restore
 
-A production backup plan must coordinate PostgreSQL session/job/asset metadata with the durable object set. A database-only restore is incomplete if referenced object bytes are missing; an object-only restore is incomplete if database references are inconsistent. Define provider-specific backup, object version retention, restore validation, point-in-time consistency and operator ownership before production use.
+A production backup plan must coordinate PostgreSQL session/job/asset metadata with the durable object set. A database-only restore is incomplete if referenced object bytes are missing; an object-only restore is incomplete if database references are inconsistent. The local profile has no repository-managed snapshot/expiry policy; the S3 profile's active-bucket lifecycle does not cover off-host backup buckets, replication or provider snapshots. Record those copies as unknown/retained_by_policy until the backup operator supplies the provider policy, retention window, key-recovery owner and restore/expiry evidence. The database/PITR portion remains tracked separately under #327/#362.
 
 Disposable Silo tests prove API compatibility and version-recovery mechanics only. They do not establish a production RPO/RTO, cross-region replication, provider durability or customer-traffic capacity.
 
@@ -103,4 +115,4 @@ Disposable Silo tests prove API compatibility and version-recovery mechanics onl
 
 ## Disposable verification
 
-The repository CI configures a staging-only lifecycle rule, checks its expiry against session/retry/recovery settings, verifies a separate versioned recovery bucket, provisions distinct API/worker identities, and runs the API/worker E2E without a shared staging volume. CI uses generated credentials and disposable Silo/PostgreSQL only; it does not select a production cloud account, bucket, region, KMS key or secret.
+The repository CI enables versioning on the disposable active bucket, configures separate current/noncurrent staging retention and tenant noncurrent retention plus delete-marker cleanup, validates the policy against session/retry/recovery settings, verifies a separate versioned recovery bucket, and proves exact-key all-version deletion with both API and worker identities. It then runs the API/worker E2E without a shared staging volume. CI verifies lifecycle configuration and deletion mechanics, not elapsed-time expiry, production backup replication, Object Lock, KMS recovery or off-host restore. It uses generated credentials and disposable Silo/PostgreSQL only; it does not select a production cloud account, bucket, region, KMS key or secret.
