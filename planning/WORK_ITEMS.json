@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-05T21:46:49.755Z",
+  "updated_at": "2026-12-06T20:04:27.820Z",
   "items": [
     {
       "id": "VP-0001",
@@ -1918,6 +1918,28 @@
         "PR #368 merged at 6e4cbb3947968cb7ab5c1ced9c053f7ee237a651; exact PR-head Validate repository #47622006788 and Runtime integration #47622006864 passed on head 7f9c8f234211881d5de74180db7d990b437cef61. Disposable-Silo tests verified versioning/lifecycle configuration, separate least-privilege API/worker identities, prefix-scoped all-version deletion and staging-vs-durable-object behavior. Production backup/replication, Object Lock, key recovery and real-account expiry remain unverified and require target-operator evidence."
       ],
       "blocked_reason": "The repository-verifiable Silo slice for versioning/lifecycle configuration, separate API/worker identities, prefix-scoped hard deletion and integration tests is complete in PR #368. Remaining acceptance requires target-operator evidence for each supported profile: local backup/restore ownership and expiry, production off-host copies/replication, Object Lock or equivalent immutability, recovery-key handling, and elapsed provider expiry. No target operator, approved endpoint/bucket, credentials or recovery material is available/authorized in this run. Keep state unknown/retained_by_policy; resume only after the owner supplies the supported target profile and approves isolated access plus recovery material."
+    },
+    {
+      "id": "VP-0078",
+      "title": "Run local ASR evaluation on user-supplied corpora (issue #378)",
+      "phase": 12,
+      "priority": 78,
+      "status": "planned",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "A versioned local resource-map contract associates corpus manifest sample IDs with audio and reference resources without changing public speech-corpus-manifest.v1.",
+        "A local CLI resolves all resources beneath a configured corpus root and rejects traversal, symlink escapes, duplicate IDs, missing resources, unsupported splits/tasks, and mismatched SHA-256 digests.",
+        "The evaluator reuses the existing local ASR provider boundary and benchmark_stt scorer and records model/provider revision, configuration, normalization, corpus provenance and environment.",
+        "Private audio, references and per-item hypotheses stay in a private local output boundary; logs and aggregate artifacts contain no raw transcript/audio, credentials or sensitive paths.",
+        "Reports label references as user-provided unless independently adjudicated and state that results apply only to the supplied corpus and split.",
+        "Tests use synthetic fixtures for successful local evaluation, manifest/resource errors, path safety, provider failure, empty/invalid audio, and privacy-safe output.",
+        "No user corpus is downloaded in ordinary CI or uploaded to GitHub artifacts; the pinned public FLEURS workflow and existing corpus governance remain unchanged."
+      ],
+      "evidence": [
+        "Issue #378 defines the optional, local/private user-corpus ASR evaluation workflow.",
+        "ADR-0047 records the local resource-map boundary, reuse of manifest v1/provider/scorer, privacy defaults, and claim limitations."
+      ],
+      "blocked_reason": null
     }
   ]
 }
