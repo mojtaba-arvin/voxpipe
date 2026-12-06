@@ -53,6 +53,8 @@ The measured WER 0.740741 and CER 0.341772 are high and remain diagnostic; they 
 
 Prioritize provider-neutral, reusable modules only when tied to an explicit work item and acceptance evidence: diarization on suitable human-reviewed data, extraction gold evaluation, retrieval relevance judgments, robust language identification/code-switch abstention, and documented self-hosted deployment.
 
+- **Optional user-owned local ASR evaluation:** allow self-hosted users to run a local ASR model against audio and references they are authorized to use, reusing the existing corpus manifest, local provider boundary, and WER/CER scorer. Keep file mappings private/local, provider egress disabled by default, and reports explicit that user-provided references are not human gold by default. This is tracked by [#378](https://github.com/mojtaba-arvin/voxpipe/issues/378) / VP-0078 and is not a repository milestone or OCI release gate.
+
 Do not prioritize a Rust rewrite or Ghif-specific integration before measured evidence shows a real need.
 
 ### V3 — Release and external integration
