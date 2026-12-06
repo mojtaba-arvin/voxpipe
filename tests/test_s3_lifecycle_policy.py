@@ -103,7 +103,7 @@ class LifecyclePolicyTests(unittest.TestCase):
                 "Expiration": {"Days": 30},
             }
         )
-        with self.assertRaisesRegex(RuntimeError, "must not expire"):
+        with self.assertRaisesRegex(RuntimeError, "unscoped lifecycle rules"):
             _validate(rules=rules)
 
     def test_conflicting_short_staging_rule_is_rejected(self) -> None:
