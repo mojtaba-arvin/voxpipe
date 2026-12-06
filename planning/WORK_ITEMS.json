@@ -1784,33 +1784,30 @@
       "title": "Investigate high Persian Qwen3-ASR error rate (issue #274)",
       "phase": 11,
       "priority": 72,
-      "status": "blocked",
+      "status": "done",
       "depends_on": [
         "VP-0060"
       ],
       "acceptance_criteria": [
-        "Preserve and reproduce the exact 50-clip Common Voice 27.0 Qwen baseline with pinned archive/model/runtime provenance.",
-        "Audit reference normalization and corpus WER/CER calculations; distinguish whitespace-excluded normalized CER from raw CER.",
-        "Add privacy-preserving aggregate insertion/deletion/substitution counts, reference-length buckets and language-confidence bands without retaining or uploading per-clip IDs, audio, references or hypotheses.",
-        "Define representative sampling and quality thresholds only after the evaluation population and annotation protocol are fixed.",
-        "Require two independent Persian annotators and an independent adjudicator for any human-gold claim."
+        "Preserve the pinned official Common Voice 27.0 Persian archive, Qwen model/runtime provenance and frozen 50-clip model-filtered baseline.",
+        "Audit reference normalization, tokenization and WER/CER denominator definitions without changing the historical scorer or baseline.",
+        "Provide privacy-preserving aggregate edit-operation counts, reference-length buckets and independent-LID confidence bands with regression coverage.",
+        "Document the evidence boundary: aggregate diagnostics do not establish causal root cause, representative population accuracy, natural-conversation quality or production readiness."
       ],
       "evidence": [
-        "Manual run #46613956538: 50/50 independently Persian-accepted clips and 50/50 non-empty Qwen hypotheses; 260 word errors / 351 reference words (WER 0.740741); 459 character errors / 1,343 whitespace-excluded reference characters (CER 0.341772).",
-        "The deterministic sample is the first 50 accepted Persian candidates among 81 scanned metadata rows (54 Persian predictions); it is model-filtered read-speech, not a representative random sample.",
-        "PR #275 merged the aggregate-only baseline and scoring audit to main as 78e9017e56d0d6a37e843f24d1a66cddc59c50e4. No per-clip IDs, audio, references or hypotheses were published.",
-        "Integration update: aggregate-only word/character insertion, deletion and substitution counters, deterministic tie-breaking, reconciliation tests, null-safe report schema, and privacy/interpretation documentation are now present on Issue #236 integration merge head a345f326492677ab9b9c4501ba09ae9abf90b51e. Exact-head CI is running; real-data counters have not yet been generated on this head.",
-        "Implementation on the active integration branch now includes deterministic aggregate word/character edit-operation counts, normalized reference-length buckets (1–5, 6–10, 11–20, 21+), independent LID confidence bands (0.50–0.60 through 0.90–1.00), invalid-confidence rejection, null-safe schema support, and regression tests. Latest branch commit at ledger update: 74e08b495746d9715a1a05157ebb1d341c61568d. No current-head real-data diagnostic values are claimed.",
-        "Latest active PR #248 head b939e7efc70f4a27aa2db59adcb752d4cc0f3630 includes aggregate insertion/deletion/substitution counters, normalized reference-length buckets (1–5, 6–10, 11–20, 21+ words), and selected-sample independent-LID confidence bands (0.50–0.60 through 0.90–1.00), with null-safe schema handling and validation. All eight exact-head PR workflows passed (#46673567985, #46673568012, #46673568024, #46673568072, #46673568081, #46673568111, #46673568287, #46673568355). They skipped the secret-dependent real Common Voice run; no current-head aggregate strata values or causal diagnosis are available."
+        "Manual run #46841551923 and aggregate-only artifact #15587139339 recorded the frozen 50-clip Common Voice 27.0 Persian baseline on evaluated SHA 4e28bdb5ce2db3b64adecd8fdfd5234debb023c0: WER 0.740741 (260/351 words), whitespace-excluded CER 0.341772 (459/1,343 characters), word edits 25 insertions/42 deletions/193 substitutions, character edits 89/110/260, reference-length buckets 17/28/5/0 and LID bands 3/4/3/4/36. This is a deterministic model-filtered scripted-read-speech sample, not representative or human-gold accuracy.",
+        "PR #248 merged as f24fd318b543a913e0e79525d2b7ee3feb3a5a94; it delivered the exact-manifest Qwen-to-WhisperX implementation and aggregate diagnostic reporting. The cited full-data run predates the final branch synchronization and is not represented as a fresh run on the merge SHA.",
+        "PR #291 merged as 75157299d52b19855e7c59ee747b535b8d264ee6 and PR #289 merged as f60598606ff2550d5cddc41105becff24aa79e94; the diagnostic-only normalization/tokenization sensitivity harness and scorer-policy matrix are present without rewriting the canonical M1 scorer or historical metrics.",
+        "Issue #274 closed as completed on 2026-12-02 after the aggregate investigation and evidence-backed limitation were documented. No causal acoustic/linguistic root cause is claimed; further human-gold and representative-quality claims are not part of this completed investigation."
       ],
-      "blocked_reason": "The aggregate diagnostic implementation is present and PR checks pass, but the exact-head trusted manual Common Voice workflow must run to generate the new aggregate counters/strata from the approved 50-clip sample. The connected GitHub integration cannot dispatch workflow_dispatch or inspect repository secrets. Do not infer a root cause from the existing 50-clip baseline or synthetic fixtures. Representative sampling, quality thresholds and any human-gold claim remain separately gated by #279 and require lawful data access, two independent Persian annotators and independent adjudication."
+      "blocked_reason": null
     },
     {
       "id": "VP-0073",
       "title": "Define human-reviewed Persian read-speech benchmark (issue #279)",
       "phase": 11,
       "priority": 73,
-      "status": "in_progress",
+      "status": "cancelled",
       "depends_on": [],
       "acceptance_criteria": [
         "Define the target population, eligibility/exclusion rules, and model-independent frozen sampling design for official Persian scripted read speech.",
@@ -1821,9 +1818,11 @@
         "Keep audio, transcripts, clip/speaker identifiers, annotator identities, and per-example records private; publish approved aggregate-only evidence."
       ],
       "evidence": [
-        "Draft protocol in docs/evaluation/persian-read-speech-gold-protocol.md on PR #280; covers population, model-independent sampling, pilot/final split, sample-size precision, annotation/adjudication, normalization, scoring, privacy, and leakage controls."
+        "Issue #279 closed as not_planned on 2026-12-03: a human-gold Persian benchmark is not required for VoxPipe delivery.",
+        "Issue #292 completed the Common Voice 27.0 MDC terms investigation; the Common Voice third-party annotation path was abandoned, not approved.",
+        "Issue #301 closed as not_planned: no human annotator recruitment or adjudication is required for delivery. No annotators, human transcripts, adjudication results or gold metrics exist."
       ],
-      "blocked_reason": "Protocol documentation is drafted, but annotation must not begin until the applicable official dataset terms/contributor consent and intended processing/publication rights are explicitly verified, an access-controlled annotation environment is approved, and two qualified independent Persian annotators plus an independent adjudicator are confirmed. No human labels or gold metrics are available."
+      "blocked_reason": null
     },
     {
       "id": "VP-0074",
@@ -1862,7 +1861,10 @@
         "scripts/pgbackrest_backup_scheduler.sh implements a persistent full/diff/incr schedule with configurable intervals.",
         "compose.backup.yaml adds the opt-in backup-scheduler profile and shared state/lock volumes.",
         "scripts/pgbackrest_backup.sh records successful backup timestamps for both manual and scheduled runs.",
-        "tests/test_pgbackrest_scheduler.py covers schedule selection, persistence, no-op, failure and manual-run behavior."
+        "tests/test_pgbackrest_scheduler.py covers schedule selection, persistence, no-op, failure and manual-run behavior.",
+        "PR #365 merged with merge commit 72807ce091611f603781f27979ecd84f5cfb7058; persistent full/diff/incr scheduling, shared pgBackRest state/lock volumes and exact-head Python/PostgreSQL, Go/PostgreSQL, OpenTelemetry, backup/restore, PITR and Compose checks passed.",
+        "PR #366 merged with merge commit f0834658c4f6c3e5af011eda61ad7fcbb42c63a2; the PITR target-window settle-margin fix passed exact-head checks. Synthetic CI rehearsal reported full_backup_seconds=4.042, wal_archive_wait_seconds=1.411, pitr_target_settle_seconds=2.0 and restore_to_ready_seconds=7.205; these are not representative-volume RPO/RTO results.",
+        "Post-merge main validation run #47573087408 passed on f0834658c4f6c3e5af011eda61ad7fcbb42c63a2. Issue #361 remains open for backup-health reporting (full-backup age, WAL freshness/failure count, repository capacity) and repeated representative-volume RPO/RTO drills."
       ],
       "blocked_reason": null
     },
