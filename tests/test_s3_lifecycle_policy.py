@@ -151,6 +151,32 @@ class LifecyclePolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "tenant expired delete-marker cleanup"):
             _validate(rules=rules)
 
+    def test_tenant_date_expiration_is_rejected(self) -> None:
+        rules = _rules()
+        rules.append(
+            {
+                "ID": "unsafe-tenant-date-expiration",
+                "Status": "Enabled",
+                "Filter": {"Prefix": "tenant/"},
+                "Expiration": {"Date": "2030-01-01T00:00:00Z"},
+            }
+        )
+        with self.assertRaisesRegex(RuntimeError, "must not expire current durable tenant objects"):
+            _validate(rules=rules)
+
+    def test_noncurrent_rule_requires_explicit_day_count(self) -> None:
+        rules = _rules()
+        rules.append(
+            {
+                "ID": "unsafe-tenant-noncurrent-without-days",
+                "Status": "Enabled",
+                "Filter": {"Prefix": "tenant/"},
+                "NoncurrentVersionExpiration": {},
+            }
+        )
+        with self.assertRaisesRegex(RuntimeError, "explicit day count"):
+            _validate(rules=rules)
+
     def test_tenant_noncurrent_retention_must_match_operator_policy(self) -> None:
         rules = _rules()
         rules[3]["NoncurrentVersionExpiration"]["NoncurrentDays"] = 60

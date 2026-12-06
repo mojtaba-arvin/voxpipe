@@ -82,15 +82,23 @@ def validate_lifecycle_configuration(
         prefix = rule.get("Filter", {}).get("Prefix", "")
         expiration = rule.get("Expiration", {})
         expiration_days = expiration.get("Days")
-        noncurrent_days = rule.get("NoncurrentVersionExpiration", {}).get("NoncurrentDays")
-        if prefix == "" and (expiration or noncurrent_days is not None):
+        expiration_date = expiration.get("Date")
+        noncurrent = rule.get("NoncurrentVersionExpiration", {})
+        noncurrent_days = noncurrent.get("NoncurrentDays")
+        if prefix == "" and (expiration or noncurrent):
             raise RuntimeError("unscoped lifecycle rules are not allowed")
-        if prefix.startswith("tenant/") and expiration_days is not None:
+        if prefix.startswith("tenant/") and (expiration_days is not None or expiration_date is not None):
             raise RuntimeError("lifecycle policy must not expire current durable tenant objects")
+        if prefix.startswith("tenant/") and noncurrent and noncurrent_days is None:
+            raise RuntimeError("tenant noncurrent-version expiry must use an explicit day count")
         if prefix.startswith("tenant/") and noncurrent_days is not None and noncurrent_days != tenant_noncurrent_days:
             raise RuntimeError("tenant noncurrent-version expiry conflicts with the configured policy")
+        if prefix.startswith("staging/v1/") and expiration_date is not None:
+            raise RuntimeError("staging current-version expiry must use the configured day count")
         if prefix.startswith("staging/v1/") and expiration_days is not None and expiration_days != staging_days:
             raise RuntimeError("staging current-version expiry conflicts with the configured policy")
+        if prefix.startswith("staging/v1/") and noncurrent and noncurrent_days is None:
+            raise RuntimeError("staging noncurrent-version expiry must use an explicit day count")
         if prefix.startswith("staging/v1/") and noncurrent_days is not None and noncurrent_days != staging_noncurrent_days:
             raise RuntimeError("staging noncurrent-version expiry conflicts with the configured policy")
 
