@@ -300,6 +300,40 @@ func TestS3StagerVersionedRemovePaginatesAndBatchesAtOneThousand(t *testing.T) {
 	}
 }
 
+func TestS3StagerVersionedRemoveFailsClosedOnPartialBatchFailure(t *testing.T) {
+	client := newFakeS3StagingClient()
+	client.versionListingSupported = true
+	client.deleteObjectsError = true
+	key := "staging/v1/tenant/session/source"
+	client.versions = []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}}
+	stager := newFaultlessStagerForTest(t, client)
+	if err := stager.Remove(context.Background(), "7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10", "e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21"); err == nil {
+		t.Fatal("partial DeleteObjects failure must fail closed")
+	}
+	if len(client.versions) != 1 || client.deleteObjectCalls != 0 {
+		t.Fatal("partial batch failure must preserve versions and must not fall back to DeleteObject")
+	}
+}
+
+func TestS3StagerVersionedRemoveRejectsIncompletePagination(t *testing.T) {
+	client := newFakeS3StagingClient()
+	client.versionListingSupported = true
+	key := "staging/v1/tenant/session/source"
+	client.versionPages = []*s3.ListObjectVersionsOutput{{
+		Versions: []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}},
+		IsTruncated: aws.Bool(true),
+		NextKeyMarker: aws.String(key),
+	}}
+	client.versions = []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}}
+	stager := newFaultlessStagerForTest(t, client)
+	if err := stager.Remove(context.Background(), "7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10", "e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21"); err == nil {
+		t.Fatal("incomplete pagination markers must fail closed")
+	}
+	if client.deleteObjectsCalls != 0 || client.deleteObjectCalls != 0 {
+		t.Fatal("malformed pagination must not trigger deletion")
+	}
+}
+
 func newFaultlessStagerForTest(t *testing.T, client S3StagingClient) *S3Stager {
 	t.Helper()
 	stager, err := NewS3Stager(client, "voxpipe-test", 1024, "AES256", "")

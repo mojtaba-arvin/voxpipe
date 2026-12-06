@@ -113,6 +113,10 @@ func TestS3StagerSiloVersionedDeleteWithStagingIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("configure API staging identity: %v", err)
 	}
+	apiClient, ok := stager.client.(*s3.Client)
+	if !ok {
+		t.Fatal("API staging identity did not produce the expected S3 client")
+	}
 	tenantID := "7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10"
 	sessionID := "e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21"
 	key, err := stager.Reference(tenantID, sessionID)
@@ -120,6 +124,7 @@ func TestS3StagerSiloVersionedDeleteWithStagingIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	childKey := key + "/child"
+	tenantProbeKey := "tenant/_system/api-denied/" + sessionID
 	cleanup := func(target string) error {
 		response, listErr := rootClient.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{
 			Bucket: aws.String(bucket), Prefix: aws.String(target), MaxKeys: aws.Int32(1000),
@@ -153,6 +158,9 @@ func TestS3StagerSiloVersionedDeleteWithStagingIdentity(t *testing.T) {
 		if cleanupErr := cleanup(childKey); cleanupErr != nil {
 			t.Errorf("clean API staging integration child versions: %v", cleanupErr)
 		}
+		if cleanupErr := cleanup(tenantProbeKey); cleanupErr != nil {
+			t.Errorf("clean API denied-prefix integration versions: %v", cleanupErr)
+		}
 	})
 	for _, body := range [][]byte{[]byte("api-staging-version-one"), []byte("api-staging-version-two")} {
 		_, err := rootClient.PutObject(ctx, &s3.PutObjectInput{
@@ -171,6 +179,28 @@ func TestS3StagerSiloVersionedDeleteWithStagingIdentity(t *testing.T) {
 		ServerSideEncryption: types.ServerSideEncryptionAes256,
 	}); err != nil {
 		t.Fatalf("seed API staging prefix-neighbor: %v", err)
+	}
+	tenantVersion, err := rootClient.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(bucket), Key: aws.String(tenantProbeKey), Body: bytes.NewReader([]byte("tenant-prefix-denied")),
+		ServerSideEncryption: types.ServerSideEncryptionAes256,
+	})
+	if err != nil {
+		t.Fatalf("seed API denied-prefix probe: %v", err)
+	}
+	if tenantVersion.VersionId == nil || aws.ToString(tenantVersion.VersionId) == "" {
+		t.Fatal("Silo did not return a version identifier for the tenant-prefix probe")
+	}
+	if _, err := apiClient.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{
+		Bucket: aws.String(bucket), Prefix: aws.String("tenant/"),
+	}); err == nil {
+		t.Fatal("API staging identity must not list tenant object versions")
+	}
+	deleteAttempt, deleteErr := apiClient.DeleteObjects(ctx, &s3.DeleteObjectsInput{
+		Bucket: aws.String(bucket),
+		Delete: &types.Delete{Objects: []types.ObjectIdentifier{{Key: aws.String(tenantProbeKey), VersionId: tenantVersion.VersionId}}},
+	})
+	if deleteErr == nil && deleteAttempt != nil && len(deleteAttempt.Errors) == 0 {
+		t.Fatal("API staging identity must not delete tenant object versions")
 	}
 	if err := stager.Remove(ctx, tenantID, sessionID); err != nil {
 		t.Fatalf("API staging identity could not hard-delete versions: %v", err)
