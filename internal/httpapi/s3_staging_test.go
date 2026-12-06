@@ -201,7 +201,7 @@ func sha256Bytes(value []byte) []byte {
 func TestS3StagerVersionedRemovePurgesExactKeyVersionsAndDeleteMarkers(t *testing.T) {
 	client := newFakeS3StagingClient()
 	client.versionListingSupported = true
-	key := "staging/v1/tenant/session/source"
+	key := "staging/v1/7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10/e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21/source"
 	childKey := key + "/child"
 	client.objects[key] = fakeS3StagingObject{body: []byte("current")}
 	client.objects[childKey] = fakeS3StagingObject{body: []byte("child")}
@@ -236,7 +236,7 @@ func TestS3StagerVersionedRemoveFailsClosedOnListingPermissionFailure(t *testing
 	client := newFakeS3StagingClient()
 	client.versionListingSupported = true
 	client.versionListingError = &smithy.GenericAPIError{Code: "AccessDenied", Message: "private provider detail", Fault: smithy.FaultClient}
-	key := "staging/v1/tenant/session/source"
+	key := "staging/v1/7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10/e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21/source"
 	client.objects[key] = fakeS3StagingObject{body: []byte("must remain")}
 	client.versions = []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}}
 	stager := newFaultlessStagerForTest(t, client)
@@ -257,7 +257,7 @@ func TestS3StagerVersionedRemoveFailsClosedAfterPaginationStarts(t *testing.T) {
 	client.versionListingSupported = true
 	client.versionListingError = &smithy.GenericAPIError{Code: "NotImplemented", Message: "unsupported", Fault: smithy.FaultClient}
 	client.versionListingErrorAfter = 1
-	key := "staging/v1/tenant/session/source"
+	key := "staging/v1/7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10/e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21/source"
 	client.versionPages = []*s3.ListObjectVersionsOutput{{
 		Versions: []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}},
 		IsTruncated: aws.Bool(true), NextKeyMarker: aws.String(key), NextVersionIdMarker: aws.String("v1"),
@@ -275,7 +275,7 @@ func TestS3StagerVersionedRemoveFailsClosedAfterPaginationStarts(t *testing.T) {
 func TestS3StagerVersionedRemovePaginatesAndBatchesAtOneThousand(t *testing.T) {
 	client := newFakeS3StagingClient()
 	client.versionListingSupported = true
-	key := "staging/v1/tenant/session/source"
+	key := "staging/v1/7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10/e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21/source"
 	firstPage := make([]types.ObjectVersion, 1000)
 	for index := range firstPage {
 		version := types.ObjectVersion{Key: aws.String(key), VersionId: aws.String(fmt.Sprintf("v%d", index))}
@@ -304,7 +304,7 @@ func TestS3StagerVersionedRemoveFailsClosedOnPartialBatchFailure(t *testing.T) {
 	client := newFakeS3StagingClient()
 	client.versionListingSupported = true
 	client.deleteObjectsError = true
-	key := "staging/v1/tenant/session/source"
+	key := "staging/v1/7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10/e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21/source"
 	client.versions = []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}}
 	stager := newFaultlessStagerForTest(t, client)
 	if err := stager.Remove(context.Background(), "7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10", "e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21"); err == nil {
@@ -318,7 +318,7 @@ func TestS3StagerVersionedRemoveFailsClosedOnPartialBatchFailure(t *testing.T) {
 func TestS3StagerVersionedRemoveRejectsIncompletePagination(t *testing.T) {
 	client := newFakeS3StagingClient()
 	client.versionListingSupported = true
-	key := "staging/v1/tenant/session/source"
+	key := "staging/v1/7f9b7b3c-5b5a-4b90-a1b0-9b4a7d8e2f10/e41a2e87-b4e2-4b1c-8e3a-8c2e2b8c3e21/source"
 	client.versionPages = []*s3.ListObjectVersionsOutput{{
 		Versions: []types.ObjectVersion{{Key: aws.String(key), VersionId: aws.String("v1")}},
 		IsTruncated: aws.Bool(true),
@@ -336,7 +336,7 @@ func TestS3StagerVersionedRemoveRejectsIncompletePagination(t *testing.T) {
 
 func newFaultlessStagerForTest(t *testing.T, client S3StagingClient) *S3Stager {
 	t.Helper()
-	stager, err := NewS3Stager(client, "voxpipe-test", 1024, "AES256", "")
+	stager, err := NewS3Stager(client, "staging/v1", 1024, "AES256", "")
 	if err != nil {
 		t.Fatal(err)
 	}

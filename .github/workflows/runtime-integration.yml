@@ -419,7 +419,6 @@ jobs:
       - name: Stop disposable Silo
         if: always()
         run: docker rm -f voxpipe-silo || true
- -count=1 -v
       - name: Start Go API and Python worker without shared staging storage
         run: docker compose -f compose.s3-e2e.yaml up --no-build --detach --wait --wait-timeout 180 api worker
       - name: Upload and process generated audio through Go API and Python queue worker
