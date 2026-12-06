@@ -28,6 +28,8 @@ on:
       - "requirements-postgres.txt"
       - "tests/test_dev_quickstart.py"
       - "tests/test_s3_storage_integration.py"
+      - "tests/test_s3_lifecycle_policy.py"
+      - "tests/test_s3_iam_policies.py"
       - ".github/workflows/runtime-integration.yml"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -56,6 +58,8 @@ on:
       - "requirements-postgres.txt"
       - "tests/test_dev_quickstart.py"
       - "tests/test_s3_storage_integration.py"
+      - "tests/test_s3_lifecycle_policy.py"
+      - "tests/test_s3_iam_policies.py"
       - ".github/workflows/runtime-integration.yml"
   schedule:
     - cron: "41 3 * * 1"
