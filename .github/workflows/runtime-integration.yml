@@ -28,6 +28,8 @@ on:
       - "requirements-postgres.txt"
       - "tests/test_dev_quickstart.py"
       - "tests/test_s3_storage_integration.py"
+      - "tests/test_s3_lifecycle_policy.py"
+      - "tests/test_s3_iam_policies.py"
       - ".github/workflows/runtime-integration.yml"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -56,6 +58,8 @@ on:
       - "requirements-postgres.txt"
       - "tests/test_dev_quickstart.py"
       - "tests/test_s3_storage_integration.py"
+      - "tests/test_s3_lifecycle_policy.py"
+      - "tests/test_s3_iam_policies.py"
       - ".github/workflows/runtime-integration.yml"
   schedule:
     - cron: "41 3 * * 1"
@@ -290,6 +294,8 @@ jobs:
           VOXPIPE_S3_ENDPOINT_URL: ${{ env.VOXPIPE_S3_ENDPOINT_URL }}
           VOXPIPE_S3_ADDRESSING_STYLE: ${{ env.VOXPIPE_S3_ADDRESSING_STYLE }}
           VOXPIPE_S3_STAGING_LIFECYCLE_DAYS: ${{ env.VOXPIPE_S3_STAGING_LIFECYCLE_DAYS }}
+          VOXPIPE_S3_STAGING_NONCURRENT_RETENTION_DAYS: ${{ env.VOXPIPE_S3_STAGING_NONCURRENT_RETENTION_DAYS }}
+          VOXPIPE_S3_TENANT_NONCURRENT_RETENTION_DAYS: ${{ env.VOXPIPE_S3_TENANT_NONCURRENT_RETENTION_DAYS }}
           VOXPIPE_S3_STAGING_RECOVERY_WINDOW_SECONDS: ${{ env.VOXPIPE_S3_STAGING_RECOVERY_WINDOW_SECONDS }}
           VOXPIPE_S3_STAGING_SAFETY_MARGIN_DAYS: ${{ env.VOXPIPE_S3_STAGING_SAFETY_MARGIN_DAYS }}
           VOXPIPE_SESSION_TTL_SECONDS: ${{ env.VOXPIPE_SESSION_TTL_SECONDS }}
@@ -323,6 +329,40 @@ jobs:
           run_mc admin user add local "$VOXPIPE_S3_ACCESS_KEY_ID" "$VOXPIPE_S3_SECRET_ACCESS_KEY"
           run_mc admin policy attach local voxpipe-api-staging --user "$VOXPIPE_S3_STAGING_ACCESS_KEY_ID"
           run_mc admin policy attach local voxpipe-worker-storage --user "$VOXPIPE_S3_ACCESS_KEY_ID"
+      - name: Verify versioned hard deletion with worker identity
+        env:
+          PYTHONPATH: src
+          VOXPIPE_S3_BUCKET: ${{ env.VOXPIPE_S3_BUCKET }}
+          VOXPIPE_S3_REGION: ${{ env.VOXPIPE_S3_REGION }}
+          VOXPIPE_S3_ENDPOINT_URL: ${{ env.VOXPIPE_S3_ENDPOINT_URL }}
+          VOXPIPE_S3_ACCESS_KEY_ID: ${{ env.VOXPIPE_S3_ACCESS_KEY_ID }}
+          VOXPIPE_S3_SECRET_ACCESS_KEY: ${{ env.VOXPIPE_S3_SECRET_ACCESS_KEY }}
+          VOXPIPE_S3_ADDRESSING_STYLE: ${{ env.VOXPIPE_S3_ADDRESSING_STYLE }}
+          VOXPIPE_S3_HARD_DELETE_PREFIX: tenant/_system/hard-delete/
+        run: python scripts/verify_s3_hard_delete.py
+      - name: Verify versioned staging hard deletion with worker identity
+        env:
+          PYTHONPATH: src
+          VOXPIPE_S3_BUCKET: ${{ env.VOXPIPE_S3_BUCKET }}
+          VOXPIPE_S3_REGION: ${{ env.VOXPIPE_S3_REGION }}
+          VOXPIPE_S3_ENDPOINT_URL: ${{ env.VOXPIPE_S3_ENDPOINT_URL }}
+          VOXPIPE_S3_ACCESS_KEY_ID: ${{ env.VOXPIPE_S3_ACCESS_KEY_ID }}
+          VOXPIPE_S3_SECRET_ACCESS_KEY: ${{ env.VOXPIPE_S3_SECRET_ACCESS_KEY }}
+          VOXPIPE_S3_ADDRESSING_STYLE: ${{ env.VOXPIPE_S3_ADDRESSING_STYLE }}
+          VOXPIPE_S3_HARD_DELETE_PREFIX: staging/v1/_system/hard-delete/
+        run: python scripts/verify_s3_hard_delete.py
+      - name: Verify versioned staging hard deletion with API identity
+        env:
+          SILO_ROOT_ACCESS_KEY_ID: ${{ env.SILO_ROOT_ACCESS_KEY_ID }}
+          SILO_ROOT_SECRET_ACCESS_KEY: ${{ env.SILO_ROOT_SECRET_ACCESS_KEY }}
+          VOXPIPE_S3_STAGING_ACCESS_KEY_ID: ${{ env.VOXPIPE_S3_STAGING_ACCESS_KEY_ID }}
+          VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY: ${{ env.VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY }}
+          VOXPIPE_S3_BUCKET: ${{ env.VOXPIPE_S3_BUCKET }}
+          VOXPIPE_S3_REGION: ${{ env.VOXPIPE_S3_REGION }}
+          VOXPIPE_S3_ENDPOINT_URL: ${{ env.VOXPIPE_S3_ENDPOINT_URL }}
+          VOXPIPE_S3_ADDRESSING_STYLE: ${{ env.VOXPIPE_S3_ADDRESSING_STYLE }}
+          VOXPIPE_S3_SERVER_SIDE_ENCRYPTION: ${{ env.VOXPIPE_S3_SERVER_SIDE_ENCRYPTION }}
+        run: go test ./internal/httpapi -run '^TestS3StagerSiloVersionedDeleteWithStagingIdentity$' -count=1 -v
       - name: Start Go API and Python worker without shared staging storage
         run: docker compose -f compose.s3-e2e.yaml up --no-build --detach --wait --wait-timeout 180 api worker
       - name: Upload and process generated audio through Go API and Python queue worker

@@ -19,8 +19,8 @@ The first implementation deliberately uses one S3 credential pair for both API a
 - The Python worker receives the durable-object identity through `VOXPIPE_S3_ACCESS_KEY_ID` and `VOXPIPE_S3_SECRET_ACCESS_KEY`, or its own workload identity/default credential chain.
 - Reject half-configured static credential pairs. Do not log either identity, tokens, endpoint credentials, or provider error bodies.
 - Keep endpoint, bucket, region, addressing, checksum and encryption configuration common, but keep credentials process-specific.
-- The API identity is limited to `staging/v1/*`: conditional PutObject, GetObject/HeadObject for checksum verification, and DeleteObject for cancellation and cleanup of failed uploads. It must not access `tenant/*` durable assets.
-- The worker identity can read/delete `staging/v1/*` and create/read/delete `tenant/*` durable objects. Reconciliation uses PostgreSQL session state and does not require bucket listing. Runtime identities should not receive bucket-administration, lifecycle, versioning, or policy-management permissions.
+- The API identity is limited to staging/v1/: conditional PutObject, GetObject/HeadObject for checksum verification, DeleteObject, ListBucketVersions conditioned to staging/v1/*, and DeleteObjectVersion on staging/v1/* for exact-key hard deletion. It must not access tenant/* durable assets or versions.
+- The worker identity can read/delete staging/v1/ and create/read/delete tenant/ durable objects. For versioned buckets it also needs ListBucketVersions conditioned to staging/v1/* and tenant/* and DeleteObjectVersion on those object prefixes so reconciliation and erasure can hard-delete every version. Reconciliation does not require unrestricted bucket listing. Runtime identities should not receive bucket-administration, lifecycle, versioning-configuration or policy-management permissions.
 - Bucket administration belongs to a separate deployment/provisioning identity. Where supported, use workload roles rather than long-lived static keys.
 
 ### 2. Lifecycle and retention safety
@@ -29,7 +29,10 @@ The first implementation deliberately uses one S3 credential pair for both API a
 - The `staging/v1/` lifecycle expiry must be longer than the maximum session lifetime, maximum retry/backoff window, and an explicit operator recovery window, plus a safety margin. Derive the minimum from configured limits; do not hard-code a short TTL.
 - Never configure lifecycle rules that expire durable `tenant/*` objects as a side effect of staging cleanup.
 - Lifecycle and versioning policy must be verified at deployment time and documented for the selected provider. If the provider cannot prove the required policy, report the storage deployment as not ready rather than guessing.
-- Keep the active VoxPipe tenant-object bucket unversioned until the application has a verified hard-delete path for all object versions. Test version recovery in a separate versioned recovery bucket. If a production provider requires versioning, define a privileged all-version purge path and a privacy-compatible noncurrent-version retention policy before enabling it.
+- PR #360 now provides a verified exact-key hard-delete path for all object versions and delete markers. The active S3-compatible bucket may be versioned only when the explicit lifecycle policy is configured and validated: staging current/noncurrent expiry must exceed session, retry and recovery windows; tenant noncurrent expiry must be operator-selected; expired delete markers must be cleaned by prefix; current tenant objects must never expire through lifecycle. There is no production retention default.
+- The disposable Silo profile enables active-bucket versioning and tests hard deletion with the worker identity on tenant/* and staging/v1/*, and with the API staging identity on staging/v1/* only. Production enablement still requires target-account IAM and lifecycle evidence.
+- Keep Object Lock disabled on the active media bucket by default. If provider retention/Object Lock prevents deletion, report retained_by_policy/retention_exception; never report successful erasure. Backup buckets, replicas and snapshots are separate retention domains. Local filesystem backups remain host-managed and unknown until operator evidence is supplied.
+
 
 ### 3. Content-free storage readiness
 
@@ -54,8 +57,9 @@ Document:
 - Disposable Silo CI provisions distinct API and worker identities and proves the API cannot read or delete `tenant/*` durable objects.
 - The worker can read staging, write durable objects and reconcile staging using its own identity.
 - Tests prove missing/half-configured credentials and insecure non-loopback endpoints fail closed.
-- Lifecycle tests verify the configured staging expiry exceeds session, retry and recovery windows; a live/retryable staging object is not removed by application reconciliation or the tested lifecycle policy.
-- A separate versioned recovery bucket test proves an object can be restored after a delete marker; the active tenant-object bucket remains unversioned until hard-delete semantics are implemented.
+- Lifecycle tests verify staging current and noncurrent expiry exceed session, retry and recovery windows; tenant noncurrent retention is explicit; current tenant objects are not lifecycle-expired; and expired delete markers are cleaned by prefix.
+- The disposable active bucket is versioned. Exact-key all-version deletion is verified using the worker identity for both tenant/* and staging/v1/*, including a prefix-collision guard. The API staging identity has ListBucketVersions/DeleteObjectVersion permissions only under staging/v1/*; the worker identity retains the staging/v1/* and tenant/* scopes. A separate versioned recovery bucket test proves an object can be restored after a delete marker.
+- CI verifies lifecycle configuration, not elapsed-time provider expiry or off-host backup/replication. Those remain unknown/retained_by_policy until target-provider evidence exists.
 - Fault-injection tests cover transient object-store outage, ambiguous write, denied permissions and cleanup retry.
 - All CI uses disposable Silo and generated credentials. No production cloud account, live customer data, paid resource, RPO/RTO or multi-region durability claim is implied.
 
@@ -66,7 +70,7 @@ Document:
 - PR #160 merged as `0c61824b0c1bd6f2618c5d7e32f4310c10916df1`; exact-head CI run `45634043287` passed all seven jobs. Fault-injection coverage proves transient S3 reads are surfaced as sanitized storage errors and failed staging deletion remains retryable without losing source bytes or deleting the durable asset.
 - Post-merge main validation run `45641155682` passed all seven jobs. VP-0046 is complete for repository scope; production deployment evidence remains target-specific.
 
-The active tenant-object bucket remains unversioned until hard-delete semantics cover historical versions.
+- PR #360 merged at `87a6b6b11f1342906436a8bfc1b07acd8bab663c` and implements exact-key hard deletion of all historical versions and delete markers. The #339 slice enables active-bucket versioning in disposable CI and validates worker purge permissions for staging/v1/* and tenant/* plus API purge permissions for staging/v1/* only; production retention values, provider expiry execution, backup copies, Object Lock and key recovery remain target-operator evidence.
 
 ## Consequences and limits
 

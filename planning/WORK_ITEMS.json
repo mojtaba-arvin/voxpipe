@@ -1871,7 +1871,7 @@
       "title": "Purge all S3 object versions and delete markers during hard erasure (issue #359)",
       "phase": 11,
       "priority": 76,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0045",
         "VP-0046"
@@ -1885,7 +1885,30 @@
       ],
       "evidence": [
         "PR #360 adds exact-key S3 object-version and delete-marker enumeration, bounded pagination, <=1,000-object batch deletion, fail-closed error handling, and narrowly scoped worker IAM permissions.",
-        "Prior PR #360 exact-head validation on f858a7722b20d25041a55a846477594d7a411539 passed repository validation and runtime integration; final current-head validation must pass after branch synchronization."
+        "Prior PR #360 exact-head validation on f858a7722b20d25041a55a846477594d7a411539 passed repository validation and runtime integration; final current-head validation must pass after branch synchronization.",
+        "2026-12-06: PR #360 merged as 87a6b6b11f1342906436a8bfc1b07acd8bab663c; exact-head Runtime integration run #47605472217 and repository validation run #47605472221 succeeded on PR head a85cb01f01ec90bc7c7f07792ae83ac819bfecba. Issue #359 is closed."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0077",
+      "title": "Verify versioned S3 retention and hard deletion across runtime identities (issue #339)",
+      "phase": 11,
+      "priority": 77,
+      "status": "in_progress",
+      "depends_on": [
+        "VP-0076"
+      ],
+      "acceptance_criteria": [
+        "Disposable Silo enables active-bucket versioning and validates separate staging current/noncurrent and tenant noncurrent retention windows; tenant current objects never expire through lifecycle.",
+        "Staging and tenant lifecycle rules are prefix-scoped, include expired-delete-marker cleanup, and fail closed when retention inputs are missing, conflicting, or shorter than the staging recovery minimum.",
+        "The API staging identity can hard-delete every exact-key version/delete marker only under staging/v1/; the worker can do so under staging/v1/ and tenant/; neither identity receives bucket-administration permissions.",
+        "Go API and Python worker integration tests prove exact-key hard deletion, pagination/batch bounds, prefix-collision safety, and fail-closed behavior with disposable Silo.",
+        "Local filesystem backup, production off-host copies/replication, Object Lock, key recovery, and elapsed-time provider expiry remain unknown/retained_by_policy until target-operator evidence is supplied; no production retention window is invented."
+      ],
+      "evidence": [
+        "Issue #339 defines object-store backup/version retention and expiry; its 2026-12-06 implementation note scopes the repository-verifiable slice to versioned Silo, separate staging/tenant noncurrent windows, prefix-scoped hard-delete permissions, and runbook/ADR updates.",
+        "PR #360 / issue #359 delivered the Python adapter's exact-key all-version hard-delete prerequisite; exact-head runs #47605472217 and #47605472221 passed on a85cb01f01ec90bc7c7f07792ae83ac819bfecba."
       ],
       "blocked_reason": null
     }

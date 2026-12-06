@@ -27,7 +27,12 @@ import (
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
-const maxS3SinglePutBytes int64 = 5 * 1024 * 1024 * 1024
+const (
+	maxS3SinglePutBytes int64 = 5 * 1024 * 1024 * 1024
+	maxS3VersionListPages       = 1000
+	maxS3DeleteBatchSize        = 1000
+	maxS3DeleteAttempts         = 3
+)
 
 var ErrStagingNotFound = errors.New("staged upload does not exist")
 
@@ -36,6 +41,8 @@ type S3StagingClient interface {
 	HeadObject(context.Context, *s3.HeadObjectInput, ...func(*s3.Options)) (*s3.HeadObjectOutput, error)
 	GetObject(context.Context, *s3.GetObjectInput, ...func(*s3.Options)) (*s3.GetObjectOutput, error)
 	DeleteObject(context.Context, *s3.DeleteObjectInput, ...func(*s3.Options)) (*s3.DeleteObjectOutput, error)
+	ListObjectVersions(context.Context, *s3.ListObjectVersionsInput, ...func(*s3.Options)) (*s3.ListObjectVersionsOutput, error)
+	DeleteObjects(context.Context, *s3.DeleteObjectsInput, ...func(*s3.Options)) (*s3.DeleteObjectsOutput, error)
 }
 
 type S3Stager struct {
@@ -421,16 +428,132 @@ func (s *S3Stager) Verify(ctx context.Context, tenantID, sessionID string) (int6
 func (s *S3Stager) Remove(ctx context.Context, tenantID, sessionID string) error {
 	removeCtx, cancel := context.WithTimeout(ctx, s.readTimeout)
 	defer cancel()
-	ctx = removeCtx
 	reference, err := s.Reference(tenantID, sessionID)
 	if err != nil {
 		return err
 	}
-	_, err = s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(reference)})
-	if err != nil && !isS3NotFound(err) {
-		return fmt.Errorf("delete staged object: S3-compatible provider request failed")
+	return s.deleteStagedObjectVersions(removeCtx, reference)
+}
+
+func (s *S3Stager) deleteStagedObjectVersions(ctx context.Context, key string) error {
+	versionListingStarted := false
+	for attempt := 0; attempt < maxS3DeleteAttempts; attempt++ {
+		objects, supported, err := s.listStagedObjectVersions(ctx, key)
+		if err != nil {
+			return err
+		}
+		if !supported {
+			if versionListingStarted {
+				return fmt.Errorf("delete staged object versions: provider stopped supporting version listing")
+			}
+			_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)})
+			if err != nil && !isS3NotFound(err) {
+				return fmt.Errorf("delete staged object: S3-compatible provider request failed")
+			}
+			return nil
+		}
+		versionListingStarted = true
+		if len(objects) == 0 {
+			return nil
+		}
+		for offset := 0; offset < len(objects); offset += maxS3DeleteBatchSize {
+			end := offset + maxS3DeleteBatchSize
+			if end > len(objects) {
+				end = len(objects)
+			}
+			output, deleteErr := s.client.DeleteObjects(ctx, &s3.DeleteObjectsInput{
+				Bucket: aws.String(s.bucket),
+				Delete: &types.Delete{Objects: objects[offset:end], Quiet: aws.Bool(true)},
+			})
+			if deleteErr != nil {
+				return fmt.Errorf("delete staged object versions: S3-compatible provider request failed")
+			}
+			if output == nil || len(output.Errors) > 0 {
+				return fmt.Errorf("delete staged object versions: provider reported a partial deletion")
+			}
+		}
+	}
+	remaining, supported, err := s.listStagedObjectVersions(ctx, key)
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return fmt.Errorf("delete staged object versions: provider stopped supporting version listing")
+	}
+	if len(remaining) > 0 {
+		return fmt.Errorf("delete staged object versions: versions remain after hard deletion")
 	}
 	return nil
+}
+
+func (s *S3Stager) listStagedObjectVersions(ctx context.Context, key string) ([]types.ObjectIdentifier, bool, error) {
+	objects := make([]types.ObjectIdentifier, 0)
+	var keyMarker, versionMarker *string
+	seenMarkers := make(map[string]struct{})
+	pageReceived := false
+	for page := 0; page < maxS3VersionListPages; page++ {
+		input := &s3.ListObjectVersionsInput{Bucket: aws.String(s.bucket), Prefix: aws.String(key), MaxKeys: aws.Int32(maxS3DeleteBatchSize)}
+		if keyMarker != nil {
+			input.KeyMarker = keyMarker
+		}
+		if versionMarker != nil {
+			input.VersionIdMarker = versionMarker
+		}
+		response, err := s.client.ListObjectVersions(ctx, input)
+		if err != nil {
+			if !pageReceived && isUnsupportedS3VersionListing(err) {
+				return nil, false, nil
+			}
+			return nil, true, fmt.Errorf("list staged object versions: S3-compatible provider request failed")
+		}
+		if response == nil {
+			return nil, true, fmt.Errorf("list staged object versions: provider returned no response")
+		}
+		pageReceived = true
+		for _, version := range response.Versions {
+			if version.Key == nil {
+				return nil, true, fmt.Errorf("list staged object versions: provider returned an invalid key")
+			}
+			if aws.ToString(version.Key) != key {
+				continue
+			}
+			if version.VersionId == nil || aws.ToString(version.VersionId) == "" {
+				return nil, true, fmt.Errorf("list staged object versions: provider omitted a version identifier")
+			}
+			objects = append(objects, types.ObjectIdentifier{Key: aws.String(key), VersionId: version.VersionId})
+		}
+		for _, marker := range response.DeleteMarkers {
+			if marker.Key == nil {
+				return nil, true, fmt.Errorf("list staged object versions: provider returned an invalid delete-marker key")
+			}
+			if aws.ToString(marker.Key) != key {
+				continue
+			}
+			if marker.VersionId == nil || aws.ToString(marker.VersionId) == "" {
+				return nil, true, fmt.Errorf("list staged object versions: provider omitted a delete-marker version identifier")
+			}
+			objects = append(objects, types.ObjectIdentifier{Key: aws.String(key), VersionId: marker.VersionId})
+		}
+		if response.IsTruncated == nil {
+			return nil, true, fmt.Errorf("list staged object versions: provider omitted pagination state")
+		}
+		if !aws.ToBool(response.IsTruncated) {
+			return objects, true, nil
+		}
+		nextKey := aws.ToString(response.NextKeyMarker)
+		nextVersion := aws.ToString(response.NextVersionIdMarker)
+		if nextKey == "" || (nextKey == key && nextVersion == "") {
+			return nil, true, fmt.Errorf("list staged object versions: provider returned incomplete pagination")
+		}
+		marker := nextKey + "\x00" + nextVersion
+		if _, exists := seenMarkers[marker]; exists {
+			return nil, true, fmt.Errorf("list staged object versions: provider repeated a pagination marker")
+		}
+		seenMarkers[marker] = struct{}{}
+		keyMarker = response.NextKeyMarker
+		versionMarker = response.NextVersionIdMarker
+	}
+	return nil, true, fmt.Errorf("list staged object versions: pagination exceeded the configured page limit")
 }
 
 func (s *S3Stager) verifyEncryption(actual types.ServerSideEncryption, actualKMSKeyID *string) error {
@@ -454,6 +577,18 @@ func isS3NotFound(err error) bool {
 	}
 	var responseError *smithyhttp.ResponseError
 	return errors.As(err, &responseError) && responseError.HTTPStatusCode() == http.StatusNotFound
+}
+
+func isUnsupportedS3VersionListing(err error) bool {
+	var apiError smithy.APIError
+	if errors.As(err, &apiError) {
+		switch apiError.ErrorCode() {
+		case "NotImplemented", "NotImplementedError", "UnsupportedOperation", "501":
+			return true
+		}
+	}
+	var responseError *smithyhttp.ResponseError
+	return errors.As(err, &responseError) && responseError.HTTPStatusCode() == http.StatusNotImplemented
 }
 
 func isUnsupportedS3ChecksumMode(err error) bool {
