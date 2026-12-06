@@ -23,22 +23,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install --no-install-recommends -y ffmpeg \
-    && if dpkg-query -W -f='${Status}' libtiff6 2>/dev/null | grep -q '^install ok installed    && groupadd --gid 10001 voxpipe \
-    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin voxpipe \
-    && mkdir -p /var/lib/voxpipe/staging /var/lib/voxpipe/objects \
-    && chown -R 10001:10001 /var/lib/voxpipe
-WORKDIR /app
-COPY requirements-postgres.txt requirements-s3.txt ./
-RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-postgres.txt \
-    && if [ "$VOXPIPE_INSTALL_S3" = "1" ]; then \
-         python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-s3.txt; \
-       fi
-COPY --chown=10001:10001 src ./src
-COPY --chown=10001:10001 migrations ./migrations
-COPY --chown=10001:10001 scripts/run_ingestion_worker.py scripts/bootstrap_local_postgres.py scripts/reconcile_ingestion.py scripts/prepare_s3_e2e_bucket.py ./scripts/
-USER 10001:10001
-CMD ["python", "scripts/run_ingestion_worker.py"]
-; then \
+    && if dpkg-query -W -f='${Status}' libtiff6 2>/dev/null | grep -q '^install ok installed$'; then \
          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libtiff6)" ge '4.5.0-6+deb12u5'; \
        fi \
     && rm -rf /var/lib/apt/lists/* \
