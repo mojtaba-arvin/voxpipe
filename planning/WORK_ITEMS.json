@@ -1897,7 +1897,7 @@
       "title": "Verify versioned S3 retention and hard deletion across runtime identities (issue #339)",
       "phase": 11,
       "priority": 77,
-      "status": "in_progress",
+      "status": "blocked",
       "depends_on": [
         "VP-0076"
       ],
@@ -1910,9 +1910,10 @@
       ],
       "evidence": [
         "Issue #339 defines object-store backup/version retention and expiry; its 2026-12-06 implementation note scopes the repository-verifiable slice to versioned Silo, separate staging/tenant noncurrent windows, prefix-scoped hard-delete permissions, and runbook/ADR updates.",
-        "PR #360 / issue #359 delivered the Python adapter's exact-key all-version hard-delete prerequisite; exact-head runs #47605472217 and #47605472221 passed on a85cb01f01ec90bc7c7f07792ae83ac819bfecba."
+        "PR #360 / issue #359 delivered the Python adapter's exact-key all-version hard-delete prerequisite; exact-head runs #47605472217 and #47605472221 passed on a85cb01f01ec90bc7c7f07792ae83ac819bfecba.",
+        "PR #368 merged at 6e4cbb3947968cb7ab5c1ced9c053f7ee237a651; exact PR-head Validate repository #47622006788 and Runtime integration #47622006864 passed on head 7f9c8f234211881d5de74180db7d990b437cef61. Disposable-Silo tests verified versioning/lifecycle configuration, separate least-privilege API/worker identities, prefix-scoped all-version deletion and staging-vs-durable-object behavior. Production backup/replication, Object Lock, key recovery and real-account expiry remain unverified and require target-operator evidence."
       ],
-      "blocked_reason": null
+      "blocked_reason": "The repository-verifiable Silo slice for versioning/lifecycle configuration, separate API/worker identities, prefix-scoped hard deletion and integration tests is complete in PR #368. Remaining acceptance requires target-operator evidence for each supported profile: local backup/restore ownership and expiry, production off-host copies/replication, Object Lock or equivalent immutability, recovery-key handling, and elapsed provider expiry. No target operator, approved endpoint/bucket, credentials or recovery material is available/authorized in this run. Keep state unknown/retained_by_policy; resume only after the owner supplies the supported target profile and approves isolated access plus recovery material."
     }
   ]
 }
