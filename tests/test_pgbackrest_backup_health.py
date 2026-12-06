@@ -160,7 +160,7 @@ class PgBackRestBackupHealthTests(unittest.TestCase):
         self.assertIn("wal_archive_stalled", self.payload(result)["issues"])
 
     def test_idle_database_does_not_false_alarm_on_old_archive_timestamp(self):
-        self.env["TEST_ARCHIVER_ROW"] = self.archiver_row(last_archived_age=3600, wal_bytes=2000)
+        self.env["TEST_ARCHIVER_ROW"] = self.archiver_row(last_archived_age=3600, wal_bytes=1000)
         result = self.run_health()
         self.assertEqual(result.returncode, 0, result.stderr)
         payload = self.payload(result)
