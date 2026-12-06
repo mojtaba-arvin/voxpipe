@@ -30,6 +30,7 @@ No audio, transcript text, embeddings, provider response bodies or credentials a
 | Deepgram request metadata / logs | `retained_by_policy` | Deepgram documents a 90-day request-log access window. This is recorded as `review_after`, not a guaranteed deletion timestamp. |
 | Deepgram summarized usage | `retained_by_policy` | Deepgram documents summarized usage beyond the request-log window; no expiry is asserted. |
 | Local Faster-Whisper | `not_required` | Inference runs inside the VoxPipe-controlled runtime; no external speech provider receives the audio. |
+| OpenAI-compatible structured extraction (evaluation adapter) | `unsupported` for remote endpoints; `not_required` for explicit loopback endpoints | `OpenAICompatibleStructuredAdapter` is vendor-agnostic and accepts any HTTPS endpoint. Compatibility does not identify a vendor or prove a deletion/retention API. The adapter is used by evaluation tooling and is not wired into the production speech workflow or provider-retention ledger. |
 | Any unregistered provider | `unsupported` | No provider deletion or retention behavior is assumed without documented capability and tests. |
 
 First-party Deepgram evidence:
@@ -38,6 +39,8 @@ First-party Deepgram evidence:
 - [Redact usage](https://developers.deepgram.com/docs/redact-usage) is distinct from MIP opt-out; it must not be described as deletion of request metadata.
 
 The current adapter sends `mip_opt_out=true` and records the returned opaque request ID when available. VoxPipe does **not** have a documented per-request Deepgram deletion API or a deletion receipt for usage metadata. Do not mark those categories `verified_deleted`.
+
+The OpenAI-compatible structured-extraction adapter is not a supported production provider. Its `provider_name` is the generic value `openai-compatible`, and its endpoint may be any HTTPS service. For a remote endpoint, classify provider deletion as `unsupported` until the vendor is explicitly identified and its retention/deletion contract and request reference are integrated; do not assume OpenAI API semantics. A loopback endpoint creates no external-provider copy and remains a local retention responsibility. Do not use the remote adapter in a production ingestion path or mark it `verified_deleted`.
 
 ## Backup retention
 
@@ -84,7 +87,7 @@ The API never upgrades `policy_opt_out_requested`, `retained_by_policy`, `unsupp
 
 ## Operational acceptance gaps
 
-1. Provider capability inventory for the currently configured optional Deepgram and local Faster-Whisper paths is complete in #312. Deepgram exposes no documented per-request metadata/usage deletion operation or receipt; preserve `retained_by_policy` and do not invent a delete workflow. Reopen this gap only if a new provider or documented deletion capability is introduced.
+1. The current inventory covers Deepgram STT, local Faster-Whisper STT and the evaluation-only OpenAI-compatible structured-extraction adapter. No current production external provider exposes a documented request-level deletion operation and verifiable receipt. Deepgram's MIP opt-out is not deletion; request metadata and usage remain `retained_by_policy`. A remote generic LLM endpoint remains `unsupported` until its actual vendor and retention contract are identified and integrated. No deletion adapter is planned until a provider exposes a supported request-level operation and verifiable receipt; reopen #358 when such a provider is introduced.
 2. Configure and verify PostgreSQL and object-store backup expiry, including immutable snapshots and restore points.
 3. Establish an authorized legal-hold registry and release process.
 4. Keep Ghif's account-erasure contract bound to `local_state`, `provider_state`, `backup_retention`, `legal_hold`, and `end_to_end_state`; never map local completion to end-to-end deletion.
