@@ -50,7 +50,7 @@ $1"; else warnings="$1"; fi
 }
 
 read_state() {
-  file="$state_dir/$1"
+  file="$state_dir/health_$1"
   if [ -f "$file" ]; then cat "$file"; fi
 }
 
@@ -151,7 +151,7 @@ if [ "$last_archived_epoch" -gt 0 ]; then
     add_issue "last_archived_wal_timestamp_in_future"
   fi
 fi
-if [ "$failed_count" -gt 0 ] && [ "$last_failed_epoch" -gt "$last_archived_epoch" ]; then
+if [ "$failed_count" -gt 0 ] && [ "$last_failed_epoch" -ge "$last_archived_epoch" ]; then
   add_issue "wal_archive_failure_after_last_success"
 fi
 if [ "$wal_activity" = "true" ]; then
