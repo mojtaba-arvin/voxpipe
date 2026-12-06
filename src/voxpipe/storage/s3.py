@@ -289,7 +289,9 @@ class S3CompatibleObjectStore:
                     if not isinstance(version_id, str) or not version_id:
                         raise StorageIOError("provider returned a version without a valid version id")
                     objects.append({"Key": key, "VersionId": version_id})
-            is_truncated = response.get("IsTruncated", False)
+            if "IsTruncated" not in response:
+                raise StorageIOError("provider omitted version pagination state")
+            is_truncated = response["IsTruncated"]
             if not isinstance(is_truncated, bool):
                 raise StorageIOError("provider returned an invalid pagination state")
             if not is_truncated:

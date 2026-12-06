@@ -459,5 +459,18 @@ class S3CompatibleObjectStoreTests(unittest.TestCase):
             self.store.open("tenant-a/missing.wav")
 
 
+    def test_version_listing_rejects_missing_pagination_state(self) -> None:
+        key = "tenant-a/missing-pagination-state.wav"
+        self.client.version_listing_supported = True
+        self.client.version_pages = [{
+            "Versions": [{"Key": key, "VersionId": "v1"}],
+            "DeleteMarkers": [],
+        }]
+
+        with self.assertRaises(StorageIOError):
+            self.store.delete(key)
+        self.assertEqual(self.client.deleted_batches, [])
+
+
 if __name__ == "__main__":
     unittest.main()
