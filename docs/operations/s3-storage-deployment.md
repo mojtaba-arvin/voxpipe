@@ -60,9 +60,10 @@ The API readiness probe uses a reserved, content-free object under `staging/v1/`
 
 ## Versioning, deletion and backup-retention semantics
 
-PR #360 implements exact-key hard deletion: the storage adapter enumerates every version and delete marker, deletes them in bounded batches, and verifies that none remain. It does not silently downgrade to a delete-marker operation when version listing is denied or fails. The disposable Silo profile now enables versioning on the active bucket and verifies this path with both runtime identities:
-- worker identity: tenant/_system/hard-delete/*;
-- API identity: staging/v1/_system/hard-delete/*.
+PR #360 implements exact-key hard deletion: the storage adapter enumerates every version and delete marker, deletes them in bounded batches, and verifies that none remain. It does not silently downgrade to a delete-marker operation when version listing is denied or fails. The disposable Silo profile now enables versioning on the active bucket and verifies this path with the worker identity for both allowed prefixes:
+- tenant/_system/hard-delete/*;
+- staging/v1/_system/hard-delete/.
+The API staging identity deliberately has no historical-version permissions.
 
 The versioned S3-compatible profile requires all of the following:
 - Bucket versioning enabled.
