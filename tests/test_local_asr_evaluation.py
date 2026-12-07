@@ -255,13 +255,45 @@ class LocalAsrEvaluationTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "STT_PROVIDER_FAILED")
         self.assertFalse(self.output.exists())
 
-    def test_rejects_empty_corpus_and_manifest_binding_mismatch(self):
+    def test_rejects_empty_corpus_duplicate_manifest_ids_and_map_binding_mismatch(self):
+        self._write_inputs()
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        manifest["items"] = []
+        raw = json.dumps(manifest, ensure_ascii=False).encode("utf-8")
+        self.manifest_path.write_bytes(raw)
+        self.map_path.write_text(
+            json.dumps({"schema_version": "1.0.0", "manifest_sha256": hashlib.sha256(raw).hexdigest(), "items": []}),
+            encoding="utf-8",
+        )
+        with self.assertRaises(EvaluationError) as caught:
+            self._run()
+        self.assertEqual(caught.exception.code, "MANIFEST_INVALID")
+
+        self._write_inputs()
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        manifest["items"].append(dict(manifest["items"][0]))
+        raw = json.dumps(manifest, ensure_ascii=False).encode("utf-8")
+        self.manifest_path.write_bytes(raw)
+        resource_map = json.loads(self.map_path.read_text(encoding="utf-8"))
+        resource_map["manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+        self.map_path.write_text(json.dumps(resource_map), encoding="utf-8")
+        with self.assertRaises(EvaluationError) as caught:
+            self._run()
+        self.assertEqual(caught.exception.code, "MANIFEST_INVALID")
+
         self._write_inputs(map_items=[])
         with self.assertRaises(EvaluationError) as caught:
             self._run()
         self.assertEqual(caught.exception.code, "RESOURCE_MAP_INVALID")
 
         self._write_inputs()
+        self._write_inputs()
+        self.output.mkdir()
+        with self.assertRaises(EvaluationError) as caught:
+            self._run()
+        self.assertEqual(caught.exception.code, "OUTPUT_PATH_UNAVAILABLE")
+        self.output.rmdir()
+
         resource_map = json.loads(self.map_path.read_text(encoding="utf-8"))
         resource_map["manifest_sha256"] = "0" * 64
         self.map_path.write_text(json.dumps(resource_map), encoding="utf-8")
