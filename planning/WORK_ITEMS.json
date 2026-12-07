@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-06T20:04:27.820Z",
+  "updated_at": "2026-12-07T07:16:15.551Z",
   "items": [
     {
       "id": "VP-0001",
@@ -1924,7 +1924,7 @@
       "title": "Run local ASR evaluation on user-supplied corpora (issue #378)",
       "phase": 12,
       "priority": 78,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [],
       "acceptance_criteria": [
         "A versioned local resource-map contract associates corpus manifest sample IDs with audio and reference resources without changing public speech-corpus-manifest.v1.",
@@ -1937,7 +1937,8 @@
       ],
       "evidence": [
         "Issue #378 defines the optional, local/private user-corpus ASR evaluation workflow.",
-        "ADR-0047 records the local resource-map boundary, reuse of manifest v1/provider/scorer, privacy defaults, and claim limitations."
+        "ADR-0047 records the local resource-map boundary, reuse of manifest v1/provider/scorer, privacy defaults, and claim limitations.",
+        "2026-12-07: implementation started on feat/issue-378-local-asr-evaluation; versioned local resource map, local-only runner, synthetic security/privacy tests and operator guide added in draft PR (exact-head CI pending)."
       ],
       "blocked_reason": null
     }
