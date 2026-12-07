@@ -44,6 +44,8 @@ MAX_ITEMS = 10_000
 MAX_AUDIO_BYTES = 512 * 1024 * 1024
 MAX_REFERENCE_BYTES = 1024 * 1024
 MAX_TOTAL_AUDIO_BYTES = 4 * 1024 * 1024 * 1024
+MAX_ITEM_DURATION_MS = 4 * 60 * 60 * 1000
+MAX_TOTAL_DURATION_MS = 6 * 60 * 60 * 1000
 MAX_TOTAL_REFERENCE_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_TEXT_BYTES = 128 * 1024 * 1024
 
@@ -200,7 +202,6 @@ def _read_beneath(
         finally:
             os.close(parent_fd)
 
-    candidate = root.joinpath(*parts)
     current = root
     try:
         for part in parts:
@@ -290,6 +291,7 @@ def _load_inputs(
     prepared: list[dict[str, Any]] = []
     total_audio_bytes = 0
     total_reference_bytes = 0
+    total_duration_ms = 0
     with _open_corpus_root(corpus_root) as (root, root_fd):
         for manifest_item in manifest["items"]:
             sample_id = manifest_item["sample_id"]
@@ -299,6 +301,12 @@ def _load_inputs(
                 raise EvaluationError("UNSUPPORTED_AUDIO_FORMAT")
             if not LANGUAGE_TAG.fullmatch(manifest_item["language"]):
                 raise EvaluationError("MANIFEST_INVALID")
+            duration_ms = manifest_item["duration_ms"]
+            if duration_ms > MAX_ITEM_DURATION_MS:
+                raise EvaluationError("ITEM_DURATION_LIMIT_EXCEEDED")
+            total_duration_ms += duration_ms
+            if total_duration_ms > MAX_TOTAL_DURATION_MS:
+                raise EvaluationError("CORPUS_DURATION_LIMIT_EXCEEDED")
 
             audio_bytes = _read_beneath(
                 root, root_fd, mapping["audio_path"], maximum_bytes=MAX_AUDIO_BYTES
