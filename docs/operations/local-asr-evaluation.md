@@ -29,6 +29,7 @@ Supported first-slice task: `asr`. The requested split must exactly match the sp
 Provision the model directory and weights before running. The CLI sets `local_files_only=True`; a missing local model fails rather than downloading weights. The model revision is an explicit operator-declared identifier and is recorded as such; this runner does not independently attest the model directory.
 
 ```sh
+mkdir -m 700 -p ./private-results
 PYTHONPATH=src python scripts/run_local_asr_evaluation.py \
   --corpus-root ./private-corpus \
   --manifest ./private-corpus/manifest.json \
