@@ -243,6 +243,19 @@ class LocalAsrEvaluationTests(unittest.TestCase):
             self._run(split="train")
         self.assertEqual(caught.exception.code, "SPLIT_MISMATCH")
 
+    def test_rejects_excessive_per_item_and_total_audio_duration(self):
+        self._write_inputs()
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        manifest["items"][0]["duration_ms"] = 4 * 60 * 60 * 1000 + 1
+        raw = json.dumps(manifest, ensure_ascii=False).encode("utf-8")
+        self.manifest_path.write_bytes(raw)
+        resource_map = json.loads(self.map_path.read_text(encoding="utf-8"))
+        resource_map["manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+        self.map_path.write_text(json.dumps(resource_map), encoding="utf-8")
+        with self.assertRaises(EvaluationError) as caught:
+            self._run()
+        self.assertEqual(caught.exception.code, "ITEM_DURATION_LIMIT_EXCEEDED")
+
     def test_invalid_audio_and_provider_failures_are_content_free(self):
         broken_model = FasterWhisperAdapter(model=FakeModel(failure=True))
         with self.assertRaises(EvaluationError) as caught:
