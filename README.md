@@ -256,3 +256,8 @@ The `Release candidate artifacts` workflow builds Linux amd64/arm64 API binaries
 ## Current product direction (2026-12)
 
 The current evidence-based product boundary, M1/M2 roadmap, Persian ASR status, quality-evaluation gates and branch disposition policy are documented in [Product direction and delivery plan](docs/PRODUCT_DIRECTION_2026-12.md). This document supersedes older status statements where the official Common Voice archive was described as unavailable. The 50-clip Qwen baseline exists; real same-manifest WhisperX alignment remains outstanding. VoxPipe is an independent OSS engine and has no Ghif runtime dependency.
+
+
+## Data enablement roadmap
+
+This repository's BYOD, self-hosted data intake, qualification, provenance, and evaluation decisions are recorded in the [data enablement adoption roadmap](docs/data-enablement-roadmap.md). The shared architecture principles are maintained in [commands](https://github.com/mojtaba-arvin/commands/blob/main/docs/data-enablement-architecture.md); implementation remains repository-owned.

@@ -198,3 +198,19 @@ Completion is backed by exact-head CI and post-merge CI. It does not establish p
 The current product boundary and delivery status are maintained in [Product direction and delivery plan](PRODUCT_DIRECTION_2026-12.md). M1 is complete: exact-head run #46998678744 passed 50/50 Qwen and same-manifest WhisperX alignment, and PR #248 is merged. The WER/CER remains weak model-filtered read-speech diagnostic evidence, not a quality pass. Human-gold pilot #279/#302 is not planned. Local erasure #304 is complete; provider/backup/legal-hold guarantees remain open in #312. OCI implementation is merged; first protected-tag publication remains open in #286.
 
 VoxPipe remains independent of Ghif and any mobile client. External product integration must use a provider-neutral adapter; account, device and recording lifecycle are out of scope.
+
+
+## Phase 11 — User-Owned Local Corpus Evaluation
+
+**Goal:** Let a self-hosted user evaluate an authorized local audio corpus without requiring maintainers to acquire, host, or publish that corpus. This is a private product-use workflow, not a new benchmark or human-gold program.
+
+- [ ] Record the VoxPipe-specific BYOD boundary and roadmap in [docs/data-enablement-roadmap.md](data-enablement-roadmap.md) (Issue [#380](https://github.com/mojtaba-arvin/voxpipe/issues/380)).
+- [ ] Implement local corpus evaluation in [#378](https://github.com/mojtaba-arvin/voxpipe/issues/378), reusing the existing tenant-scoped ingestion, speech-corpus-manifest.v1, corpus governance, local ASR adapters, and WER/CER scorer.
+- [ ] Preserve manifest v1 compatibility; use a separate versioned local resource mapping, root-confined paths, symlink rejection, and SHA-256 verification.
+- [ ] Keep local inference/offline execution as the default. Hosted-provider egress requires separate explicit data-egress and spend opt-in.
+- [ ] Keep raw audio, reference transcripts, and per-item hypotheses private and out of GitHub, CI artifacts, telemetry, and public reports.
+- [ ] Bind aggregate metrics to corpus revision, resource hashes, split, model/provider revision, normalization, runtime settings, and scoring protocol.
+
+**Exit gate:** A user can run reproducible local evaluation against an authorized corpus and receive bounded aggregate metrics with provenance. This does not alter the pinned FLEURS baseline, establish human-gold status, or support natural-conversation, diarization, overlap, medical, or production-quality claims.
+
+**Dependency boundary:** This phase does not reopen human-gold or natural-conversation acquisition work that was closed/not planned. It is independent of OCI publication and operational backup/security gates.
