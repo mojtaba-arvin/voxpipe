@@ -22,7 +22,7 @@ Keep the existing `speech-corpus-manifest.v1` unchanged. The local-only resource
 
 The paths are relative to the configured corpus root. Each sample ID must occur exactly once and must match the manifest. The runner rejects absolute paths, traversal, symlinks, duplicate resource paths, missing resources, unsupported audio formats/tasks, split mismatches, and audio/reference bytes whose SHA-256 differs from the manifest.
 
-Supported first-slice task: `asr`. The requested split must exactly match the split declared by the manifest. Audio formats: WAV, MP3, M4A/MP4, FLAC, OGG, Opus and WebM. Limits: 10,000 samples, 512 MiB per audio file, 1 MiB per reference, 4 GiB total audio and 64 MiB total reference text.
+Supported first-slice task: `asr`. The requested split must exactly match the split declared by the manifest. Audio formats: WAV, MP3, M4A/MP4, FLAC, OGG, Opus and WebM. Limits: 10,000 samples, 512 MiB per audio file, 1 MiB per reference, 4 GiB total audio, 64 MiB total reference text, 4 hours per sample and 6 hours total audio duration.
 
 ## Local-only execution
 
