@@ -10,7 +10,6 @@
         "s3:GetEncryptionConfiguration",
         "s3:GetBucketObjectLockConfiguration",
         "s3:GetReplicationConfiguration",
-        "s3:GetBucketPublicAccessBlock",
         "s3:GetBucketPolicy",
         "s3:ListBucketVersions"
       ],
