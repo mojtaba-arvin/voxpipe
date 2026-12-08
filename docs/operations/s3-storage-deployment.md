@@ -124,7 +124,11 @@ The repository CI enables versioning on the disposable active bucket, configures
 The repository includes `scripts/audit_s3_retention_evidence.py`, a read-only inventory collector for the active media bucket and separate recovery/backup buckets. Run it from the S3-enabled worker image so no workstation package installation is required:
 
 ```sh
-docker compose run --rm --entrypoint python worker scripts/audit_s3_retention_evidence.py
+docker compose run --rm \
+  -e VOXPIPE_S3_AUDIT_BUCKETS="$VOXPIPE_S3_AUDIT_BUCKETS" \
+  -e VOXPIPE_S3_AUDIT_ACCESS_KEY_ID \
+  -e VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY \
+  --entrypoint python worker scripts/audit_s3_retention_evidence.py
 ```
 
 Provide the following only through the operator's secret/environment manager:
