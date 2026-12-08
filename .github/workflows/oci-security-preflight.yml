@@ -145,7 +145,32 @@ jobs:
               printf 'waiting for postgres readiness (%s/60)\n' "$attempt"
               sleep 2
             done
-            [[ "$ready" == 1 ]]
+            if [[ "$ready" != 1 ]]; then
+              echo "PostgreSQL never reached pg_isready on $platform" >&2
+              docker logs "$name" >&2 || true
+              docker inspect "$name" >&2 || true
+              exit 1
+            fi
+
+            # The official image starts a temporary server while initializing
+            # the database, then stops it before starting the final server.
+            # pg_isready can therefore succeed during that short hand-off.
+            # Require a real SQL connection before treating the image as ready.
+            sql_ready=0
+            for attempt in $(seq 1 30); do
+              if docker exec "$name" psql -U postgres -d voxpipe_preflight -v ON_ERROR_STOP=1 -Atqc "SELECT 1" | grep -qx 1; then
+                sql_ready=1
+                break
+              fi
+              printf 'waiting for PostgreSQL SQL readiness (%s/30) on %s\\n' "$attempt" "$platform"
+              sleep 1
+            done
+            if [[ "$sql_ready" != 1 ]]; then
+              echo "PostgreSQL did not accept a SQL query on $platform" >&2
+              docker logs "$name" >&2 || true
+              docker inspect "$name" >&2 || true
+              exit 1
+            fi
             docker exec "$name" psql -U postgres -d voxpipe_preflight -v ON_ERROR_STOP=1 \
               -c "CREATE EXTENSION vector" \
               -c "SELECT '[1,2,3]'::vector"
