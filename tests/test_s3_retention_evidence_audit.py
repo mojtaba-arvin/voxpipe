@@ -156,8 +156,8 @@ class S3RetentionEvidenceAuditTests(unittest.TestCase):
 
     def test_bucket_map_requires_active_and_known_unique_labels(self):
         self.assertEqual(
-            parse_bucket_map("active:media;backup:offsite"),
-            [("active", "media"), ("backup", "offsite")],
+            parse_bucket_map("active:media;backup:offsite;backup-2:archive;replica:mirror"),
+            [("active", "media"), ("backup", "offsite"), ("backup-2", "archive"), ("replica", "mirror")],
         )
         for invalid in (
             "backup:offsite",
