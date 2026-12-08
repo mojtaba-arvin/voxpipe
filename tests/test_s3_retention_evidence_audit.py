@@ -89,6 +89,8 @@ def test_report_is_redacted_and_never_claims_expiry_or_provider_erasure():
     assert report["summary"]["operator_attestation_required"] is True
     assert report["buckets"][0]["version_inventory"]["versions"] == 1
     assert report["buckets"][0]["version_inventory"]["delete_markers"] == 1
+    assert report["buckets"][0]["lifecycle"]["rules"][0]["scope"] == "staging"
+    assert report["buckets"][0]["lifecycle"]["rules"][1]["scope"] == "tenant"
     assert report["buckets"][0]["object_lock"]["default_mode"] == "GOVERNANCE"
     assert report["buckets"][0]["public_access_block"]["all_blocked"] is True
 
