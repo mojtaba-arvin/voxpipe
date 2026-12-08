@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a reproducible VoxPipe defect without exposing sensitive audio or transcripts.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: input
+    id: work_item
+    attributes:
+      label: VoxPipe work item
+      description: Optional VP-XXXX identifier from planning/WORK_ITEMS.json.
+      placeholder: VP-0000
+    validations:
+      required: false
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and impact
+      description: What is broken and which user or pipeline stage is affected?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and environment
+      description: Relevant runtime, model/provider, version, and constraints. Never include secrets or private audio/transcripts.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction and expected behavior
+      description: Provide exact steps and expected versus actual behavior. Prefer synthetic fixtures.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable outcomes that demonstrate the defect is fixed.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation method
+      description: Exact tests, contract checks, or benchmark method expected.
+    validations:
+      required: true
