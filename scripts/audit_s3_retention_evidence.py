@@ -25,7 +25,7 @@ def _call(client: Any, method: str, **kwargs: Any) -> tuple[dict[str, Any] | Non
         return getattr(client, method)(**kwargs), "available"
     except Exception as error:  # provider SDK exceptions are intentionally redacted
         code = _error_code(error)
-        if code in {"NoSuchLifecycleConfiguration", "NoSuchReplicationConfiguration", "NoSuchObjectLockConfiguration"}:
+        if code in {"NoSuchLifecycleConfiguration", "NoSuchReplicationConfiguration", "NoSuchObjectLockConfiguration", "ObjectLockConfigurationNotFoundError", "NoSuchPublicAccessBlockConfiguration", "NoSuchBucketPolicy"}:
             return {}, "not_configured"
         if code in {"NoSuchBucket", "404", "NotFound"}:
             return None, "not_found"
@@ -44,8 +44,8 @@ def _lifecycle_summary(response: dict[str, Any] | None, status: str) -> dict[str
         filter_value = rule.get("Filter", {})
         prefix = filter_value.get("Prefix", "")
         if not prefix and isinstance(filter_value.get("And"), dict):
-            prefixes = filter_value["And"].get("Prefix", [])
-            prefix = ",".join(prefixes) if isinstance(prefixes, list) else ""
+            prefixes = filter_value["And"].get("Prefix", "")
+            prefix = prefixes if isinstance(prefixes, str) else ",".join(prefixes) if isinstance(prefixes, list) else ""
         rules.append({
             "scope": "staging" if prefix.startswith("staging/v1/") else
                      "tenant" if prefix.startswith("tenant/") else "other_or_unscoped",
@@ -59,6 +59,8 @@ def _lifecycle_summary(response: dict[str, Any] | None, status: str) -> dict[str
 
 
 def _version_inventory(client: Any, bucket: str, max_pages: int) -> dict[str, Any]:
+    if max_pages < 1:
+        return {"state": "invalid_page_cap", "pages": 0, "versions": 0, "delete_markers": 0, "current_versions": 0, "oldest_observed_version_at": None}
     key_marker = None
     version_marker = None
     versions = 0
