@@ -204,8 +204,14 @@ def parse_bucket_map(value: str) -> list[tuple[str, str]]:
         if not item.strip():
             continue
         label, separator, bucket = item.partition(":")
-        if not separator or label not in {"active", "recovery", "backup"} or not bucket.strip():
-            raise ValueError("VOXPIPE_S3_AUDIT_BUCKETS must use active|recovery|backup:bucket entries")
+        label_parts = label.split("-")
+        base_label = label_parts[0]
+        suffix_valid = len(label_parts) == 1 or (
+            len(label_parts) == 2 and 1 <= len(label_parts[1]) <= 16
+            and label_parts[1].isalnum()
+        )
+        if not separator or base_label not in {"active", "recovery", "backup", "replica"} or not suffix_valid or not bucket.strip():
+            raise ValueError("VOXPIPE_S3_AUDIT_BUCKETS must use active|recovery|backup|replica[-N]:bucket entries")
         if any(existing_label == label for existing_label, _ in buckets):
             raise ValueError(f"duplicate bucket label: {label}")
         buckets.append((label, bucket.strip()))
@@ -216,7 +222,7 @@ def parse_bucket_map(value: str) -> list[tuple[str, str]]:
 
 def build_report(client: Any, bucket_map: list[tuple[str, str]], *, max_pages: int = 100) -> dict[str, Any]:
     buckets = [collect_bucket_evidence(client, label, bucket, max_pages=max_pages) for label, bucket in bucket_map]
-    has_backup = any(label in {"backup", "recovery"} for label, _ in bucket_map)
+    has_backup = any(label.split("-", 1)[0] in {"backup", "recovery", "replica"} for label, _ in bucket_map)
     all_inventories_complete = all(item["version_inventory"]["state"] == "complete" for item in buckets)
     all_versioned = all(item["versioning"]["status"] == "Enabled" for item in buckets)
     return {
