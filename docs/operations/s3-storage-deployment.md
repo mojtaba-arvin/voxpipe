@@ -129,7 +129,7 @@ docker compose -f compose.s3-audit.yaml --profile audit run --rm s3-audit
 
 Set these variables in the operator's uncommitted `.env` or secret manager:
 
-- `VOXPIPE_S3_AUDIT_BUCKETS=active:MEDIA_BUCKET;recovery:RECOVERY_BUCKET;backup:OFFSITE_BACKUP_BUCKET` (include every actual active, recovery, backup and replica bucket; omit labels that do not exist).
+- `VOXPIPE_S3_AUDIT_BUCKETS=active:MEDIA_BUCKET;recovery:RECOVERY_BUCKET;backup:OFFSITE_BACKUP_BUCKET;backup-2:SECOND_BACKUP;replica:REPLICA_BUCKET` (include every actual active, recovery, backup and replica bucket; suffix repeated labels with -2, -3, etc.).
 - `VOXPIPE_S3_AUDIT_ACCESS_KEY_ID` and `VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY`: a dedicated read-only audit identity.
 - `VOXPIPE_S3_ENDPOINT_URL`, `VOXPIPE_S3_REGION` and `VOXPIPE_S3_ADDRESSING_STYLE` for the target provider.
 
