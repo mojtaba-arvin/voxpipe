@@ -67,6 +67,12 @@ Use explicit states: `planned`, `ready`, `in_progress`, `blocked`, `review`, `do
 - Use only the allowed lowercase type prefixes and kebab-case slug. Run `python scripts/validate_branch_name.py <branch-name>` before pushing.
 - GitHub Actions checks the PR head after creation; this is a backstop, not permission to create a nonconforming branch.
 
+## Shared Engineering Baseline v1
+
+This repository pins the public Engineering Baseline v1 under `.github/policies/engineering/v1/`, with its source commit and Git blob fingerprints recorded in `.github/policies/engineering/manifest.json`. Read `STANDARD.md` for non-trivial engineering changes.
+
+The shared baseline is a minimum contract, not a replacement for VoxPipe's project-specific `AGENTS.md`, `planning/WORK_ITEMS.json`, architecture/security documents, branch/commit policies, tests, or existing evidence-rich PR template. Preserve stronger VoxPipe controls and use its existing validation workflows. Dataset readiness is disabled and advisory; it is never a product merge gate or commercial data-use authorization.
+
 ## 5. Agent autonomy and safety
 
 Agents may research, implement, test, benchmark, document, and prepare pull requests without waiting for routine human approval.
