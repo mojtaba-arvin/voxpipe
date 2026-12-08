@@ -117,3 +117,24 @@ Disposable Silo tests prove API compatibility and version-recovery mechanics onl
 ## Disposable verification
 
 The repository CI enables versioning on the disposable active bucket, configures separate current/noncurrent staging retention and tenant noncurrent retention plus delete-marker cleanup, validates the policy against session/retry/recovery settings, verifies a separate versioned recovery bucket, and proves exact-key all-version deletion with both API and worker identities. It then runs the API/worker E2E without a shared staging volume. CI verifies lifecycle configuration and deletion mechanics, not elapsed-time expiry, production backup replication, Object Lock, KMS recovery or off-host restore. It uses generated credentials and disposable Silo/PostgreSQL only; it does not select a production cloud account, bucket, region, KMS key or secret.
+
+
+## Read-only retention evidence collection
+
+The repository includes `scripts/audit_s3_retention_evidence.py`, a read-only inventory collector for the active media bucket and separate recovery/backup buckets. Run it from the S3-enabled worker image so no workstation package installation is required:
+
+```sh
+docker compose run --rm --entrypoint python worker scripts/audit_s3_retention_evidence.py
+```
+
+Provide the following only through the operator's secret/environment manager:
+
+- `VOXPIPE_S3_AUDIT_BUCKETS=active:MEDIA_BUCKET;recovery:RECOVERY_BUCKET;backup:OFFSITE_BACKUP_BUCKET` (include every actual backup/replica bucket; omit labels that do not exist).
+- `VOXPIPE_S3_AUDIT_ACCESS_KEY_ID` and `VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY`: a dedicated read-only audit identity.
+- `VOXPIPE_S3_ENDPOINT_URL`, `VOXPIPE_S3_REGION` and `VOXPIPE_S3_ADDRESSING_STYLE` for the target provider.
+
+The identity should have only the required bucket configuration read actions (`GetBucketVersioning`, `GetLifecycleConfiguration`, `GetEncryptionConfiguration`, `GetObjectLockConfiguration`, `GetReplicationConfiguration`, `GetPublicAccessBlock`, `GetBucketPolicy`) and `ListBucketVersions` for each declared bucket. It must not have object read/write/delete or bucket administration permissions.
+
+The JSON output intentionally omits bucket names, object keys, version IDs, policy bodies, KMS key IDs, credentials and provider error text. It reports fingerprints and aggregate version counts only. Pagination is capped at 100 pages per bucket and marked incomplete if the cap or a pagination defect is reached.
+
+**Critical limitation:** this is a point-in-time configuration and version-inventory snapshot. It does not prove that historical versions, off-host backups, replicas, snapshots or provider-side copies have expired. Its `backup_expiry_disposition` is always `unknown`, and `provider_erasure_disposition` is always `not_assessed`. Only attach an authoritative provider/operator deletion or expiry receipt through the separate evidence review; never upgrade the state from this report alone.
