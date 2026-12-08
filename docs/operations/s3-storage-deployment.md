@@ -121,19 +121,15 @@ The repository CI enables versioning on the disposable active bucket, configures
 
 ## Read-only retention evidence collection
 
-The repository includes `scripts/audit_s3_retention_evidence.py`, a read-only inventory collector for the active media bucket and separate recovery/backup buckets. Run it from the S3-enabled worker image so no workstation package installation is required:
+A separate one-shot audit image avoids installing packages on the workstation and keeps audit credentials out of the application worker. Run it from the repository root:
 
 ```sh
-docker compose run --rm \
-  -e VOXPIPE_S3_AUDIT_BUCKETS="$VOXPIPE_S3_AUDIT_BUCKETS" \
-  -e VOXPIPE_S3_AUDIT_ACCESS_KEY_ID \
-  -e VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY \
-  --entrypoint python worker scripts/audit_s3_retention_evidence.py
+docker compose -f compose.s3-audit.yaml --profile audit run --rm s3-audit
 ```
 
-Provide the following only through the operator's secret/environment manager:
+Set these variables in the operator's uncommitted `.env` or secret manager:
 
-- `VOXPIPE_S3_AUDIT_BUCKETS=active:MEDIA_BUCKET;recovery:RECOVERY_BUCKET;backup:OFFSITE_BACKUP_BUCKET` (include every actual backup/replica bucket; omit labels that do not exist).
+- `VOXPIPE_S3_AUDIT_BUCKETS=active:MEDIA_BUCKET;recovery:RECOVERY_BUCKET;backup:OFFSITE_BACKUP_BUCKET` (include every actual active, recovery, backup and replica bucket; omit labels that do not exist).
 - `VOXPIPE_S3_AUDIT_ACCESS_KEY_ID` and `VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY`: a dedicated read-only audit identity.
 - `VOXPIPE_S3_ENDPOINT_URL`, `VOXPIPE_S3_REGION` and `VOXPIPE_S3_ADDRESSING_STYLE` for the target provider.
 
