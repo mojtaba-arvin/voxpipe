@@ -40,6 +40,8 @@ def main() -> int:
         "VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY": secrets.token_hex(20),
         "VOXPIPE_S3_ACCESS_KEY_ID": "voxpipe-worker",
         "VOXPIPE_S3_SECRET_ACCESS_KEY": secrets.token_hex(20),
+        "VOXPIPE_S3_AUDIT_ACCESS_KEY_ID": "voxpipe-audit",
+        "VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY": secrets.token_hex(20),
         "VOXPIPE_S3_SERVER_SIDE_ENCRYPTION": "AES256",
         "VOXPIPE_S3_ADDRESSING_STYLE": "path",
         "VOXPIPE_S3_MAX_ATTEMPTS": "3",
@@ -62,6 +64,7 @@ def main() -> int:
             "SILO_ROOT_SECRET_ACCESS_KEY",
             "VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY",
             "VOXPIPE_S3_SECRET_ACCESS_KEY",
+            "VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY",
         )
         for key in secret_keys:
             print(f"::add-mask::{values[key]}")

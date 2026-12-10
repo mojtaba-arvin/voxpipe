@@ -86,7 +86,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: "requirements-dev.txt"
@@ -111,7 +111,7 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: |
@@ -287,6 +287,8 @@ jobs:
           VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY: ${{ env.VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY }}
           VOXPIPE_S3_ACCESS_KEY_ID: ${{ env.VOXPIPE_S3_ACCESS_KEY_ID }}
           VOXPIPE_S3_SECRET_ACCESS_KEY: ${{ env.VOXPIPE_S3_SECRET_ACCESS_KEY }}
+          VOXPIPE_S3_AUDIT_ACCESS_KEY_ID: ${{ env.VOXPIPE_S3_AUDIT_ACCESS_KEY_ID }}
+          VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY: ${{ env.VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY }}
         run: |
           mc_image=docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z
           mc_host="http://$SILO_ROOT_ACCESS_KEY_ID:$SILO_ROOT_SECRET_ACCESS_KEY@127.0.0.1:9000"
@@ -298,10 +300,42 @@ jobs:
           }
           run_mc admin policy create local voxpipe-api-staging /policies/api-staging.json
           run_mc admin policy create local voxpipe-worker-storage /policies/worker-storage.json
+          run_mc admin policy create local voxpipe-audit-readonly /policies/audit-readonly.json
           run_mc admin user add local "$VOXPIPE_S3_STAGING_ACCESS_KEY_ID" "$VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY"
           run_mc admin user add local "$VOXPIPE_S3_ACCESS_KEY_ID" "$VOXPIPE_S3_SECRET_ACCESS_KEY"
+          run_mc admin user add local "$VOXPIPE_S3_AUDIT_ACCESS_KEY_ID" "$VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY"
           run_mc admin policy attach local voxpipe-api-staging --user "$VOXPIPE_S3_STAGING_ACCESS_KEY_ID"
           run_mc admin policy attach local voxpipe-worker-storage --user "$VOXPIPE_S3_ACCESS_KEY_ID"
+          run_mc admin policy attach local voxpipe-audit-readonly --user "$VOXPIPE_S3_AUDIT_ACCESS_KEY_ID"
+      - name: Verify redacted retention audit using read-only identity
+        env:
+          VOXPIPE_S3_AUDIT_BUCKETS: active:${{ env.VOXPIPE_S3_BUCKET }};recovery:${{ env.VOXPIPE_S3_RECOVERY_BUCKET }}
+          VOXPIPE_S3_AUDIT_ACCESS_KEY_ID: ${{ env.VOXPIPE_S3_AUDIT_ACCESS_KEY_ID }}
+          VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY: ${{ env.VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY }}
+          VOXPIPE_S3_ENDPOINT_URL: ${{ env.VOXPIPE_S3_ENDPOINT_URL }}
+          VOXPIPE_S3_REGION: ${{ env.VOXPIPE_S3_REGION }}
+          VOXPIPE_S3_ADDRESSING_STYLE: ${{ env.VOXPIPE_S3_ADDRESSING_STYLE }}
+        run: |
+          docker build -f Dockerfile.s3-audit -t voxpipe-s3-audit:ci .
+          docker run --rm --network host \
+            -e "VOXPIPE_S3_AUDIT_BUCKETS=$VOXPIPE_S3_AUDIT_BUCKETS" \
+            -e "VOXPIPE_S3_AUDIT_ACCESS_KEY_ID=$VOXPIPE_S3_AUDIT_ACCESS_KEY_ID" \
+            -e "VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY=$VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY" \
+            -e "VOXPIPE_S3_ENDPOINT_URL=$VOXPIPE_S3_ENDPOINT_URL" \
+            -e "VOXPIPE_S3_REGION=$VOXPIPE_S3_REGION" \
+            -e "VOXPIPE_S3_ADDRESSING_STYLE=$VOXPIPE_S3_ADDRESSING_STYLE" \
+            voxpipe-s3-audit:ci > /tmp/voxpipe-s3-retention-audit.json
+          python - <<'PY'
+          import json
+          with open("/tmp/voxpipe-s3-retention-audit.json", encoding="utf-8") as stream:
+              report = json.load(stream)
+          assert report["summary"]["backup_bucket_configured"] is True
+          assert report["summary"]["version_inventory_complete"] is True
+          assert report["summary"]["backup_expiry_disposition"] == "unknown"
+          assert report["summary"]["provider_erasure_disposition"] == "not_assessed"
+          assert report["summary"]["production_erasure_claim_permitted"] is False
+          print("read-only S3 audit completed; expiry and provider erasure remain unknown")
+          PY
       - name: Verify versioned hard deletion with worker identity
         env:
           PYTHONPATH: src
