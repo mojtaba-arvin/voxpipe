@@ -30,6 +30,12 @@ class CIPathClassificationTests(unittest.TestCase):
         self.assertTrue(validate["go"])
         self.assertFalse(validate["postgres"])
 
+    def test_optional_retrieval_dependency_change_selects_only_retrieval_runtime(self):
+        runtime = classify_runtime_paths(["requirements-embedding.txt"])
+        self.assertTrue(runtime["retrieval"])
+        self.assertFalse(runtime["quickstart"])
+        self.assertFalse(runtime["s3"])
+
     def test_s3_storage_change_selects_s3_integration(self):
         runtime = classify_runtime_paths(["src/voxpipe/storage/s3.py"])
         self.assertTrue(runtime["quickstart"])
