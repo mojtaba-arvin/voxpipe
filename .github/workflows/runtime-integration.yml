@@ -26,6 +26,8 @@ on:
       - "requirements-s3.txt"
       - "requirements-dev.txt"
       - "requirements-postgres.txt"
+      - "requirements-embedding.txt"
+      - "scripts/verify_retrieval_dependency_runtime.py"
       - "tests/test_dev_quickstart.py"
       - "tests/test_s3_storage_integration.py"
       - "tests/test_s3_lifecycle_policy.py"
@@ -52,6 +54,7 @@ jobs:
     outputs:
       quickstart: ${{ steps.detect.outputs.quickstart }}
       s3: ${{ steps.detect.outputs.s3 }}
+      retrieval: ${{ steps.detect.outputs.retrieval }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -64,8 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" != "pull_request" ]]; then
-            echo "quickstart=true" >> "$GITHUB_OUTPUT"
-            echo "s3=true" >> "$GITHUB_OUTPUT"
+            { echo "quickstart=true"; echo "s3=true"; echo "retrieval=true"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git fetch --no-tags origin "$BASE_REF"
@@ -426,3 +428,20 @@ jobs:
       - name: Stop disposable Silo
         if: always()
         run: docker rm -f voxpipe-silo || true
+
+
+  retrieval-dependency-runtime:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.retrieval == 'true' }}
+    name: Optional retrieval dependency runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the actual retrieval runtime image
+        run: docker build --pull -f Dockerfile.retrieval -t voxpipe-retrieval-dependency-ci .
+      - name: Exercise SentenceTransformer and VoxPipe adapter with a local-only model
+        run: docker run --rm --mount "type=bind,src=$GITHUB_WORKSPACE/scripts/verify_retrieval_dependency_runtime.py,dst=/tmp/verify_retrieval_dependency_runtime.py,readonly" --entrypoint python voxpipe-retrieval-dependency-ci /tmp/verify_retrieval_dependency_runtime.py
