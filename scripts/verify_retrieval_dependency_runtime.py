@@ -47,7 +47,7 @@ def main() -> None:
             device="cpu",
         )
         model_path = root / "local-sentence-transformer"
-        sentence_model.save_pretrained(str(model_path))
+        sentence_model.save(str(model_path))
 
         adapter = LocalSentenceTransformerEmbeddingAdapter(
             model_path,
