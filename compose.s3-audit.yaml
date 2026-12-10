@@ -1,0 +1,13 @@
+services:
+  s3-audit:
+    profiles: ["audit"]
+    build:
+      context: .
+      dockerfile: Dockerfile.s3-audit
+    environment:
+      VOXPIPE_S3_AUDIT_BUCKETS: ${VOXPIPE_S3_AUDIT_BUCKETS:?set active and backup bucket labels}
+      VOXPIPE_S3_AUDIT_ACCESS_KEY_ID: ${VOXPIPE_S3_AUDIT_ACCESS_KEY_ID:?set read-only audit access key}
+      VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY: ${VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY:?set read-only audit secret}
+      VOXPIPE_S3_ENDPOINT_URL: ${VOXPIPE_S3_ENDPOINT_URL:-}
+      VOXPIPE_S3_REGION: ${VOXPIPE_S3_REGION:-us-east-1}
+      VOXPIPE_S3_ADDRESSING_STYLE: ${VOXPIPE_S3_ADDRESSING_STYLE:-path}
