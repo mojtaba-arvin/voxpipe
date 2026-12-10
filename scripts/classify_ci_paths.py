@@ -54,8 +54,16 @@ def classify_validate_paths(paths: Iterable[str]) -> dict[str, bool]:
 
 
 def classify_runtime_paths(paths: Iterable[str]) -> dict[str, bool]:
-    flags = {"quickstart": False, "s3": False}
+    flags = {"quickstart": False, "s3": False, "retrieval": False}
     for path in paths:
+        if (
+            path == "requirements-embedding.txt"
+            or path == "Dockerfile.retrieval"
+            or path == "scripts/verify_retrieval_dependency_runtime.py"
+            or path == "tests/test_local_retrieval_embeddings.py"
+            or path.startswith("src/voxpipe/retrieval/")
+        ):
+            flags["retrieval"] = True
         if (
             path.startswith(("src/", "cmd/", "internal/", "contracts/", "migrations/"))
             or path.startswith(("compose", "Dockerfile"))
