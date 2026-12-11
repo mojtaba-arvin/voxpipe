@@ -200,10 +200,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/voxpipe-trivy"
           failed=0
 
+          # The PostgreSQL smoke test pulls both platforms into the local Docker
+          # store. Remove those cached tags so Trivy cannot silently scan the
+          # host-selected local image instead of the requested remote platform.
+          docker image rm -f "$API_CANDIDATE" "$WORKER_CANDIDATE" "$POSTGRES_CANDIDATE" >/dev/null 2>&1 || true
+
           scan() {
             local name="$1" platform="$2" image="$3" report="$RUNNER_TEMP/voxpipe-trivy/$1.json"
+            local expected_arch="${platform#linux/}"
             echo "## $name — $platform" >> "$GITHUB_STEP_SUMMARY"
-            if trivy image --platform "$platform" --scanners vuln \
+            if trivy image --image-src remote --platform "$platform" --scanners vuln \
               --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m \
               --format json --output "$report" "$image"; then
               echo "PASS: no fixable HIGH/CRITICAL findings." >> "$GITHUB_STEP_SUMMARY"
@@ -211,6 +217,15 @@ jobs:
               rc=$?
               echo "FAIL: Trivy exit code $rc; inspect the uploaded JSON report." >> "$GITHUB_STEP_SUMMARY"
               failed=1
+            fi
+
+            if ! jq -e --arg arch "$expected_arch" \
+              '.Metadata.ImageConfig.os == "linux" and .Metadata.ImageConfig.architecture == $arch' \
+              "$report" >/dev/null 2>&1; then
+              echo "FAIL: report architecture does not match expected $platform." >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            else
+              echo "PASS: report metadata confirms $platform." >> "$GITHUB_STEP_SUMMARY"
             fi
           }
 
