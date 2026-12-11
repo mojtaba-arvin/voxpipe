@@ -1,5 +1,7 @@
 name: OCI security preflight
 
+run-name: OCI security preflight / ${{ inputs.request_id }} / ${{ github.run_id }}
+
 on:
   push:
     branches: [main, ci/issue-326-security-fix]
@@ -12,6 +14,11 @@ on:
       - "compose.images.yaml"
       - ".github/workflows/oci-security-preflight.yml"
   workflow_dispatch:
+    inputs:
+      request_id:
+        description: Gateway correlation identifier
+        required: true
+        type: string
 
 permissions:
   contents: read
