@@ -34,12 +34,14 @@ class OCIDistributionContractTests(unittest.TestCase):
             postgres.count("snapshot.debian.org/archive/debian-security/20261209T000000Z"),
             4,
         )
-        self.assertIn("for package in libc-bin libc6", api)
-        self.assertIn("1:2.38.1-5+deb12u4", api)
-        self.assertIn("for package in libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra", api)
-        self.assertIn("for package in libc-bin libc6", worker)
-        self.assertIn("1:2.38.1-5+deb12u4", worker)
-        self.assertIn("for package in libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra", worker)
+        bookworm_util_packages = (
+            "for package in libblkid1 libmount1 libsmartcols1 "
+            "libuuid1 mount util-linux util-linux-extra"
+        )
+        for content in (api, worker):
+            self.assertIn("for package in libc-bin libc6", content)
+            self.assertIn("1:2.38.1-5+deb12u4", content)
+            self.assertIn(bookworm_util_packages, content)
         self.assertIn("ge '2.36-9+deb12u15'", api)
         self.assertIn("ge '2.38.1-5+deb12u4'", api)
         self.assertIn("ge '1.14.10-1~deb12u2'", worker)
