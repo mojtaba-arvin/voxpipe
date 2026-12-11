@@ -12,6 +12,18 @@ from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class ComposeResetLoader(yaml.SafeLoader):
+    pass
+
+
+def _reset_compose_value(loader: ComposeResetLoader, node: yaml.Node) -> None:
+    loader.construct_scalar(node) if isinstance(node, yaml.ScalarNode) else loader.construct_sequence(node)
+    return None
+
+
+ComposeResetLoader.add_constructor("!reset", _reset_compose_value)
+
+
 class OCIDistributionContractTests(unittest.TestCase):
     def test_all_dockerfiles_pin_multiarch_base_image_digests(self) -> None:
         for name in ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.retrieval", "Dockerfile.postgres"):
@@ -94,7 +106,7 @@ class OCIDistributionContractTests(unittest.TestCase):
 
     def test_published_compose_overlay_removes_application_builds(self) -> None:
         base = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
-        overlay = yaml.safe_load((ROOT / "compose.images.yaml").read_text(encoding="utf-8"))
+        overlay = yaml.load((ROOT / "compose.images.yaml").read_text(encoding="utf-8"), Loader=ComposeResetLoader)
         for service, variable in (
             ("bootstrap", "VOXPIPE_WORKER_IMAGE"),
             ("api", "VOXPIPE_API_IMAGE"),
@@ -104,6 +116,7 @@ class OCIDistributionContractTests(unittest.TestCase):
             with self.subTest(service=service):
                 self.assertIsNotNone(base["services"][service]["build"])
                 self.assertIsNone(overlay["services"][service]["build"])
+                self.assertIn("build: !reset null", (ROOT / "compose.images.yaml").read_text(encoding="utf-8"))
                 self.assertIn(variable, overlay["services"][service]["image"])
                 self.assertIn("@sha256", overlay["services"][service]["image"])
                 self.assertEqual(overlay["services"][service]["pull_policy"], "always")
