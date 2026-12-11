@@ -1,20 +1,21 @@
 # OCI container distribution
 
-VoxPipe publishes two application images to GHCR:
+VoxPipe publishes three multi-architecture images to GHCR from the same protected version tag and source commit:
 
 - `ghcr.io/mojtaba-arvin/voxpipe-api`
 - `ghcr.io/mojtaba-arvin/voxpipe-worker`
+- `ghcr.io/mojtaba-arvin/voxpipe-postgres` (patched PostgreSQL/pgvector with pgBackRest)
 
-The API and worker are built from the same protected version tag and commit. Retrieval is intentionally not published yet: its optional embedding dependency/platform contract has not been validated for both architectures. The existing `compose.yaml` remains the local source-build developer path.
+The API and worker provide the application runtime; the PostgreSQL/pgvector image is the database runtime used by the published Compose overlay. Retrieval is intentionally not published yet: its optional embedding dependency/platform contract has not been validated for both architectures. The existing `compose.yaml` remains the local source-build developer path.
 
 ## Release and tag policy
 
 1. Merge code to protected `main`; the release candidate workflow must pass Python/PostgreSQL and Go/PostgreSQL integration checks.
 2. Create a new semantic version tag `vMAJOR.MINOR.PATCH` pointing to a commit already on `main`.
 3. A successful `Release candidate artifacts` workflow triggers `.github/workflows/publish-oci.yml`. It rechecks the tag/commit relationship before building.
-4. The workflow builds linux/amd64 and linux/arm64 API and worker images, creates BuildKit SBOM/provenance attestations, runs pinned Trivy 0.70.0 OS/library vulnerability scans for fixable HIGH/CRITICAL findings across all eight runtime image/platform combinations (API, worker, PostgreSQL and BusyBox on amd64 and arm64), and generates downloadable CycloneDX SBOMs. Unfixed findings remain visible in scan output; a passing gate is not a zero-vulnerability claim.
-5. Before promotion, the publisher starts the full default Compose stack with the candidate API/worker digests via `compose.yaml` + `compose.images.yaml`, verifies that application services have no build contexts, waits for health, and checks `/health/ready`; the stack and temporary volumes are always removed. Only after scans succeed does it promote the candidate index to immutable `vX.Y.Z` and `sha-<full-commit-sha>` tags. It refuses to move an existing version or commit tag to a different digest; a retry is accepted only when the existing tag already points to the exact expected digest. Release asset upload is retryable with the same workflow-run artifacts. There is deliberately no mutable `latest` tag.
-6. It verifies both architecture manifests and creates a GitHub Release containing the binary release-candidate artifacts, OCI release manifest and image SBOMs. Provenance attestations are pushed to GHCR and referenced by image digest.
+4. The workflow builds linux/amd64 and linux/arm64 API, worker, and PostgreSQL/pgvector images, creates BuildKit SBOM/provenance attestations, runs pinned Trivy 0.70.0 OS/library vulnerability scans for fixable HIGH/CRITICAL findings across all eight image/platform combinations (API, worker, PostgreSQL, and BusyBox on amd64 and arm64), and generates downloadable CycloneDX SBOMs. Unfixed findings remain visible in scan output; a passing gate is not a zero-vulnerability claim.
+5. Before promotion, the publisher starts the full default Compose stack with candidate API, worker, and PostgreSQL digests via `compose.yaml` + `compose.images.yaml`, verifies that published services have no build contexts and resolve to the candidate digests, waits for health, and checks `/health/ready`; the stack and temporary volumes are always removed. Only after scans succeed does it promote the candidate index to immutable `vX.Y.Z` and `sha-<full-commit-sha>` tags. It refuses to move an existing version or commit tag to a different digest; a retry is accepted only when the existing tag already points to the exact expected digest. Release asset upload is retryable with the same workflow-run artifacts. There is deliberately no mutable `latest` tag.
+6. It verifies both architecture manifests for all three images and creates a GitHub Release containing the binary release-candidate artifacts, OCI release manifest, and all three image SBOMs. Provenance attestations are pushed to GHCR and referenced by image digest.
 
 Do not force-move or reuse a version tag. A failed candidate may leave a run-specific `candidate-<sha>-<run-id>` tag in GHCR; it is not a supported release reference.
 
@@ -60,7 +61,7 @@ gh variable set OCI_TAG_RULESET_CONFIRMED --body true --repo mojtaba-arvin/voxpi
 
 The publishing workflow fails closed unless this repository variable is exactly true. This variable is an owner attestation that the ruleset was configured; it does not replace the GitHub ruleset itself.
 
-After the first successful push, set both GHCR packages to Public in GitHub Packages if they did not inherit public visibility from the repository. Do not make a package public before confirming it contains only the intended application image.
+After the first successful push, set all three GHCR packages to Public in GitHub Packages if they did not inherit public visibility from the repository. Do not make a package public before confirming each package contains only its intended image.
 
 ## Pinned base images
 
@@ -71,10 +72,11 @@ The Dockerfiles and Compose infrastructure images use multi-platform manifest-li
 | API builder | `golang:1.26.11-bookworm` | `sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3` |
 | API runtime | `debian:bookworm-slim` | `sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171` |
 | Worker/retrieval runtime | `python:3.12-slim-bookworm` | `sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64` |
-| Compose PostgreSQL + pgvector | `pgvector/pgvector:0.8.7-pg16-bookworm` | `sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f` |
+| Compose source-build PostgreSQL + pgvector | `pgvector/pgvector:0.8.7-pg16-bookworm` | `sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f` |
+| Published PostgreSQL/pgvector runtime | `pgvector/pgvector:0.8.7-pg16-trixie` | `sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8` |
 | Compose storage-init utility | `busybox:1.37` | `sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e` |
 
-Digest source pages: Docker Official Images on Docker Hub and docker.debian.net. Verify the digest and both platform manifests before changing a pin. Update pins only in a reviewed PR, run the full integration suite, multi-architecture builds, Trivy scans and release-candidate checks, then record the new digest here. The OCI release manifest records both application base images and the PostgreSQL/BusyBox Compose infrastructure digests. Do not auto-update a base image by mutable tag in a release workflow.
+Digest source pages: Docker Official Images on Docker Hub and docker.debian.net. Verify the digest and both platform manifests before changing a pin. Update pins only in a reviewed PR, run the full integration suite, multi-architecture builds, Trivy scans and release-candidate checks, then record the new digest here. The OCI release manifest records the API, worker, and PostgreSQL/pgvector image digests, their pinned base images, both platform manifests, and the BusyBox Compose infrastructure digest. Do not auto-update a base image by mutable tag in a release workflow.
 
 ### Immutable Debian security snapshots and package floors
 
@@ -100,12 +102,13 @@ Keep the existing `.env` file generated by `python scripts/dev_quickstart.py up`
 ```bash
 export VOXPIPE_API_IMAGE='ghcr.io/mojtaba-arvin/voxpipe-api@sha256:<api-manifest-digest>'
 export VOXPIPE_WORKER_IMAGE='ghcr.io/mojtaba-arvin/voxpipe-worker@sha256:<worker-manifest-digest>'
+export VOXPIPE_POSTGRES_IMAGE='ghcr.io/mojtaba-arvin/voxpipe-postgres@sha256:<postgres-manifest-digest>'
 docker compose -f compose.yaml -f compose.images.yaml pull
 docker compose -f compose.yaml -f compose.images.yaml up -d --no-build
 docker compose -f compose.yaml -f compose.images.yaml ps
 ```
 
-The overlay removes local builds for bootstrap, API and worker and requires digest references. The default stack therefore runs the published application images without building them locally. Retrieval is not part of this published stack; enabling `retrieval-local-build` explicitly uses the existing local source-build service and is not covered by the OCI release.
+The overlay removes local builds for bootstrap, API, worker, and PostgreSQL and requires digest references for all three published images. The default stack therefore runs the published application images without building them locally. Retrieval is not part of this published stack; enabling `retrieval-local-build` explicitly uses the existing local source-build service and is not covered by the OCI release.
 
 The API retains its Dockerfile health check. API and worker run as UID/GID 10001. The worker currently has no dedicated health check; Docker restart policy and the worker's supervised process are retained. The published worker includes the optional S3 client dependency so the same digest supports local and S3 storage configuration; credentials remain runtime-only environment variables.
 
@@ -114,8 +117,10 @@ The API retains its Dockerfile health check. API and worker run as UID/GID 10001
 ```bash
 docker buildx imagetools inspect ghcr.io/mojtaba-arvin/voxpipe-api@sha256:<api-manifest-digest>
 docker buildx imagetools inspect ghcr.io/mojtaba-arvin/voxpipe-worker@sha256:<worker-manifest-digest>
+docker buildx imagetools inspect ghcr.io/mojtaba-arvin/voxpipe-postgres@sha256:<postgres-manifest-digest>
 gh attestation verify 'oci://ghcr.io/mojtaba-arvin/voxpipe-api@sha256:<api-manifest-digest>' --repo mojtaba-arvin/voxpipe
 gh attestation verify 'oci://ghcr.io/mojtaba-arvin/voxpipe-worker@sha256:<worker-manifest-digest>' --repo mojtaba-arvin/voxpipe
+gh attestation verify 'oci://ghcr.io/mojtaba-arvin/voxpipe-postgres@sha256:<postgres-manifest-digest>' --repo mojtaba-arvin/voxpipe
 ```
 
 Check the attached CycloneDX files and `oci-release-manifest.json` in the matching GitHub Release. Compare the image digests with the release manifest before deployment.
@@ -127,9 +132,9 @@ Check the attached CycloneDX files and `oci-release-manifest.json` in the matchi
    ```bash
    docker compose -f compose.yaml exec -T postgres pg_dump -U postgres -d voxpipe_dev -Fc > voxpipe-pre-upgrade.dump
    ```
-3. Change both image variables together to the API and worker digests from the same release. Pull and run the overlay with `--no-build`; the bootstrap service applies the release's database migrations before API/worker startup.
+3. Change all three image variables together to the API, worker, and PostgreSQL/pgvector digests from the same release. Pull and run the overlay with `--no-build`; the bootstrap service applies the release's database migrations before API/worker startup.
 4. Verify `/health`, ingestion, worker processing, storage and retrieval configuration before routing production traffic.
-5. For an application-only rollback, restore the previous API and worker digests together only when the migration compatibility notes explicitly permit it. If the release migrated the database incompatibly, stop the stack and restore the pre-upgrade database backup before starting the previous image pair:
+5. For an application-only rollback, restore the previous API, worker, and PostgreSQL/pgvector digests together only when the migration compatibility notes explicitly permit it. If the release migrated the database incompatibly, stop the stack and restore the pre-upgrade database backup before starting the previous image pair:
    ```bash
    docker compose -f compose.yaml stop api worker bootstrap
    docker compose -f compose.yaml exec -T postgres pg_restore -U postgres -d voxpipe_dev --clean --if-exists < voxpipe-pre-upgrade.dump
@@ -147,4 +152,4 @@ Never assume an older image can read a newer database schema. Each release must 
 
 ## Compose smoke gate implementation
 
-The publisher's candidate-digest Compose startup gate is implemented in PR #309. It is intentionally before immutable version/commit tag promotion and checks the resolved digest-only overlay, full-stack startup, readiness endpoint and cleanup. The successful pre-sync validation run #46999326645 is historical evidence only; the synchronized branch must pass validation again before PR #309 is merged. This PR does not itself publish stable OCI tags or images.
+The publisher's candidate-digest Compose startup gate runs before immutable version/commit tag promotion. It checks the resolved digest-only overlay, full-stack startup, readiness endpoint, and cleanup. A successful image release proves image build, scan, Compose smoke, SBOM, and provenance gates only; it does not establish a production deployment, off-host backup, retention, or disaster-recovery guarantee.
