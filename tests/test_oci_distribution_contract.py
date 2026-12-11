@@ -35,9 +35,11 @@ class OCIDistributionContractTests(unittest.TestCase):
             4,
         )
         self.assertIn("for package in libc-bin libc6", api)
-        self.assertIn("for package in bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra", api)
+        self.assertIn("1:2.38.1-5+deb12u4", api)
+        self.assertIn("for package in libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra", api)
         self.assertIn("for package in libc-bin libc6", worker)
-        self.assertIn("for package in bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra", worker)
+        self.assertIn("1:2.38.1-5+deb12u4", worker)
+        self.assertIn("for package in libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra", worker)
         self.assertIn("ge '2.36-9+deb12u15'", api)
         self.assertIn("ge '2.38.1-5+deb12u4'", api)
         self.assertIn("ge '1.14.10-1~deb12u2'", worker)
