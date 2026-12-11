@@ -19,8 +19,8 @@ RUN set -eux; \
     for source in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list; do \
       [ -f "$source" ] || continue; \
       sed -i \
-        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
-        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261209T000000Z#g' \
+        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261209T000000Z#g' \
         -e 's#https\?://deb.debian.org/debian#https://snapshot.debian.org/archive/debian/20261204T080000Z#g' \
         "$source"; \
     done; \
@@ -50,8 +50,8 @@ RUN set -eux; \
     for source in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list; do \
       [ -f "$source" ] || continue; \
       sed -i \
-        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
-        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261204T080000Z#g' \
+        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261209T000000Z#g' \
+        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261209T000000Z#g' \
         -e 's#https\?://deb.debian.org/debian#https://snapshot.debian.org/archive/debian/20261204T080000Z#g' \
         "$source"; \
     done; \
@@ -71,6 +71,7 @@ RUN set -eux; \
       fi; \
     done; \
     apt-get upgrade -y --no-install-recommends; \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge '2.41-12+deb13u6'; \
     for package in $held_pg_packages; do apt-mark unhold "$package"; done; \
     if ldd /usr/bin/pgbackrest | grep -q 'not found'; then ldd /usr/bin/pgbackrest; exit 1; fi; \
     pgbackrest version | grep -F '2.59.3'; \
