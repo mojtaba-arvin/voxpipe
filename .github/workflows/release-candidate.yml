@@ -1,6 +1,6 @@
 name: Release candidate artifacts
 
-run-name: Release candidate / ${{ inputs.request_id || github.run_id }}
+run-name: Release candidate / ${{ inputs.request_id }} / ${{ github.run_id }}
 
 on:
   push:
