@@ -84,11 +84,12 @@ Build-time guards intentionally fail closed below these fixed package versions:
 
 | Image | Package | Minimum version | Advisory |
 |---|---|---|---|
-| API and worker (Bookworm) | `libc6` | `2.36-9+deb12u15` | DLA-4975-1 |
-| API and worker (Bookworm) | `util-linux` | `2.38.1-5+deb12u4` | DLA-4976-1 |
+| API and worker (Bookworm) | `libc-bin`, `libc6` | `2.36-9+deb12u15` | DLA-4975-1 |
+| API and worker (Bookworm) | `bsdutils` | `1:2.38.1-5+deb12u4` | DLA-4976-1 |
+| API and worker (Bookworm) | `libblkid1`, `libmount1`, `libsmartcols1`, `libuuid1`, `mount`, `util-linux`, `util-linux-extra` | `2.38.1-5+deb12u4` | DLA-4976-1 |
 | Worker (Bookworm) | `libdbus-1-3` | `1.14.10-1~deb12u2` | DLA-4972-1 |
 | Worker (Bookworm) | `libtiff6` | `4.5.0-6+deb12u5` | DLA-4964-1 |
-| PostgreSQL runtime (Trixie) | `libc6` | `2.41-12+deb13u6` | DSA-6693-1 |
+| PostgreSQL runtime (Trixie) | `libc-bin`, `libc-l10n`, `libc6`, `locales` | `2.41-12+deb13u6` | DSA-6693-1 |
 
 When refreshing a snapshot, verify the package versions in the immutable archive for both architectures, update the Dockerfile guards and this table together, then require a fresh eight-report OCI preflight. Keep the HIGH/CRITICAL threshold, `--ignore-unfixed`, and nonzero exit policy unchanged; never replace package remediation with a broad ignore or severity downgrade.
 
