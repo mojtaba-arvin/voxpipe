@@ -23,6 +23,37 @@ class OCIDistributionContractTests(unittest.TestCase):
                 if name != "Dockerfile.postgres":
                     self.assertIn("USER 10001:10001", content)
 
+    def test_runtime_images_enforce_fixed_debian_security_package_floors(self) -> None:
+        api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
+        worker = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")
+        postgres = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
+
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261209T000000Z", api)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261209T000000Z", worker)
+        inventory_script = (
+            ROOT / "scripts/verify_debian_runtime_reproducibility.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("API/worker Debian main snapshot: 20261203T000000Z", inventory_script)
+        self.assertIn("API/worker Debian security snapshot: 20261209T000000Z", inventory_script)
+        self.assertEqual(
+            postgres.count("snapshot.debian.org/archive/debian-security/20261209T000000Z"),
+            4,
+        )
+        bookworm_util_packages = (
+            "for package in libblkid1 libmount1 libsmartcols1 "
+            "libuuid1 mount util-linux util-linux-extra"
+        )
+        for content in (api, worker):
+            self.assertIn("for package in libc-bin libc6", content)
+            self.assertIn("1:2.38.1-5+deb12u4", content)
+            self.assertIn(bookworm_util_packages, content)
+        self.assertIn("ge '2.36-9+deb12u15'", api)
+        self.assertIn("ge '2.38.1-5+deb12u4'", api)
+        self.assertIn("ge '1.14.10-1~deb12u2'", worker)
+        self.assertIn("ge '4.5.0-6+deb12u5'", worker)
+        self.assertIn("for package in libc-bin libc-l10n libc6 locales", postgres)
+        self.assertIn("ge '2.41-12+deb13u6'", postgres)
+
     def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None:
         api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
         self.assertIn("HEALTHCHECK", api)

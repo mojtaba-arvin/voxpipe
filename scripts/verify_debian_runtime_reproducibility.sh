@@ -39,5 +39,6 @@ verify_image() {
 verify_image Dockerfile.api voxpipe-api debian-api
 verify_image Dockerfile.worker voxpipe-worker debian-worker --build-arg VOXPIPE_INSTALL_S3=1
 
-printf 'Debian snapshot: 20261203T000000Z\n' > "$output_dir/snapshot.txt"
+printf 'API/worker Debian main snapshot: 20261203T000000Z\n' > "$output_dir/snapshot.txt"
+printf 'API/worker Debian security snapshot: 20261209T000000Z\n' >> "$output_dir/snapshot.txt"
 printf 'Both clean linux/amd64 and linux/arm64 builds produced identical dpkg package inventories.\n'

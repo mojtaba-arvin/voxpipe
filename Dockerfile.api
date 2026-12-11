@@ -9,8 +9,9 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/voxpipe-api ./cmd/
 FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
 # Reuse the pinned builder's current CA bundle before contacting the immutable HTTPS snapshot.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-# Pin both Debian archive endpoints to one immutable snapshot timestamp.
-# Refresh this timestamp only in a reviewed security-update change.
+# Pin both Debian archive endpoints to immutable snapshots.
+# DLA-4975-1 and DLA-4976-1 require glibc and util-linux security floors below.
+# Refresh the security timestamp only in a reviewed security-update change.
 RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && printf '%s\n' \
        'Types: deb' \
@@ -21,7 +22,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        'Check-Valid-Until: no' \
        '' \
        'Types: deb' \
-       'URIs: https://snapshot.debian.org/archive/debian-security/20261203T000000Z/' \
+       'URIs: https://snapshot.debian.org/archive/debian-security/20261209T000000Z/' \
        'Suites: bookworm-security' \
        'Components: main' \
        'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
@@ -29,6 +30,13 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        > /etc/apt/sources.list.d/debian.sources \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
+    && for package in libc-bin libc6; do \
+         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.36-9+deb12u15'; \
+       done \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' bsdutils)" ge '1:2.38.1-5+deb12u4' \
+    && for package in libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra; do \
+         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.38.1-5+deb12u4'; \
+       done \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 voxpipe \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin voxpipe \
