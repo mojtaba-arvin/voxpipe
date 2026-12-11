@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-07T07:16:15.551Z",
+  "updated_at": "2026-12-11T10:06:03Z",
   "items": [
     {
       "id": "VP-0001",
@@ -918,7 +918,9 @@
         "2026-11-25: PR #134 introduced the one-shot reusable release proof; PR #136 fixed PYTHONPATH; PR #137 isolated Python and Go PostgreSQL validation into separate disposable services.",
         "2026-11-25: GitHub Actions release proof run 45564559936 succeeded end-to-end on main commit da5939b285dc3ef0a8a86548c2a8b751df808eac. Python/PostgreSQL, Go/PostgreSQL, dependency inventory, Linux amd64/arm64 builds, CycloneDX SBOM, manifest, checksums, GitHub artifact attestation, gh attestation verify for all release files, and artifact upload all succeeded.",
         "2026-11-25: uploaded artifact voxpipe-release-candidate, artifact ID 14999357260, size 8,338,148 bytes, SHA-256 archive digest 71f9895dba76840e9925081f98549120f63e01c2631191b6a3e1a8d061c0e7c3. Artifact expires 2026-12-25.",
-        "Production canary, customer traffic, deployment rollback and production restore remain explicitly outside the repository milestone; no production readiness claim is made."
+        "Production canary, customer traffic, deployment rollback and production restore remain explicitly outside the repository milestone; no production readiness claim is made.",
+        "2026-12-11: PR #401 merged as 730e0dc3d18d71a514e1104ca9c22c96abb66972. Exact PR head 3c6640824c5af5d0399c883c75e91524ade2bf5e passed Validate repository run 48759075573 and Runtime integration run 48759075666. Post-merge main validation run 48759414062 passed.",
+        "2026-12-11: One-shot release-candidate proof run 48759414161 succeeded on main SHA 730e0dc3d18d71a514e1104ca9c22c96abb66972. Python/PostgreSQL and Go/PostgreSQL validation, dependency inventory, Linux amd64/arm64 builds, CycloneDX SBOM, release manifest, checksums, artifact attestation and verification, and upload all passed. Artifact voxpipe-release-candidate ID 16509462166 (11,411,031 bytes; expires 2027-01-10). This is a non-publishing candidate proof, not a tagged OCI release; no tag, OCI Publisher run, or GitHub Release was created."
       ],
       "blocked_reason": null
     },
@@ -1868,7 +1870,8 @@
         "tests/test_pgbackrest_scheduler.py covers schedule selection, persistence, no-op, failure and manual-run behavior.",
         "PR #365 merged with merge commit 72807ce091611f603781f27979ecd84f5cfb7058; persistent full/diff/incr scheduling, shared pgBackRest state/lock volumes and exact-head Python/PostgreSQL, Go/PostgreSQL, OpenTelemetry, backup/restore, PITR and Compose checks passed.",
         "PR #366 merged with merge commit f0834658c4f6c3e5af011eda61ad7fcbb42c63a2; the PITR target-window settle-margin fix passed exact-head checks. Synthetic CI rehearsal reported full_backup_seconds=4.042, wal_archive_wait_seconds=1.411, pitr_target_settle_seconds=2.0 and restore_to_ready_seconds=7.205; these are not representative-volume RPO/RTO results.",
-        "PR #373 merged at 62cdf360e96f4447afd5eae044fdbc8413e6c270 and completes the repository-verifiable backup-health slice (full-backup age, activity-aware WAL freshness/failure detection, POSIX repository capacity, Docker healthcheck and runbook). Exact-head Validate repository #47632593971 and Runtime integration #47632594058 passed; post-merge mainline Validate #47632988160 and Runtime integration #47632988187 passed on the merge SHA. The scheduler work item acceptance is complete; Issue #361 remains open only for owner-approved off-host repository setup in #362 and repeated representative-volume RPO/RTO evidence. Synthetic CI timing is not production RPO/RTO."
+        "PR #373 merged at 62cdf360e96f4447afd5eae044fdbc8413e6c270 and completes the repository-verifiable backup-health slice (full-backup age, activity-aware WAL freshness/failure detection, POSIX repository capacity, Docker healthcheck and runbook). Exact-head Validate repository #47632593971 and Runtime integration #47632594058 passed; post-merge mainline Validate #47632988160 and Runtime integration #47632988187 passed on the merge SHA. The scheduler work item acceptance is complete; Issue #361 remains open only for owner-approved off-host repository setup in #362 and repeated representative-volume RPO/RTO evidence. Synthetic CI timing is not production RPO/RTO.",
+        "2026-12-11: Post-merge main validation run 48759414062 passed Python/PostgreSQL, Go/PostgreSQL, logical backup/restore and the encrypted pgBackRest PITR rehearsal. The result remains a disposable CI fixture, not representative-volume production RPO/RTO evidence."
       ],
       "blocked_reason": null
     },
@@ -1915,7 +1918,8 @@
       "evidence": [
         "Issue #339 defines object-store backup/version retention and expiry; its 2026-12-06 implementation note scopes the repository-verifiable slice to versioned Silo, separate staging/tenant noncurrent windows, prefix-scoped hard-delete permissions, and runbook/ADR updates.",
         "PR #360 / issue #359 delivered the Python adapter's exact-key all-version hard-delete prerequisite; exact-head runs #47605472217 and #47605472221 passed on a85cb01f01ec90bc7c7f07792ae83ac819bfecba.",
-        "PR #368 merged at 6e4cbb3947968cb7ab5c1ced9c053f7ee237a651; exact PR-head Validate repository #47622006788 and Runtime integration #47622006864 passed on head 7f9c8f234211881d5de74180db7d990b437cef61. Disposable-Silo tests verified versioning/lifecycle configuration, separate least-privilege API/worker identities, prefix-scoped all-version deletion and staging-vs-durable-object behavior. Production backup/replication, Object Lock, key recovery and real-account expiry remain unverified and require target-operator evidence."
+        "PR #368 merged at 6e4cbb3947968cb7ab5c1ced9c053f7ee237a651; exact PR-head Validate repository #47622006788 and Runtime integration #47622006864 passed on head 7f9c8f234211881d5de74180db7d990b437cef61. Disposable-Silo tests verified versioning/lifecycle configuration, separate least-privilege API/worker identities, prefix-scoped all-version deletion and staging-vs-durable-object behavior. Production backup/replication, Object Lock, key recovery and real-account expiry remain unverified and require target-operator evidence.",
+        "2026-12-11: PR #395 merged as 0f26cda58bfca5fcd5de2299a68f338a8a5560b4. Exact merge-SHA checks passed on runs 48095619601 (Python/PostgreSQL, Go/PostgreSQL, backup/restore, pgBackRest PITR, OpenTelemetry) and 48095619606 (S3-compatible storage integration and guided local quickstart). It adds scripts/audit_s3_retention_evidence.py and a one-shot read-only, redacted aggregate bucket/version/lifecycle audit. The report intentionally leaves backup expiry unknown and provider erasure not assessed; it does not prove elapsed provider expiry, production replication, Object Lock, off-host recovery or key escrow. Target-operator evidence remains the blocker."
       ],
       "blocked_reason": "The repository-verifiable Silo slice for versioning/lifecycle configuration, separate API/worker identities, prefix-scoped hard deletion and integration tests is complete in PR #368. Remaining acceptance requires target-operator evidence for each supported profile: local backup/restore ownership and expiry, production off-host copies/replication, Object Lock or equivalent immutability, recovery-key handling, and elapsed provider expiry. No target operator, approved endpoint/bucket, credentials or recovery material is available/authorized in this run. Keep state unknown/retained_by_policy; resume only after the owner supplies the supported target profile and approves isolated access plus recovery material."
     },
