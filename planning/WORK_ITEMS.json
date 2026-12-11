@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-11T10:06:03Z",
+  "updated_at": "2026-12-11T12:42:09Z",
   "items": [
     {
       "id": "VP-0001",
@@ -1928,7 +1928,7 @@
       "title": "Run local ASR evaluation on user-supplied corpora (issue #378)",
       "phase": 12,
       "priority": 78,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [],
       "acceptance_criteria": [
         "A versioned local resource-map contract associates corpus manifest sample IDs with audio and reference resources without changing public speech-corpus-manifest.v1.",
@@ -1940,9 +1940,32 @@
         "No user corpus is downloaded in ordinary CI or uploaded to GitHub artifacts; the pinned public FLEURS workflow and existing corpus governance remain unchanged."
       ],
       "evidence": [
-        "Issue #378 defines the optional, local/private user-corpus ASR evaluation workflow.",
-        "ADR-0047 records the local resource-map boundary, reuse of manifest v1/provider/scorer, privacy defaults, and claim limitations.",
-        "2026-12-07: implementation started on feat/issue-378-local-asr-evaluation; versioned local resource map, local-only runner, synthetic security/privacy tests and operator guide added in draft PR (exact-head CI pending)."
+        "Issue #378 defines the optional, local/private user-corpus ASR evaluation workflow; ADR-0047 records the local resource-map boundary, reuse of manifest v1/provider/scorer, privacy defaults, and claim limitations.",
+        "PR #382 merged to main at 6f1323bab8daf36057458c9d22580d3c3391a9ad. It delivers the separate versioned local resource-map contract, local-only evaluation CLI, root-confined path and symlink validation, SHA-256 checks, private per-item outputs, aggregate-only reports, provenance, and explicit claim limitations.",
+        "Exact PR-head Validate repository run #47771949592 and Runtime integration run #47771949593 passed on 134c91d84403269e53599d82f888dc8943f4bf83. Post-merge main runtime checks passed in run #47838610640; pinned WhisperX CPU runtime and guided quickstart follow-up passed in run #47858437487.",
+        "Issue #380 closed as completed after the architecture/adoption record was documented. FLEURS protocol remains unchanged; no user corpus was uploaded; user references are not human-gold absent independent adjudication."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0079",
+      "title": "Remediate OCI release image security findings without weakening policy (issue #326)",
+      "phase": 11,
+      "priority": 79,
+      "status": "in_progress",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "Account for every HIGH/CRITICAL finding from the eight-image-platform preflight reports with CVE, image, architecture, package, fixed version, and disposition.",
+        "Refresh immutable Debian security snapshots and enforce build-time minimum versions for all fixable reported binary packages without changing scanner severity, ignore-unfixed behavior, or failure policy.",
+        "Pass exact-head repository validation and runtime integration, including reproducible amd64/arm64 package inventories.",
+        "Run a fresh post-merge eight-report strict OCI security preflight on protected main and verify its terminal result and reports before considering the remediation accepted.",
+        "Keep semantic-version tag creation and the v0.1.2 publisher attempt as an explicit release-owner action; do not move or recreate v0.1.0 or v0.1.1."
+      ],
+      "evidence": [
+        "Issue #326's eight reports from preflight run #48614540492 on 5c863c09464907ce8c22edc7c418070425cfcbf9 classified fixable Bookworm glibc/util-linux/dbus and Trixie glibc findings; both BusyBox platform reports were clean. No unfixable findings were reported.",
+        "PR #403 merged to protected main at 4720567be6f06c5e1148e34fbe116dc724f616e5. It refreshes immutable Debian security snapshots to 20261209T000000Z, adds build-time package floors including the bsdutils epoch, records snapshot provenance, and adds Gateway request-ID correlation to manual preflight dispatch.",
+        "Exact PR-head Validate repository run #48777262290 and Runtime integration run #48777262169 both passed on 02afd250a355e66301c33bb3311925acb60e9717. The runtime run passed reproducible Debian package inventories for amd64/arm64 and isolated S3 deployment lifecycle tests.",
+        "A fresh post-merge protected-main eight-report OCI preflight has not yet been run; do not mark this item done or start a versioned release until that evidence is verified."
       ],
       "blocked_reason": null
     }
