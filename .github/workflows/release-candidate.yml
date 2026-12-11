@@ -1,10 +1,23 @@
 name: Release candidate artifacts
 
+run-name: Release candidate / ${{ inputs.request_id }} / ${{ github.run_id }}
+
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      request_id:
+        description: Gateway correlation identifier
+        required: false
+        type: string
   workflow_call:
+    inputs:
+      request_id:
+        description: Gateway correlation identifier
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
