@@ -24,8 +24,12 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install --no-install-recommends -y ffmpeg \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge '2.36-9+deb12u15' \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' util-linux)" ge '2.38.1-5+deb12u4' \
+    && for package in libc-bin libc6; do \
+         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.36-9+deb12u15'; \
+       done \
+    && for package in bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra; do \
+         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.38.1-5+deb12u4'; \
+       done \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libdbus-1-3)" ge '1.14.10-1~deb12u2' \
     && if dpkg-query -W -f='${Status}' libtiff6 2>/dev/null | grep -q '^install ok installed$'; then \
          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libtiff6)" ge '4.5.0-6+deb12u5'; \
