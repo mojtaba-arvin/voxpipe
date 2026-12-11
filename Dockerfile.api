@@ -9,8 +9,9 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/voxpipe-api ./cmd/
 FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
 # Reuse the pinned builder's current CA bundle before contacting the immutable HTTPS snapshot.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-# Pin both Debian archive endpoints to one immutable snapshot timestamp.
-# Refresh this timestamp only in a reviewed security-update change.
+# Pin both Debian archive endpoints to immutable snapshots.
+# DLA-4975-1 and DLA-4976-1 require glibc and util-linux security floors below.
+# Refresh the security timestamp only in a reviewed security-update change.
 RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && printf '%s\n' \
        'Types: deb' \
