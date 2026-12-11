@@ -248,9 +248,19 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for phase goals, gates, and current prior
 VoxPipe is distributed under the [MIT License](LICENSE).
 
 
-## Release candidates
+## Distribution and releases
 
-The `Release candidate artifacts` workflow builds Linux amd64/arm64 API binaries, a source archive, a CycloneDX dependency SBOM, a release manifest and SHA-256 checksums for tags on `main` or manual dispatch. It does not publish a GitHub Release or deploy to production. Canary rollout, signed provenance and rollback/restore require a configured deployment environment and remain gated.
+VoxPipe has three distinct distribution surfaces:
+
+- **GitHub Releases** are the canonical version record and carry release notes, source references, the OCI release manifest, SBOMs, checksums and verified binary artifacts where produced. A GitHub Release alone does not mean that runnable container images were published.
+- **GHCR** is the primary distribution channel for the self-hosted application: the API, worker and patched PostgreSQL/pgvector images. Deployments must use the exact manifest digests from the matching release manifest with [the published-image Compose guide](docs/operations/oci-publishing.md). Do not use a mutable `latest` tag.
+- **PyPI** is reserved for a future standalone Python SDK or CLI with its own package boundary and compatibility/release policy. The multi-service VoxPipe server is not a PyPI package; no PyPI publication is currently promised.
+
+The source-build `compose.yaml` and [guided local quickstart](docs/architecture/local-quickstart.md) remain the development/evaluation path. The digest-pinned `compose.images.yaml` overlay is the published-image path. Retrieval is intentionally excluded from the published image set until its multi-architecture dependency/runtime contract is accepted.
+
+**Current v0.1.2 boundary:** the GitHub source Release exists, but OCI publication is not complete until the downstream Publisher passes digest-based Compose smoke and registry read-back. See [ADR-0048](docs/decisions/ADR-0048-distribution-channels.md) and [OCI distribution operations](docs/operations/oci-publishing.md). Do not infer GHCR availability from the presence of the GitHub Release.
+
+The `Release candidate artifacts` workflow builds Linux amd64/arm64 API binaries, a source archive, a CycloneDX dependency SBOM, a release manifest and SHA-256 checksums. Candidate artifacts are not themselves a published OCI release or a production deployment.
 
 
 ## Current product direction (2026-12)
