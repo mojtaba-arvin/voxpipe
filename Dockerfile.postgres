@@ -71,7 +71,9 @@ RUN set -eux; \
       fi; \
     done; \
     apt-get upgrade -y --no-install-recommends; \
-    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge '2.41-12+deb13u6'; \
+    for package in libc-bin libc-l10n libc6 locales; do \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.41-12+deb13u6'; \
+    done; \
     for package in $held_pg_packages; do apt-mark unhold "$package"; done; \
     if ldd /usr/bin/pgbackrest | grep -q 'not found'; then ldd /usr/bin/pgbackrest; exit 1; fi; \
     pgbackrest version | grep -F '2.59.3'; \
