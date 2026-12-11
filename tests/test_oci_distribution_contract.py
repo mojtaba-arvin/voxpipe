@@ -32,7 +32,7 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("snapshot.debian.org/archive/debian-security/20261209T000000Z", worker)
         self.assertEqual(
             postgres.count("snapshot.debian.org/archive/debian-security/20261209T000000Z"),
-            2,
+            4,
         )
         for content in (api, worker):
             self.assertIn("ge '2.36-9+deb12u15'", content)
