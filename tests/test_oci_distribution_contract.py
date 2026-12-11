@@ -23,6 +23,24 @@ class OCIDistributionContractTests(unittest.TestCase):
                 if name != "Dockerfile.postgres":
                     self.assertIn("USER 10001:10001", content)
 
+    def test_runtime_images_enforce_fixed_debian_security_package_floors(self) -> None:
+        api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
+        worker = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")
+        postgres = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
+
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261209T000000Z", api)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261209T000000Z", worker)
+        self.assertEqual(
+            postgres.count("snapshot.debian.org/archive/debian-security/20261209T000000Z"),
+            2,
+        )
+        for content in (api, worker):
+            self.assertIn("ge '2.36-9+deb12u15'", content)
+            self.assertIn("ge '2.38.1-5+deb12u4'", content)
+        self.assertIn("ge '1.14.10-1~deb12u2'", worker)
+        self.assertIn("ge '4.5.0-6+deb12u5'", worker)
+        self.assertIn("ge '2.41-12+deb13u6'", postgres)
+
     def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None:
         api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
         self.assertIn("HEALTHCHECK", api)
