@@ -200,17 +200,36 @@ The current product boundary and delivery status are maintained in [Product dire
 VoxPipe remains independent of Ghif and any mobile client. External product integration must use a provider-neutral adapter; account, device and recording lifecycle are out of scope.
 
 
-## Phase 11 — User-Owned Local Corpus Evaluation
+## Phase 11 — Operational and Release Hardening
+
+**Goal:** Keep repository-level operational controls verifiable while preserving explicit boundaries around production evidence and versioned releases.
+
+- [x] Optimize CI execution and workflow cost (VP-0070 / issue #233; merged PR evidence and measured install/runner changes are recorded in the work ledger).
+- [x] Establish and enforce commit message policy (VP-0071 / issue #250; required aggregate check and ruleset evidence are recorded in the work ledger).
+- [x] Investigate high Persian Qwen3-ASR error rate (VP-0072 / issue #274; bounded 50-clip read-speech diagnostics completed without causal or production-quality claims).
+- [x] Close the human-reviewed Persian read-speech benchmark proposal as not planned (VP-0073 / issue #279); no human annotators or gold metrics are claimed.
+- [x] Verify provider-only legal-hold scope after local erasure (VP-0074 / issue #356).
+- [x] Implement persistent pgBackRest backup scheduling and repository-verifiable health checks (VP-0075 / issue #361; production off-host RPO/RTO remains separate).
+- [x] Purge all S3 object versions and delete markers during hard erasure (VP-0076 / issue #359).
+- [ ] Verify production object-storage retention and expiry guarantees (VP-0077 / issue #339); repository/Silo tests are complete, but target-operator evidence for production replication, immutability, recovery keys, and elapsed provider expiry remains unavailable.
+- [ ] Complete OCI release image vulnerability remediation without weakening scanner policy (VP-0079 / issue #326); PR #403 merged at `4720567be6f06c5e1148e34fbe116dc724f616e5`, exact-head Validate #48777262290 and Runtime integration #48777262169 passed, but the fresh post-merge eight-report strict OCI preflight remains outstanding.
+- [ ] Complete off-host pgBackRest S3 PITR, immutability, and recovery-key validation (issue #362); requires an approved isolated target profile and operator-controlled recovery material.
+
+**Release boundary:** Issue [#286](https://github.com/mojtaba-arvin/voxpipe/issues/286) remains open. The next `v0.1.2` tag is an explicit release-owner action; no tag is created automatically. The immutable `v0.1.0` and `v0.1.1` tags must not be moved or recreated. After owner authorization, the exact-tag candidate and Publisher must pass strict scans, digest-pinned Compose smoke, SBOM/provenance verification, and Release asset checks. No production backup/DR or provider-expiry guarantee is implied by disposable CI evidence.
+
+---
+
+## Phase 12 — User-Owned Local Corpus Evaluation
 
 **Goal:** Let a self-hosted user evaluate an authorized local audio corpus without requiring maintainers to acquire, host, or publish that corpus. This is a private product-use workflow, not a new benchmark or human-gold program.
 
-- [ ] Record the VoxPipe-specific BYOD boundary and roadmap in [docs/data-enablement-roadmap.md](data-enablement-roadmap.md) (Issue [#380](https://github.com/mojtaba-arvin/voxpipe/issues/380)).
-- [ ] Implement local corpus evaluation in [#378](https://github.com/mojtaba-arvin/voxpipe/issues/378), reusing the existing tenant-scoped ingestion, speech-corpus-manifest.v1, corpus governance, local ASR adapters, and WER/CER scorer.
-- [ ] Preserve manifest v1 compatibility; use a separate versioned local resource mapping, root-confined paths, symlink rejection, and SHA-256 verification.
-- [ ] Keep local inference/offline execution as the default. Hosted-provider egress requires separate explicit data-egress and spend opt-in.
-- [ ] Keep raw audio, reference transcripts, and per-item hypotheses private and out of GitHub, CI artifacts, telemetry, and public reports.
-- [ ] Bind aggregate metrics to corpus revision, resource hashes, split, model/provider revision, normalization, runtime settings, and scoring protocol.
+- [x] Record the VoxPipe-specific BYOD boundary and roadmap in [docs/data-enablement-roadmap.md](data-enablement-roadmap.md) (Issue [#380](https://github.com/mojtaba-arvin/voxpipe/issues/380); closed as completed).
+- [x] Implement local corpus evaluation in [#378](https://github.com/mojtaba-arvin/voxpipe/issues/378), reusing the existing tenant-scoped ingestion, speech-corpus-manifest.v1, corpus governance, local ASR adapters, and WER/CER scorer (PR #382).
+- [x] Preserve manifest v1 compatibility; use a separate versioned local resource mapping, root-confined paths, symlink rejection, and SHA-256 verification.
+- [x] Keep local inference/offline execution as the default. Hosted-provider egress requires separate explicit data-egress and spend opt-in.
+- [x] Keep raw audio, reference transcripts, and per-item hypotheses private and out of GitHub, CI artifacts, telemetry, and public reports.
+- [x] Bind aggregate metrics to corpus revision, resource hashes, split, model/provider revision, normalization, runtime settings, and scoring protocol.
 
-**Exit gate:** A user can run reproducible local evaluation against an authorized corpus and receive bounded aggregate metrics with provenance. This does not alter the pinned FLEURS baseline, establish human-gold status, or support natural-conversation, diarization, overlap, medical, or production-quality claims.
+**Exit gate — complete for repository scope:** PR #382 merged at `6f1323bab8daf36057458c9d22580d3c3391a9ad`. Exact-head Validate run [#47771949592](https://github.com/mojtaba-arvin/voxpipe/actions/runs/47771949592) and Runtime integration run [#47771949593](https://github.com/mojtaba-arvin/voxpipe/actions/runs/47771949593) passed on `134c91d84403269e53599d82f888dc8943f4bf83`; post-merge main runtime checks passed in [#47838610640](https://github.com/mojtaba-arvin/voxpipe/actions/runs/47838610640), with the pinned WhisperX CPU runtime and guided quickstart follow-up passing in [#47858437487](https://github.com/mojtaba-arvin/voxpipe/actions/runs/47858437487). Issue #378 and architecture issue #380 are closed. This does not alter the pinned FLEURS baseline, establish human-gold status, or support natural-conversation, diarization, overlap, medical, or production-quality claims.
 
 **Dependency boundary:** This phase does not reopen human-gold or natural-conversation acquisition work that was closed/not planned. It is independent of OCI publication and operational backup/security gates.
