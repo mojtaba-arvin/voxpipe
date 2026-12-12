@@ -1,4 +1,5 @@
 name: Publish OCI images
+run-name: Publish OCI images ${{ inputs.gateway_request_id }} ${{ github.event.workflow_run.id }}
 
 on:
   workflow_run:
