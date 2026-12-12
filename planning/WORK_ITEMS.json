@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-11T12:42:09Z",
+  "updated_at": "2026-12-12T08:32:42Z",
   "items": [
     {
       "id": "VP-0001",
@@ -1952,20 +1952,25 @@
       "title": "Remediate OCI release image security findings without weakening policy (issue #326)",
       "phase": 11,
       "priority": 79,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [],
       "acceptance_criteria": [
         "Account for every HIGH/CRITICAL finding from the eight-image-platform preflight reports with CVE, image, architecture, package, fixed version, and disposition.",
         "Refresh immutable Debian security snapshots and enforce build-time minimum versions for all fixable reported binary packages without changing scanner severity, ignore-unfixed behavior, or failure policy.",
         "Pass exact-head repository validation and runtime integration, including reproducible amd64/arm64 package inventories.",
         "Run a fresh post-merge eight-report strict OCI security preflight on protected main and verify its terminal result and reports before considering the remediation accepted.",
-        "Keep semantic-version tag creation and the v0.1.2 publisher attempt as an explicit release-owner action; do not move or recreate v0.1.0 or v0.1.1."
+        "Publish a new protected semantic version only after owner authorization; never move or recreate previously protected version tags."
       ],
       "evidence": [
         "Issue #326's eight reports from preflight run #48614540492 on 5c863c09464907ce8c22edc7c418070425cfcbf9 classified fixable Bookworm glibc/util-linux/dbus and Trixie glibc findings; both BusyBox platform reports were clean. No unfixable findings were reported.",
         "PR #403 merged to protected main at 4720567be6f06c5e1148e34fbe116dc724f616e5. It refreshes immutable Debian security snapshots to 20261209T000000Z, adds build-time package floors including the bsdutils epoch, records snapshot provenance, and adds Gateway request-ID correlation to manual preflight dispatch.",
         "Exact PR-head Validate repository run #48777262290 and Runtime integration run #48777262169 both passed on 02afd250a355e66301c33bb3311925acb60e9717. The runtime run passed reproducible Debian package inventories for amd64/arm64 and isolated S3 deployment lifecycle tests.",
-        "A fresh post-merge protected-main eight-report OCI preflight has not yet been run; do not mark this item done or start a versioned release until that evidence is verified."
+        "A fresh post-merge protected-main eight-report OCI preflight has not yet been run; do not mark this item done or start a versioned release until that evidence is verified.",
+        "Protected-main OCI security preflight run #48788982784 on 10cb2dadc5f822c2edd02e14db8391d6c72325d8 produced all eight API/worker/PostgreSQL/BusyBox × amd64/arm64 reports with correct platform metadata and zero fixable HIGH/CRITICAL findings.",
+        "PR #415 merged to protected main as fdbcce13bd115289c5a2ee3cb66975fdd9333a48. It adds safe recovery of the original attested OCI candidate digests without rebuilding or moving an immutable tag.",
+        "Original Publisher run #48944461157 on release source 44bdc6be5827c5574b0e4707f20aba04fdb97c0d passed candidate builds, strict API/worker multi-architecture scans, digest-based Compose smoke, three CycloneDX SBOMs and all three provenance attestations; it failed only during immutable tag digest readback.",
+        "Recovery Publisher run #48948133524 completed successfully: rescans and digest-based Compose smoke passed, SBOMs were generated, prior provenance attestations were verified, immutable version/commit tags were promoted and GitHub Release v0.1.3 was published.",
+        "Release v0.1.3 source commit 44bdc6be5827c5574b0e4707f20aba04fdb97c0d; API index sha256:c6b8d661f5f272f0356ec8c4ded207efe2623db797914abac1336d677f22b23e; worker index sha256:959a7b11cb190b36e681b24887641952bd53021b24376276fd5425e9edbbb3dc; PostgreSQL/pgvector index sha256:edd89c512b82a1d7d42dd10ac99d8a92f0dc9635b867c0ef75e7ac67ee61084b. Issues #326 and #286 closed after evidence read-back."
       ],
       "blocked_reason": null
     }
