@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   backup:
-    name: Create encrypted-in-transit backup artifact
+    name: Create synthetic PostgreSQL backup artifact
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -59,11 +59,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/voxpipe-offhost-backup"
-          docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres -d voxpipe_recovery --format=custom --no-owner --no-acl > "$RUNNER_TEMP/voxpipe-offhost-backup/database.dump"
-          test -s "$RUNNER_TEMP/voxpipe-offhost-backup/database.dump"
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres -d voxpipe_recovery --format=plain --no-owner --no-acl > "$RUNNER_TEMP/voxpipe-offhost-backup/database.sql"
+          test -s "$RUNNER_TEMP/voxpipe-offhost-backup/database.sql"
+          grep -q 'CREATE TABLE public.recovery_probe' "$RUNNER_TEMP/voxpipe-offhost-backup/database.sql"
           (
             cd "$RUNNER_TEMP/voxpipe-offhost-backup"
-            sha256sum database.dump > SHA256SUMS
+            sha256sum database.sql > SHA256SUMS
             pg_dump_version="$(docker exec "$POSTGRES_CONTAINER" pg_dump --version)"
             printf 'run_id=%s\ncommit=%s\ncreated_at_utc=%s\nsource_runner=%s\npostgres_dump=%s\n' \
               "$GITHUB_RUN_ID" "$GITHUB_SHA" "$(date -u +%FT%TZ)" "$RUNNER_NAME" "$pg_dump_version" > manifest.txt
@@ -111,8 +112,8 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/voxpipe-offhost-backup"
           sha256sum --check SHA256SUMS
-          docker cp database.dump "$POSTGRES_CONTAINER:/tmp/database.dump"
-          docker exec "$POSTGRES_CONTAINER" pg_restore -U postgres -d voxpipe_recovery --exit-on-error --no-owner --no-acl /tmp/database.dump
+          docker cp database.sql "$POSTGRES_CONTAINER:/tmp/database.sql"
+          docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d voxpipe_recovery -f /tmp/database.sql
           actual="$(docker exec "$POSTGRES_CONTAINER" psql -X -A -t -v ON_ERROR_STOP=1 -U postgres -d voxpipe_recovery -c "SELECT probe_id || '|' || payload FROM recovery_probe;")"
           expected="voxpipe-offhost-recovery-v1|synthetic-only-no-customer-data"
           test "$actual" = "$expected"
