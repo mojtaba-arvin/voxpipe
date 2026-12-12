@@ -21,16 +21,16 @@ It does **not** own end-user accounts, mobile device registration, recording-lib
 - Synthetic fixtures, silver labels, read speech, runtime smoke, and model-load checks must never be described as human-gold or natural-conversation quality.
 - No medical/regulated accuracy, universal Persian ASR, or production-readiness claim without the relevant independent evidence.
 
-## Current evidence snapshot (2026-12-03)
+## Current evidence snapshot (2026-12-12)
 
 - Trusted full-archive Common Voice Persian 27.0 run [#46998678744](https://github.com/mojtaba-arvin/voxpipe/actions/runs/46998678744) succeeded on the synchronized PR #248 head `5092676595317c623752500df873a9417626c08d`; aggregate artifact ID `15672694080` contains only four JSON files.
 - Independent SpeechBrain LID accepted 50/50 selected clips; Qwen3-ASR produced 50/50 non-empty hypotheses. The bounded model-filtered scripted-read-speech baseline is WER `0.740741` and CER `0.341772`. These high error rates are diagnostic execution evidence, not a quality pass, representative population estimate, human-gold score, or production-quality claim.
 - WhisperX processed the exact same 50 audio/hypothesis pairs bound by manifest SHA-256 `340b9642163f1c54b59a22d2e11ffbfcbfaf0606d3f95956e8fd3650aca9040f`: 50/50 clips and 334/334 words aligned, with zero failed clips, missing timestamps, or timestamp-validation failures. Read-speech diarization remains `not_evaluated_read_speech` with no speaker segments.
 - PR [#248](https://github.com/mojtaba-arvin/voxpipe/pull/248) is merged to main as `f24fd318b543a913e0e79525d2b7ee3feb3a5a94`. Issues #176/#177/#178/#180/#181/#236 are closed; the M1 execution gate is complete.
 - The dedicated human-gold read-speech pilot (#279/#302) was explicitly closed as not planned. Human annotation is not a VoxPipe delivery requirement; no human-gold accuracy claim is made.
-- Local tenant-scoped erasure #304 is complete. PR #322 merged as `98e3aeb4c0e1407692696c4f0c03dfb4a64eb60b`, adding separate provider/backup/legal-hold state reporting. Issue #312 remains open because Deepgram deletion receipts, backup expiry and legal-hold guarantees are not established.
-- OCI publisher PR #295 and candidate-digest Compose smoke PR #309 are merged. Issue #286 remains open until the first protected semantic-version tag produces verifiable registry digests, attestations, SBOMs and release assets.
-- Issue #282 tracks safe cleanup of superseded divergent refs; active and historical branch dispositions are documented there.
+- Local tenant-scoped erasure #304 is complete. PR #322 merged as `98e3aeb4c0e1407692696c4f0c03dfb4a64eb60b`, adding separate provider/backup/legal-hold state reporting. Issue #312 is closed after the provider capability inventory and truthful provider-erasure status contract were completed. This does not claim provider-side deletion or backup expiry; production backup and recovery evidence remains separately tracked in #327/#339/#362.
+- OCI security remediation VP-0079 / #326 is complete. Protected-main preflight [#48788982784](https://github.com/mojtaba-arvin/voxpipe/actions/runs/48788982784) verified all eight API/worker/PostgreSQL/BusyBox × amd64/arm64 reports with correct platform metadata and zero fixable HIGH/CRITICAL findings. Protected `v0.1.3` publication completed in Publisher recovery [#48948133524](https://github.com/mojtaba-arvin/voxpipe/actions/runs/48948133524); release [v0.1.3](https://github.com/mojtaba-arvin/voxpipe/releases/tag/v0.1.3) includes the OCI manifest, CycloneDX SBOMs, checksums and binary artifacts. Issues #286 and #326 are closed.
+- Issue #282 is closed after branch reconciliation. The branch-lifecycle inventory before this documentation change contained only protected `main`; merged PR head refs were not retained.
 
 ## Delivery roadmap
 
@@ -70,11 +70,15 @@ Do not prioritize a Rust rewrite or Ghif-specific integration before measured ev
 |---|---|---|
 | #176/#177/#178/#180/#181/#236 | M1 Persian ASR and alignment | Closed after exact-head full-archive run #46998678744 and merged PR #248 |
 | #279/#302 | Human-gold read-speech pilot | Closed as not planned; not a VoxPipe delivery requirement |
-| #282 | Divergent branch reconciliation | Delete only refs with explicit supersession disposition; verify fresh branch inventory before closure |
-| #286 | OCI distribution | Implementation merged in #295/#309; first protected semantic-version tag publication and registry verification remain |
+| #282 | Divergent branch reconciliation | Closed after verified branch disposition; only protected `main` remained before this docs PR |
+| #286 | OCI distribution | Closed after protected `v0.1.3` publication, registry digest read-back, digest-based Compose smoke, SBOM and provenance verification |
 | #304 | Tenant-scoped local erasure | Complete; PR #318 merged and local deletion verified |
-| #312 | Provider/backup/legal-hold erasure | PR #322 merged; external provider deletion receipts, backup expiry and legal-hold guarantees remain open |
-| #323 | Documentation reconciliation | Update README, roadmap, product direction and work ledger to this accepted state |
+| #312 | Provider erasure capability inventory | Closed; provider capability/status contract is complete. No provider deletion or backup-expiry guarantee is claimed; see #327/#339/#362 for operational evidence gates |
+| #327 | Cross-class backup/erasure consistency | Open; depends on object-storage expiry and off-host recovery evidence; keep backup disposition unknown/retained_by_policy |
+| #339 | Object-storage backup and expiry | Open; disposable Silo coverage is complete, but production replication, immutability, key recovery and actual expiry require target-operator evidence |
+| #361 | pgBackRest scheduling and health | Repository scheduler/health implementation is complete; deferred for owner-approved off-host setup and representative-volume RPO/RTO drills |
+| #362 | Off-host pgBackRest S3 recovery | Deferred until an approved isolated S3-compatible target and separately managed recovery material are supplied |
+| #416 | Documentation reconciliation | PR #417 updates README, roadmap, Product Direction and work ledger to the verified v0.1.3 release and remaining operational gates |
 
 ## Branch and change policy
 
