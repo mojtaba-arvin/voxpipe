@@ -208,9 +208,10 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("postgres-attest.attest", workflow_text)
         self.assertIn('--source-digest "$SOURCE_SHA"', workflow_text)
         self.assertIn('--signer-workflow "$signer_workflow"', workflow_text)
+        step_names = [step["name"] for step in steps]
         self.assertLess(
-            workflow_text.index("Verify GHCR provenance attestations before promotion"),
-            workflow_text.index("Promote scanned candidate indexes to immutable version and commit tags"),
+            step_names.index("Verify GHCR provenance attestations before promotion"),
+            step_names.index("Promote scanned candidate indexes to immutable version and commit tags"),
         )
         self.assertIn("steps.candidate-digests.outputs.api_digest", workflow_text)
         self.assertIn("steps.candidate-digests.outputs.api_attestation_url", workflow_text)
