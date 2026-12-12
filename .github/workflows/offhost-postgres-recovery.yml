@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d voxpipe_recovery <<'SQL'
+          docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d voxpipe_recovery <<'SQL'
           CREATE TABLE recovery_probe (
             probe_id text PRIMARY KEY,
             payload text NOT NULL,
