@@ -3,21 +3,21 @@
 services:
   postgres:
     image: ${VOXPIPE_POSTGRES_IMAGE:?set VOXPIPE_POSTGRES_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-postgres@sha256:<manifest-digest>}
-    build: null
+    build: !reset null
     pull_policy: always
   bootstrap:
     image: ${VOXPIPE_WORKER_IMAGE:?set VOXPIPE_WORKER_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-worker@sha256:<manifest-digest>}
-    build: null
+    build: !reset null
     pull_policy: always
 
   api:
     image: ${VOXPIPE_API_IMAGE:?set VOXPIPE_API_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-api@sha256:<manifest-digest>}
-    build: null
+    build: !reset null
     pull_policy: always
 
   worker:
     image: ${VOXPIPE_WORKER_IMAGE:?set VOXPIPE_WORKER_IMAGE to ghcr.io/mojtaba-arvin/voxpipe-worker@sha256:<manifest-digest>}
-    build: null
+    build: !reset null
     pull_policy: always
 
   # Retrieval is intentionally not published yet. It remains an explicit
