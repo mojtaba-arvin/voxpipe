@@ -171,7 +171,7 @@ class OCIDistributionContractTests(unittest.TestCase):
         inputs = triggers["workflow_dispatch"]["inputs"]
         self.assertEqual(
             set(inputs),
-            {"release_tag", "source_sha", "release_candidate_run_id", "gateway_request_id"},
+            {"release_tag", "source_sha", "release_candidate_run_id", "oci_candidate_run_id", "gateway_request_id"},
         )
         self.assertTrue(all(value["required"] for value in inputs.values()))
         self.assertIn("github.ref == 'refs/heads/main'", workflow_text)
@@ -182,6 +182,38 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn(".head_branch == $tag", workflow_text)
         self.assertIn(".head_sha == $sha", workflow_text)
         self.assertIn('.path == ".github/workflows/release-candidate.yml"', workflow_text)
+
+    def test_oci_manual_retry_reuses_original_attested_digests_without_rebuilding(self) -> None:
+        workflow_text = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
+        workflow = yaml.safe_load(workflow_text)
+        steps = workflow["jobs"]["publish"]["steps"]
+        step_by_name = {step["name"]: step for step in steps}
+        for name in (
+            "Build and push API candidate index (not yet a release tag)",
+            "Build and push worker candidate index (S3-capable, not yet a release tag)",
+            "Build and push patched PostgreSQL/pgvector candidate index",
+            "Attest API image provenance in GHCR",
+            "Attest worker image provenance in GHCR",
+            "Attest PostgreSQL image provenance in GHCR",
+        ):
+            self.assertEqual(step_by_name[name]["if"], "${{ !inputs.oci_candidate_run_id }}")
+        self.assertIn('gh run view "$REUSE_OCI_CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --log', workflow_text)
+        self.assertIn('.event == "workflow_run"', workflow_text)
+        self.assertIn('.head_sha == $sha', workflow_text)
+        self.assertIn('.path == ".github/workflows/publish-oci.yml"', workflow_text)
+        self.assertIn("RELEASE_TAG: $RELEASE_TAG", workflow_text)
+        self.assertIn("RELEASE_CANDIDATE_RUN_ID: $RELEASE_CANDIDATE_RUN_ID", workflow_text)
+        self.assertIn("api-attest.attest", workflow_text)
+        self.assertIn("worker-attest.attest", workflow_text)
+        self.assertIn("postgres-attest.attest", workflow_text)
+        self.assertIn('--source-digest "$SOURCE_SHA"', workflow_text)
+        self.assertIn('--signer-workflow "$signer_workflow"', workflow_text)
+        self.assertLess(
+            workflow_text.index("Verify GHCR provenance attestations before promotion"),
+            workflow_text.index("Promote scanned candidate indexes to immutable version and commit tags"),
+        )
+        self.assertIn("steps.candidate-digests.outputs.api_digest", workflow_text)
+        self.assertIn("steps.candidate-digests.outputs.api_attestation_url", workflow_text)
 
     def test_oci_digest_readback_is_safe_and_bounded(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
@@ -195,6 +227,8 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("sleep 2", workflow)
         self.assertIn('actual="$(image_digest_retry "$ref")"', workflow)
         self.assertNotIn("awk '/^Digest:/ {print $2; exit}'", workflow)
+        self.assertIn("printf '%s\\n' \"$digest\"", workflow)
+        self.assertNotIn("printf '%s\\\\n' \"$digest\"", workflow)
 
     def test_all_external_actions_are_full_commit_pinned(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
