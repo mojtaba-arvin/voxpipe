@@ -14,6 +14,12 @@ The script refuses to run unless the source database is exactly `voxpipe_test`; 
 
 The required `postgres-pgbackrest-pitr` job also builds the pinned PostgreSQL image and runs `scripts/verify_pgbackrest_pitr.py` against an isolated Compose project. It verifies an encrypted full backup, WAL archive, point-in-time restore into a separate volume, and the absence of a write committed after the restore target. It records full-backup duration, WAL archive wait and restore-to-ready duration.
 
+## Off-host GitHub Actions recovery rehearsal
+
+The `.github/workflows/offhost-postgres-recovery.yml` workflow adds a cross-runner recovery test. One GitHub-hosted runner creates a custom-format PostgreSQL dump containing only a fixed synthetic sentinel, uploads it to GitHub Actions artifact storage with a seven-day retention setting, and a separate job on a fresh hosted runner downloads it, verifies SHA-256, restores it into a new PostgreSQL service, and checks the sentinel. The workflow records the run ID, source commit, backup runner and restore result in the run summary.
+
+This demonstrates backup transfer and restore across independent ephemeral runners using GitHub-hosted artifact storage. It is not a production backup repository, does not prove S3 replication/Object Lock/key escrow, and does not establish a production RPO/RTO. The seven-day artifact expiry is configured metadata; actual deletion by GitHub's retention service must be observed after the expiry window before claiming expiry proof. Only synthetic data is uploaded.
+
 ## Deployable pgBackRest profile
 
 The PostgreSQL image now includes pgBackRest 2.59.3, built from the pinned upstream commit `46cdca625a73403cad4774d97354a1fac1e91e51`. The profile enables WAL archiving, encrypted repositories, full/differential/incremental backup commands, and isolated point-in-time restore into a separate volume.
