@@ -168,7 +168,8 @@ jobs:
             if [[ -z "$artifact_line" ]]; then
               echo "PASS: $expected_name is no longer returned by the Actions artifact API after its retention window."
             else
-              IFS='|' read -r artifact_name expired expires_at <<< "$artifact_line"
+              expired="$(printf '%s\n' "$artifact_line" | cut -d '|' -f2)"
+              expires_at="$(printf '%s\n' "$artifact_line" | cut -d '|' -f3)"
               if [[ "$expired" == "true" ]]; then
                 echo "PASS: $expected_name is marked expired by GitHub Actions."
               elif [[ -n "$expires_at" ]] && (( $(date -u -d "$expires_at" +%s) <= now )); then
