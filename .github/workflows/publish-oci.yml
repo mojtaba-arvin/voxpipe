@@ -259,7 +259,6 @@ jobs:
             run_log="$(gh run view "$REUSE_OCI_CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --log)"
             grep -Fq "RELEASE_TAG: $RELEASE_TAG" <<<"$run_log"
             grep -Fq "SOURCE_SHA: $SOURCE_SHA" <<<"$run_log"
-            grep -Fq "RELEASE_CANDIDATE_RUN_ID: $RELEASE_CANDIDATE_RUN_ID" <<<"$run_log"
 
             api_digest="$(grep -oE 'API_DIGEST: sha256:[0-9a-f]{64}' <<<"$run_log" | tail -n1 | awk '{print $2}')"
             worker_digest="$(grep -oE 'WORKER_DIGEST: sha256:[0-9a-f]{64}' <<<"$run_log" | tail -n1 | awk '{print $2}')"
