@@ -21,7 +21,7 @@ Do not force-move or reuse a version tag. A failed candidate may leave a run-spe
 
 ### Protect version tags
 
-The repository owner must create this one-time tag ruleset before the first production release. The GitHub connector cannot create repository rulesets. This restricts creation, update and deletion of `v*` tags to repository administrators:
+The one-time protected semantic-tag ruleset must be active before publication. It restricts creation, update and deletion of `v*` tags, while explicitly allowing the qualified GitHub App used by the repository's Gateway to bypass this tag-only ruleset. Preserve the existing RepositoryRole Admin bypass; do not grant broad repository administration or weaken other protections. Verify the live ruleset and its Gateway Integration actor before release:
 
 ```bash
 gh api --method POST repos/mojtaba-arvin/voxpipe/rulesets --input - <<'JSON'
