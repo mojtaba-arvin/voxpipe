@@ -175,6 +175,7 @@ class OCIDistributionContractTests(unittest.TestCase):
         )
         self.assertTrue(all(value["required"] for value in inputs.values()))
         self.assertIn("github.ref == 'refs/heads/main'", workflow_text)
+        self.assertIn("run-name: Publish OCI images ${{ inputs.gateway_request_id }} ${{ github.event.workflow_run.id }}", workflow_text)
         self.assertIn('gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_CANDIDATE_RUN_ID"', workflow_text)
         self.assertIn('.event == "push"', workflow_text)
         self.assertIn('.conclusion == "success"', workflow_text)
