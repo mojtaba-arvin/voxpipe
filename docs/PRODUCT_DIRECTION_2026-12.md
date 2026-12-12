@@ -74,6 +74,10 @@ Do not prioritize a Rust rewrite or Ghif-specific integration before measured ev
 | #286 | OCI distribution | Closed after protected `v0.1.3` publication, registry digest read-back, digest-based Compose smoke, SBOM and provenance verification |
 | #304 | Tenant-scoped local erasure | Complete; PR #318 merged and local deletion verified |
 | #312 | Provider erasure capability inventory | Closed; provider capability/status contract is complete. No provider deletion or backup-expiry guarantee is claimed; see #327/#339/#362 for operational evidence gates |
+| #327 | Cross-class backup/erasure consistency | Open; depends on object-storage expiry and off-host recovery evidence; keep backup disposition unknown/retained_by_policy |
+| #339 | Object-storage backup and expiry | Open; disposable Silo coverage is complete, but production replication, immutability, key recovery and actual expiry require target-operator evidence |
+| #361 | pgBackRest scheduling and health | Repository scheduler/health implementation is complete; deferred for owner-approved off-host setup and representative-volume RPO/RTO drills |
+| #362 | Off-host pgBackRest S3 recovery | Deferred until an approved isolated S3-compatible target and separately managed recovery material are supplied |
 | #416 | Documentation reconciliation | PR #417 updates README, roadmap, Product Direction and work ledger to the verified v0.1.3 release and remaining operational gates |
 
 ## Branch and change policy
