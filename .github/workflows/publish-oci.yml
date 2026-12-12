@@ -19,6 +19,10 @@ on:
         description: Successful Release candidate artifacts run ID for this tag and commit
         required: true
         type: string
+      oci_candidate_run_id:
+        description: Failed Publisher run ID containing the original attested image digests
+        required: true
+        type: string
       gateway_request_id:
         description: Gateway request ID for audit correlation
         required: true
@@ -47,6 +51,7 @@ jobs:
           && inputs.release_tag != ''
           && inputs.source_sha != ''
           && inputs.release_candidate_run_id != ''
+          && inputs.oci_candidate_run_id != ''
           && inputs.gateway_request_id != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -147,6 +152,7 @@ jobs:
           password: ${{ github.token }}
 
       - name: Build and push API candidate index (not yet a release tag)
+        if: ${{ !inputs.oci_candidate_run_id }}
         id: api-build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
@@ -166,6 +172,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=voxpipe-api
 
       - name: Build and push worker candidate index (S3-capable, not yet a release tag)
+        if: ${{ !inputs.oci_candidate_run_id }}
         id: worker-build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
@@ -187,6 +194,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=voxpipe-worker
 
       - name: Build and push patched PostgreSQL/pgvector candidate index
+        if: ${{ !inputs.oci_candidate_run_id }}
         id: postgres-build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
@@ -205,6 +213,96 @@ jobs:
           cache-from: type=gha,scope=voxpipe-postgres
           cache-to: type=gha,mode=max,scope=voxpipe-postgres
 
+      - name: Select candidate image digests
+        id: candidate-digests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_OCI_CANDIDATE_RUN_ID: ${{ inputs.oci_candidate_run_id }}
+          API_BUILD_DIGEST: ${{ steps.api-build.outputs.digest }}
+          WORKER_BUILD_DIGEST: ${{ steps.worker-build.outputs.digest }}
+          POSTGRES_BUILD_DIGEST: ${{ steps.postgres-build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          api_digest="$API_BUILD_DIGEST"
+          worker_digest="$WORKER_BUILD_DIGEST"
+          postgres_digest="$POSTGRES_BUILD_DIGEST"
+          api_attestation_url=""
+          worker_attestation_url=""
+          postgres_attestation_url=""
+
+          if [[ -n "$REUSE_OCI_CANDIDATE_RUN_ID" ]]; then
+            [[ "$REUSE_OCI_CANDIDATE_RUN_ID" =~ ^[0-9]+$ ]] || {
+              echo "Original OCI candidate run ID must be numeric." >&2
+              exit 1
+            }
+            candidate_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_OCI_CANDIDATE_RUN_ID")"
+            jq -e --arg sha "$SOURCE_SHA" '
+              .event == "workflow_run"
+              and .conclusion == "failure"
+              and .head_sha == $sha
+            ' <<<"$candidate_run" >/dev/null
+            workflow_id="$(jq -er '.workflow_id' <<<"$candidate_run")"
+            candidate_workflow="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow_id")"
+            jq -e '.path == ".github/workflows/publish-oci.yml"' <<<"$candidate_workflow" >/dev/null
+
+            candidate_jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_OCI_CANDIDATE_RUN_ID/jobs?per_page=100")"
+            jq -e '
+              [.jobs[] | select(.name == "publish")][0] as $job
+              | $job.conclusion == "failure"
+              and any($job.steps[]; .name == "Attest API image provenance in GHCR" and .conclusion == "success")
+              and any($job.steps[]; .name == "Attest worker image provenance in GHCR" and .conclusion == "success")
+              and any($job.steps[]; .name == "Attest PostgreSQL image provenance in GHCR" and .conclusion == "success")
+              and any($job.steps[]; .name == "Promote scanned candidate indexes to immutable version and commit tags" and .conclusion == "failure")
+            ' <<<"$candidate_jobs" >/dev/null
+
+            run_log="$(gh run view "$REUSE_OCI_CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --log)"
+            grep -Fq "RELEASE_TAG: $RELEASE_TAG" <<<"$run_log"
+            grep -Fq "SOURCE_SHA: $SOURCE_SHA" <<<"$run_log"
+
+            api_digest="$(grep -oE 'API_DIGEST: sha256:[0-9a-f]{64}' <<<"$run_log" | tail -n1 | awk '{print $2}')"
+            worker_digest="$(grep -oE 'WORKER_DIGEST: sha256:[0-9a-f]{64}' <<<"$run_log" | tail -n1 | awk '{print $2}')"
+            postgres_digest="$(grep -oE 'POSTGRES_DIGEST: sha256:[0-9a-f]{64}' <<<"$run_log" | tail -n1 | awk '{print $2}')"
+
+            extract_attestation_url() {
+              local action_id="$1"
+              awk -v id="$action_id" -v repo="$GITHUB_REPOSITORY" '
+                index($0, "##[start-action display=Attest;id=" id "]") { in_action=1; next }
+                in_action && index($0, "##[end-action id=" id ";") { exit }
+                in_action {
+                  pattern = "https://github.com/" repo "/attestations/[0-9]+"
+                  if (match($0, pattern)) {
+                    print substr($0, RSTART, RLENGTH)
+                    exit
+                  }
+                }
+              ' <<<"$run_log"
+            }
+            api_attestation_url="$(extract_attestation_url "api-attest.attest")"
+            worker_attestation_url="$(extract_attestation_url "worker-attest.attest")"
+            postgres_attestation_url="$(extract_attestation_url "postgres-attest.attest")"
+            for url in "$api_attestation_url" "$worker_attestation_url" "$postgres_attestation_url"; do
+              [[ "$url" == "https://github.com/$GITHUB_REPOSITORY/attestations/"* ]] || {
+                echo "Could not recover a trusted attestation URL from the original Publisher run." >&2
+                exit 1
+              }
+              [[ "${url##*/}" =~ ^[0-9]+$ ]] || {
+                echo "Recovered attestation URL has an invalid ID." >&2
+                exit 1
+              }
+            done
+          fi
+
+          for digest in "$api_digest" "$worker_digest" "$postgres_digest"; do
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+              echo "A selected OCI image digest is missing or malformed." >&2
+              exit 1
+            }
+          done
+
+          printf 'api_digest=%s\nworker_digest=%s\npostgres_digest=%s\n' "$api_digest" "$worker_digest" "$postgres_digest" >> "$GITHUB_OUTPUT"
+          printf 'api_attestation_url=%s\nworker_attestation_url=%s\npostgres_attestation_url=%s\n' "$api_attestation_url" "$worker_attestation_url" "$postgres_attestation_url" >> "$GITHUB_OUTPUT"
+
       - name: Install pinned Trivy scanner
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567
         with:
@@ -213,9 +311,9 @@ jobs:
       - name: Scan API and worker candidate indexes on both architectures
         shell: bash
         env:
-          API_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ env.SOURCE_SHA }}-${{ env.RELEASE_CANDIDATE_RUN_ID }}
-          WORKER_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ env.SOURCE_SHA }}-${{ env.RELEASE_CANDIDATE_RUN_ID }}
-          POSTGRES_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres:candidate-${{ env.SOURCE_SHA }}-${{ env.RELEASE_CANDIDATE_RUN_ID }}
+          API_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-api@${{ steps.candidate-digests.outputs.api_digest }}
+          WORKER_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@${{ steps.candidate-digests.outputs.worker_digest }}
+          POSTGRES_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres@${{ steps.candidate-digests.outputs.postgres_digest }}
         run: |
           set -euo pipefail
           trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$API_CANDIDATE"
@@ -230,9 +328,9 @@ jobs:
       - name: Smoke-test digest-based Compose deployment before version-tag promotion
         shell: bash
         env:
-          VOXPIPE_API_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-api@${{ steps.api-build.outputs.digest }}
-          VOXPIPE_WORKER_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@${{ steps.worker-build.outputs.digest }}
-          VOXPIPE_POSTGRES_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres@${{ steps.postgres-build.outputs.digest }}
+          VOXPIPE_API_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-api@${{ steps.candidate-digests.outputs.api_digest }}
+          VOXPIPE_WORKER_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@${{ steps.candidate-digests.outputs.worker_digest }}
+          VOXPIPE_POSTGRES_IMAGE: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres@${{ steps.candidate-digests.outputs.postgres_digest }}
         run: |
           set -euo pipefail
           POSTGRES_PASSWORD="$(openssl rand -hex 24)"
@@ -286,7 +384,7 @@ jobs:
       - name: Generate API SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
-          image: ghcr.io/${{ github.repository_owner }}/voxpipe-api@${{ steps.api-build.outputs.digest }}
+          image: ghcr.io/${{ github.repository_owner }}/voxpipe-api@${{ steps.candidate-digests.outputs.api_digest }}
           registry-username: ${{ github.actor }}
           registry-password: ${{ github.token }}
           format: cyclonedx-json
@@ -297,7 +395,7 @@ jobs:
       - name: Generate worker SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
-          image: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@${{ steps.worker-build.outputs.digest }}
+          image: ghcr.io/${{ github.repository_owner }}/voxpipe-worker@${{ steps.candidate-digests.outputs.worker_digest }}
           registry-username: ${{ github.actor }}
           registry-password: ${{ github.token }}
           format: cyclonedx-json
@@ -308,7 +406,7 @@ jobs:
       - name: Generate PostgreSQL SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
-          image: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres@${{ steps.postgres-build.outputs.digest }}
+          image: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres@${{ steps.candidate-digests.outputs.postgres_digest }}
           registry-username: ${{ github.actor }}
           registry-password: ${{ github.token }}
           format: cyclonedx-json
@@ -317,36 +415,52 @@ jobs:
           upload-release-assets: false
 
       - name: Attest API image provenance in GHCR
+        if: ${{ !inputs.oci_candidate_run_id }}
         id: api-attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-name: ghcr.io/${{ github.repository_owner }}/voxpipe-api
-          subject-digest: ${{ steps.api-build.outputs.digest }}
+          subject-digest: ${{ steps.candidate-digests.outputs.api_digest }}
           push-to-registry: true
 
       - name: Attest worker image provenance in GHCR
+        if: ${{ !inputs.oci_candidate_run_id }}
         id: worker-attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-name: ghcr.io/${{ github.repository_owner }}/voxpipe-worker
-          subject-digest: ${{ steps.worker-build.outputs.digest }}
+          subject-digest: ${{ steps.candidate-digests.outputs.worker_digest }}
           push-to-registry: true
 
       - name: Attest PostgreSQL image provenance in GHCR
+        if: ${{ !inputs.oci_candidate_run_id }}
         id: postgres-attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-name: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres
-          subject-digest: ${{ steps.postgres-build.outputs.digest }}
+          subject-digest: ${{ steps.candidate-digests.outputs.postgres_digest }}
           push-to-registry: true
+
+      - name: Verify GHCR provenance attestations before promotion
+        shell: bash
+        env:
+          API_DIGEST: ${{ steps.candidate-digests.outputs.api_digest }}
+          WORKER_DIGEST: ${{ steps.candidate-digests.outputs.worker_digest }}
+          POSTGRES_DIGEST: ${{ steps.candidate-digests.outputs.postgres_digest }}
+        run: |
+          set -euo pipefail
+          signer_workflow="github.com/$GITHUB_REPOSITORY/.github/workflows/publish-oci.yml"
+          gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-api@$API_DIGEST" --repo "$GITHUB_REPOSITORY" --source-digest "$SOURCE_SHA" --signer-workflow "$signer_workflow"
+          gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-worker@$WORKER_DIGEST" --repo "$GITHUB_REPOSITORY" --source-digest "$SOURCE_SHA" --signer-workflow "$signer_workflow"
+          gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-postgres@$POSTGRES_DIGEST" --repo "$GITHUB_REPOSITORY" --source-digest "$SOURCE_SHA" --signer-workflow "$signer_workflow"
 
       - name: Promote scanned candidate indexes to immutable version and commit tags
         id: promote
         shell: bash
         env:
-          API_DIGEST: ${{ steps.api-build.outputs.digest }}
-          WORKER_DIGEST: ${{ steps.worker-build.outputs.digest }}
-          POSTGRES_DIGEST: ${{ steps.postgres-build.outputs.digest }}
+          API_DIGEST: ${{ steps.candidate-digests.outputs.api_digest }}
+          WORKER_DIGEST: ${{ steps.candidate-digests.outputs.worker_digest }}
+          POSTGRES_DIGEST: ${{ steps.candidate-digests.outputs.postgres_digest }}
         run: |
           set -euo pipefail
           API_IMAGE="ghcr.io/${GHCR_OWNER}/voxpipe-api"
@@ -368,14 +482,14 @@ jobs:
               echo "Image inspection returned no manifest digest for $ref" >&2
               return 2
             }
-            printf '%s\\n' "$digest"
+            printf '%s\n' "$digest"
           }
 
           image_digest_retry() {
             local ref="$1" attempt actual status
             for attempt in 1 2 3 4 5 6; do
               if actual="$(image_digest "$ref")"; then
-                printf '%s\\n' "$actual"
+                printf '%s\n' "$actual"
                 return 0
               else
                 status=$?
@@ -430,18 +544,6 @@ jobs:
           done
           printf 'api_digest=%s\nworker_digest=%s\npostgres_digest=%s\n' "$api_final" "$worker_final" "$postgres_final" >> "$GITHUB_OUTPUT"
 
-      - name: Verify GHCR provenance attestations
-        shell: bash
-        env:
-          API_DIGEST: ${{ steps.promote.outputs.api_digest }}
-          WORKER_DIGEST: ${{ steps.promote.outputs.worker_digest }}
-          POSTGRES_DIGEST: ${{ steps.promote.outputs.postgres_digest }}
-        run: |
-          set -euo pipefail
-          gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-api@$API_DIGEST" --repo "$GITHUB_REPOSITORY"
-          gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-worker@$WORKER_DIGEST" --repo "$GITHUB_REPOSITORY"
-          gh attestation verify "oci://ghcr.io/${GHCR_OWNER}/voxpipe-postgres@$POSTGRES_DIGEST" --repo "$GITHUB_REPOSITORY"
-
       - name: Download successful binary release-candidate artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -456,9 +558,9 @@ jobs:
           API_DIGEST: ${{ steps.promote.outputs.api_digest }}
           WORKER_DIGEST: ${{ steps.promote.outputs.worker_digest }}
           POSTGRES_DIGEST: ${{ steps.promote.outputs.postgres_digest }}
-          API_ATTESTATION_URL: ${{ steps.api-attest.outputs.attestation-url }}
-          WORKER_ATTESTATION_URL: ${{ steps.worker-attest.outputs.attestation-url }}
-          POSTGRES_ATTESTATION_URL: ${{ steps.postgres-attest.outputs.attestation-url }}
+          API_ATTESTATION_URL: ${{ steps.api-attest.outputs.attestation-url || steps.candidate-digests.outputs.api_attestation_url }}
+          WORKER_ATTESTATION_URL: ${{ steps.worker-attest.outputs.attestation-url || steps.candidate-digests.outputs.worker_attestation_url }}
+          POSTGRES_ATTESTATION_URL: ${{ steps.postgres-attest.outputs.attestation-url || steps.candidate-digests.outputs.postgres_attestation_url }}
         run: |
           set -euo pipefail
           test -s dist/voxpipe-api.sbom.cdx.json
