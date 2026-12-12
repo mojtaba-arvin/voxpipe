@@ -202,7 +202,7 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn('.head_sha == $sha', workflow_text)
         self.assertIn('.path == ".github/workflows/publish-oci.yml"', workflow_text)
         self.assertIn("RELEASE_TAG: $RELEASE_TAG", workflow_text)
-        self.assertIn("RELEASE_CANDIDATE_RUN_ID: $RELEASE_CANDIDATE_RUN_ID", workflow_text)
+        self.assertIn('gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_CANDIDATE_RUN_ID"', workflow_text)
         self.assertIn("api-attest.attest", workflow_text)
         self.assertIn("worker-attest.attest", workflow_text)
         self.assertIn("postgres-attest.attest", workflow_text)
