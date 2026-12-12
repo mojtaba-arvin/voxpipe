@@ -91,9 +91,9 @@ class OCIDistributionContractTests(unittest.TestCase):
             step for step in steps
             if step.get("name") == "Smoke-test digest-based Compose deployment before version-tag promotion"
         )
-        self.assertIn("steps.api-build.outputs.digest", smoke["env"]["VOXPIPE_API_IMAGE"])
-        self.assertIn("steps.worker-build.outputs.digest", smoke["env"]["VOXPIPE_WORKER_IMAGE"])
-        self.assertIn("steps.postgres-build.outputs.digest", smoke["env"]["VOXPIPE_POSTGRES_IMAGE"])
+        self.assertIn("steps.candidate-digests.outputs.api_digest", smoke["env"]["VOXPIPE_API_IMAGE"])
+        self.assertIn("steps.candidate-digests.outputs.worker_digest", smoke["env"]["VOXPIPE_WORKER_IMAGE"])
+        self.assertIn("steps.candidate-digests.outputs.postgres_digest", smoke["env"]["VOXPIPE_POSTGRES_IMAGE"])
         self.assertIn("compose.yaml -f compose.images.yaml", smoke["run"])
         self.assertIn("config --format json", smoke["run"])
         self.assertIn("up -d --wait --wait-timeout 180", smoke["run"])
