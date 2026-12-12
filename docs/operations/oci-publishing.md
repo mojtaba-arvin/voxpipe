@@ -19,6 +19,12 @@ The API and worker provide the application runtime; the PostgreSQL/pgvector imag
 
 Do not force-move or reuse a version tag. A failed candidate may leave a run-specific `candidate-<sha>-<run-id>` tag in GHCR; it is not a supported release reference.
 
+### Retry a failed OCI publication without retagging
+
+If the release-candidate run succeeded but the OCI publisher failed, retry the existing version on `main` through the `workflow_dispatch` entry in `.github/workflows/publish-oci.yml`. Supply the exact release tag, source commit SHA, successful `Release candidate artifacts` run ID, and Gateway request ID. The publisher verifies that the referenced run came from `.github/workflows/release-candidate.yml`, was a successful `push` for the same tag and SHA, and then rechecks the protected Git tag, main ancestry, and owner attestation before building.
+
+The retry path does not move or recreate the Git tag and does not create a new semantic version. Existing GHCR version and commit tags are accepted only when their digests match the newly verified candidate. Registry read-after-write checks use six bounded attempts at two-second intervals; non-404 inspection errors fail closed rather than risking movement of an immutable tag.
+
 ### Protect version tags
 
 The one-time protected semantic-tag ruleset must be active before publication. It restricts creation, update and deletion of `v*` tags, while explicitly allowing the qualified GitHub App used by the repository's Gateway to bypass this tag-only ruleset. Preserve the existing RepositoryRole Admin bypass; do not grant broad repository administration or weaken other protections. Verify the live ruleset and its Gateway Integration actor before release:

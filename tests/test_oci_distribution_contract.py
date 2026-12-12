@@ -163,6 +163,38 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertEqual(workflow.count("docker/build-push-action@"), 3)
         self.assertEqual(workflow.count("actions/attest-build-provenance@"), 3)
 
+    def test_oci_publisher_manual_retry_is_bound_to_exact_successful_candidate(self) -> None:
+        workflow_text = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
+        workflow = yaml.safe_load(workflow_text)
+        triggers = workflow.get("on", workflow.get(True, {}))
+        self.assertIn("workflow_dispatch", triggers)
+        inputs = triggers["workflow_dispatch"]["inputs"]
+        self.assertEqual(
+            set(inputs),
+            {"release_tag", "source_sha", "release_candidate_run_id", "gateway_request_id"},
+        )
+        self.assertTrue(all(value["required"] for value in inputs.values()))
+        self.assertIn("github.ref == 'refs/heads/main'", workflow_text)
+        self.assertIn('gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_CANDIDATE_RUN_ID"', workflow_text)
+        self.assertIn('.event == "push"', workflow_text)
+        self.assertIn('.conclusion == "success"', workflow_text)
+        self.assertIn(".head_branch == $tag", workflow_text)
+        self.assertIn(".head_sha == $sha", workflow_text)
+        self.assertIn('.path == ".github/workflows/release-candidate.yml"', workflow_text)
+
+    def test_oci_digest_readback_is_safe_and_bounded(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
+        self.assertIn('output="$(docker buildx imagetools inspect "$ref" 2>&1)"', workflow)
+        self.assertIn("manifest unknown|404|not found", workflow)
+        self.assertIn(
+            "awk '/^Digest:/ && !digest {digest=$2} END {if (digest != \"\") print digest}'",
+            workflow,
+        )
+        self.assertIn("for attempt in 1 2 3 4 5 6; do", workflow)
+        self.assertIn("sleep 2", workflow)
+        self.assertIn('actual="$(image_digest_retry "$ref")"', workflow)
+        self.assertNotIn("awk '/^Digest:/ {print $2; exit}'", workflow)
+
     def test_all_external_actions_are_full_commit_pinned(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
         refs = re.findall(r"(?m)^\s+uses:\s+([^\s]+)", workflow)

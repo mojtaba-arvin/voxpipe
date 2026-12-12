@@ -4,6 +4,24 @@ on:
   workflow_run:
     workflows: ["Release candidate artifacts"]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing immutable semantic version tag to publish
+        required: true
+        type: string
+      source_sha:
+        description: Exact 40-character commit resolved by the release tag
+        required: true
+        type: string
+      release_candidate_run_id:
+        description: Successful Release candidate artifacts run ID for this tag and commit
+        required: true
+        type: string
+      gateway_request_id:
+        description: Gateway request ID for audit correlation
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -13,15 +31,22 @@ permissions:
   attestations: write
 
 concurrency:
-  group: oci-publish-${{ github.event.workflow_run.head_branch }}
+  group: oci-publish-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.release_tag }}
   cancel-in-progress: false
 
 jobs:
   publish:
     if: >-
-      ${{ github.event.workflow_run.conclusion == 'success'
+      ${{ (github.event_name == 'workflow_run'
+          && github.event.workflow_run.conclusion == 'success'
           && github.event.workflow_run.event == 'push'
-          && startsWith(github.event.workflow_run.head_branch, 'v') }}
+          && startsWith(github.event.workflow_run.head_branch, 'v'))
+          || (github.event_name == 'workflow_dispatch'
+          && github.ref == 'refs/heads/main'
+          && inputs.release_tag != ''
+          && inputs.source_sha != ''
+          && inputs.release_candidate_run_id != ''
+          && inputs.gateway_request_id != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -31,8 +56,10 @@ jobs:
       id-token: write
       attestations: write
     env:
-      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
-      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      RELEASE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.release_tag }}
+      SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source_sha }}
+      RELEASE_CANDIDATE_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || inputs.release_candidate_run_id }}
+      GATEWAY_REQUEST_ID: ${{ inputs.gateway_request_id || 'workflow_run' }}
       GHCR_OWNER: ${{ github.repository_owner }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -42,6 +69,30 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify successful release-candidate run
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "Release source must be a full 40-character commit SHA." >&2
+            exit 1
+          }
+          [[ "$RELEASE_CANDIDATE_RUN_ID" =~ ^[0-9]+$ ]] || {
+            echo "Release-candidate run ID must be numeric." >&2
+            exit 1
+          }
+          candidate_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_CANDIDATE_RUN_ID")"
+          jq -e --arg tag "$RELEASE_TAG" --arg sha "$SOURCE_SHA" '
+            .event == "push"
+            and .conclusion == "success"
+            and .head_branch == $tag
+            and .head_sha == $sha
+          ' <<<"$candidate_run" >/dev/null
+          workflow_id="$(jq -er '.workflow_id' <<<"$candidate_run")"
+          candidate_workflow="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow_id")"
+          jq -e '.path == ".github/workflows/release-candidate.yml"' <<<"$candidate_workflow" >/dev/null
+          echo "Verified release-candidate run $RELEASE_CANDIDATE_RUN_ID ($GATEWAY_REQUEST_ID)."
 
       - name: Verify protected semantic tag and main ancestry
         shell: bash
@@ -102,12 +153,12 @@ jobs:
           file: Dockerfile.api
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ env.SOURCE_SHA }}-${{ env.RELEASE_CANDIDATE_RUN_ID }}
           labels: |
             org.opencontainers.image.title=VoxPipe API
             org.opencontainers.image.source=https://github.com/mojtaba-arvin/voxpipe
-            org.opencontainers.image.version=${{ github.event.workflow_run.head_branch }}
-            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+            org.opencontainers.image.version=${{ env.RELEASE_TAG }}
+            org.opencontainers.image.revision=${{ env.SOURCE_SHA }}
           provenance: mode=max
           sbom: true
           cache-from: type=gha,scope=voxpipe-api
@@ -123,12 +174,12 @@ jobs:
           push: true
           build-args: |
             VOXPIPE_INSTALL_S3=1
-          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ env.SOURCE_SHA }}-${{ env.RELEASE_CANDIDATE_RUN_ID }}
           labels: |
             org.opencontainers.image.title=VoxPipe worker
             org.opencontainers.image.source=https://github.com/mojtaba-arvin/voxpipe
-            org.opencontainers.image.version=${{ github.event.workflow_run.head_branch }}
-            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+            org.opencontainers.image.version=${{ env.RELEASE_TAG }}
+            org.opencontainers.image.revision=${{ env.SOURCE_SHA }}
           provenance: mode=max
           sbom: true
           cache-from: type=gha,scope=voxpipe-worker
@@ -142,12 +193,12 @@ jobs:
           file: Dockerfile.postgres
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          tags: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres:candidate-${{ env.SOURCE_SHA }}-${{ env.RELEASE_CANDIDATE_RUN_ID }}
           labels: |
             org.opencontainers.image.title=VoxPipe PostgreSQL/pgvector
             org.opencontainers.image.source=https://github.com/mojtaba-arvin/voxpipe
-            org.opencontainers.image.version=${{ github.event.workflow_run.head_branch }}
-            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+            org.opencontainers.image.version=${{ env.RELEASE_TAG }}
+            org.opencontainers.image.revision=${{ env.SOURCE_SHA }}
           provenance: mode=max
           sbom: true
           cache-from: type=gha,scope=voxpipe-postgres
@@ -161,9 +212,9 @@ jobs:
       - name: Scan API and worker candidate indexes on both architectures
         shell: bash
         env:
-          API_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
-          WORKER_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
-          POSTGRES_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres:candidate-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.id }}
+          API_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-api:candidate-${{ env.SOURCE_SHA }}-${{ env.RELEASE_CANDIDATE_RUN_ID }}
+          WORKER_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-worker:candidate-${{ env.SOURCE_SHA }}-${{ env.RELEASE_CANDIDATE_RUN_ID }}
+          POSTGRES_CANDIDATE: ghcr.io/${{ github.repository_owner }}/voxpipe-postgres:candidate-${{ env.SOURCE_SHA }}-${{ env.RELEASE_CANDIDATE_RUN_ID }}
         run: |
           set -euo pipefail
           trivy image --platform linux/amd64 --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --timeout 15m "$API_CANDIDATE"
@@ -303,21 +354,55 @@ jobs:
           COMMIT_TAG="sha-${SOURCE_SHA}"
 
           image_digest() {
-            docker buildx imagetools inspect "$1" 2>/dev/null | awk '/^Digest:/ {print $2; exit}'
+            local ref="$1" output digest
+            if ! output="$(docker buildx imagetools inspect "$ref" 2>&1)"; then
+              if grep -Eiq 'manifest unknown|404|not found' <<<"$output"; then
+                return 1
+              fi
+              echo "Unable to inspect image tag $ref safely: $output" >&2
+              return 2
+            fi
+            digest="$(awk '/^Digest:/ && !digest {digest=$2} END {if (digest != "") print digest}' <<<"$output")"
+            [[ -n "$digest" ]] || {
+              echo "Image inspection returned no manifest digest for $ref" >&2
+              return 2
+            }
+            printf '%s\\n' "$digest"
+          }
+
+          image_digest_retry() {
+            local ref="$1" attempt actual status
+            for attempt in 1 2 3 4 5 6; do
+              if actual="$(image_digest "$ref")"; then
+                printf '%s\\n' "$actual"
+                return 0
+              else
+                status=$?
+              fi
+              sleep 2
+            done
+            echo "Manifest digest for $ref was not readable after $attempt attempts (last status $status)." >&2
+            return "$status"
           }
 
           promote_tag() {
-            local image="$1" expected="$3" ref="$1:$2" actual=""
-            if actual="$(image_digest "$ref")" && [[ -n "$actual" ]]; then
+            local image="$1" expected="$3" ref="$1:$2" actual="" status
+            if actual="$(image_digest "$ref")"; then
               if [[ "$actual" != "$expected" ]]; then
                 echo "Refusing to move immutable image tag $ref from $actual to $expected" >&2
                 return 1
               fi
               echo "$ref already points to expected digest $expected"
               return 0
+            else
+              status=$?
+              if [[ "$status" -ne 1 ]]; then
+                echo "Refusing to promote $ref because its existing digest could not be determined." >&2
+                return "$status"
+              fi
             fi
             docker buildx imagetools create --tag "$ref" "$image@$expected"
-            actual="$(image_digest "$ref")"
+            actual="$(image_digest_retry "$ref")"
             [[ "$actual" == "$expected" ]] || {
               echo "Digest mismatch after promoting $ref: expected $expected, got $actual" >&2
               return 1
@@ -331,9 +416,9 @@ jobs:
           promote_tag "$POSTGRES_IMAGE" "$RELEASE_TAG" "$POSTGRES_DIGEST"
           promote_tag "$POSTGRES_IMAGE" "$COMMIT_TAG" "$POSTGRES_DIGEST"
 
-          api_final="$(image_digest "$API_IMAGE:$RELEASE_TAG")"
-          worker_final="$(image_digest "$WORKER_IMAGE:$RELEASE_TAG")"
-          postgres_final="$(image_digest "$POSTGRES_IMAGE:$RELEASE_TAG")"
+          api_final="$(image_digest_retry "$API_IMAGE:$RELEASE_TAG")"
+          worker_final="$(image_digest_retry "$WORKER_IMAGE:$RELEASE_TAG")"
+          postgres_final="$(image_digest_retry "$POSTGRES_IMAGE:$RELEASE_TAG")"
           [[ "$api_final" == "$API_DIGEST" ]] || { echo "API digest changed during promotion" >&2; exit 1; }
           [[ "$worker_final" == "$WORKER_DIGEST" ]] || { echo "Worker digest changed during promotion" >&2; exit 1; }
           [[ "$postgres_final" == "$POSTGRES_DIGEST" ]] || { echo "PostgreSQL digest changed during promotion" >&2; exit 1; }
@@ -360,7 +445,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: voxpipe-release-candidate
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ env.RELEASE_CANDIDATE_RUN_ID }}
           github-token: ${{ github.token }}
           path: dist/release-candidate
 
@@ -397,8 +482,8 @@ jobs:
             --arg postgres_digest "$POSTGRES_DIGEST" \
             --arg postgres_attestation "$POSTGRES_ATTESTATION_URL" \
             --arg postgres_sbom "voxpipe-postgres.sbom.cdx.json" \
-            --arg run_id "${{ github.event.workflow_run.id }}" \
-            --arg run_url "https://github.com/$GITHUB_REPOSITORY/actions/runs/${{ github.event.workflow_run.id }}" \
+            --arg run_id "${{ env.RELEASE_CANDIDATE_RUN_ID }}" \
+            --arg run_url "https://github.com/$GITHUB_REPOSITORY/actions/runs/${{ env.RELEASE_CANDIDATE_RUN_ID }}" \
             '{
               schema: $schema,
               release: {version: $version, commit: $commit, release_candidate_run_id: $run_id, release_candidate_run_url: $run_url},
