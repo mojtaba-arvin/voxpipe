@@ -21,9 +21,9 @@ Do not force-move or reuse a version tag. A failed candidate may leave a run-spe
 
 ### Retry a failed OCI publication without retagging
 
-If the release-candidate run succeeded but the OCI publisher failed, retry the existing version on `main` through the `workflow_dispatch` entry in `.github/workflows/publish-oci.yml`. Supply the exact release tag, source commit SHA, successful `Release candidate artifacts` run ID, and Gateway request ID. The publisher verifies that the referenced run came from `.github/workflows/release-candidate.yml`, was a successful `push` for the same tag and SHA, and then rechecks the protected Git tag, main ancestry, and owner attestation before building.
+If the release-candidate run succeeded but the OCI publisher failed after building and attesting its images, retry the existing version on `main` through the `workflow_dispatch` entry in `.github/workflows/publish-oci.yml`. Supply the exact release tag, source commit SHA, successful `Release candidate artifacts` run ID, failed Publisher run ID containing the original attested image digests, and Gateway request ID. The publisher verifies both runs, confirms that the original Publisher run failed specifically during immutable-tag promotion after all three provenance attestations succeeded, and extracts the original image digests and attestation links from that run's logs.
 
-The retry path does not move or recreate the Git tag and does not create a new semantic version. Existing GHCR version and commit tags are accepted only when their digests match the newly verified candidate. Registry read-after-write checks use six bounded attempts at two-second intervals; non-404 inspection errors fail closed rather than risking movement of an immutable tag.
+The recovery path does not rebuild or overwrite candidate images. It re-scans and smoke-tests the exact original digest references, verifies each existing provenance attestation against the source commit and Publisher workflow identity, then promotes those same digests. The Git tag is never moved or recreated, and no new semantic version is created. Existing GHCR version and commit tags are accepted only when their digests match. Registry read-after-write checks use six bounded attempts at two-second intervals; non-404 inspection errors fail closed.
 
 ### Protect version tags
 
