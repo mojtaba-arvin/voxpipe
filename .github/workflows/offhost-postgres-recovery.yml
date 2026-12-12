@@ -1,0 +1,148 @@
+name: Off-host PostgreSQL recovery drill
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/offhost-postgres-recovery.yml"
+      - "docs/operations/postgres-backup-restore.md"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offhost-postgres-recovery-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Create synthetic PostgreSQL backup artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16.11-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: voxpipe_recovery
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d voxpipe_recovery"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Create deterministic synthetic recovery fixture
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d voxpipe_recovery <<'SQL'
+          CREATE TABLE recovery_probe (
+            probe_id text PRIMARY KEY,
+            payload text NOT NULL,
+            created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+          );
+          INSERT INTO recovery_probe(probe_id, payload)
+          VALUES ('voxpipe-offhost-recovery-v1', 'synthetic-only-no-customer-data');
+          SQL
+      - name: Produce SQL-format PostgreSQL backup and checksum
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/voxpipe-offhost-backup"
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres -d voxpipe_recovery --format=plain --no-owner --no-acl > "$RUNNER_TEMP/voxpipe-offhost-backup/database.sql"
+          test -s "$RUNNER_TEMP/voxpipe-offhost-backup/database.sql"
+          grep -q 'CREATE TABLE public.recovery_probe' "$RUNNER_TEMP/voxpipe-offhost-backup/database.sql"
+          (
+            cd "$RUNNER_TEMP/voxpipe-offhost-backup"
+            sha256sum database.sql > SHA256SUMS
+            pg_dump_version="$(docker exec "$POSTGRES_CONTAINER" pg_dump --version)"
+            printf 'run_id=%s\ncommit=%s\ncreated_at_utc=%s\nsource_runner=%s\npostgres_dump=%s\n' \
+              "$GITHUB_RUN_ID" "$GITHUB_SHA" "$(date -u +%FT%TZ)" "$RUNNER_NAME" "$pg_dump_version" > manifest.txt
+            cat manifest.txt
+            cat SHA256SUMS
+          )
+      - name: Store backup outside the source runner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6
+        with:
+          name: voxpipe-offhost-postgres-${{ github.run_id }}
+          path: ${{ runner.temp }}/voxpipe-offhost-backup/
+          if-no-files-found: error
+          retention-days: 7
+
+  restore:
+    name: Restore on an independent GitHub-hosted runner
+    needs: [backup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16.11-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: voxpipe_recovery
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d voxpipe_recovery"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Download backup from GitHub-hosted artifact storage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: voxpipe-offhost-postgres-${{ github.run_id }}
+          path: ${{ runner.temp }}/voxpipe-offhost-backup
+      - name: Verify checksum and restore into a fresh PostgreSQL service
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/voxpipe-offhost-backup"
+          sha256sum --check SHA256SUMS
+          docker cp database.sql "$POSTGRES_CONTAINER:/tmp/database.sql"
+          docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d voxpipe_recovery -f /tmp/database.sql
+          actual="$(docker exec "$POSTGRES_CONTAINER" psql -X -A -t -v ON_ERROR_STOP=1 -U postgres -d voxpipe_recovery -c "SELECT probe_id || '|' || payload FROM recovery_probe;")"
+          expected="voxpipe-offhost-recovery-v1|synthetic-only-no-customer-data"
+          test "$actual" = "$expected"
+          {
+            echo "## Off-host PostgreSQL recovery"
+            echo
+            echo "- Backup source runner: separate GitHub-hosted job"
+            echo "- Restore target runner: $RUNNER_NAME"
+            echo "- Artifact: voxpipe-offhost-postgres-$GITHUB_RUN_ID"
+            echo "- Checksum: verified"
+            echo "- Fresh PostgreSQL restore: passed"
+            echo "- Synthetic sentinel: verified"
+            echo "- Artifact retention policy: 7 days (configured; actual expiry is asynchronous)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat manifest.txt
+
+  provider-deletion-capability:
+    name: Verify provider deletion boundary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify Deepgram adapter opt-out and non-deletion semantics
+        run: |
+          set -euo pipefail
+          grep -q 'mip_opt_out' src/voxpipe/speech/deepgram.py
+          grep -q 'policy_opt_out_requested' docs/operations/provider-erasure-retention.md
+          grep -q 'does \*\*not\*\* have a documented per-request Deepgram deletion API' docs/operations/provider-erasure-retention.md
+          echo "Deepgram MIP opt-out is present; no per-request deletion API or verified-deletion claim is made."
+          echo "- Deepgram per-request deletion: unsupported (documented provider capability boundary)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- MIP opt-out: not treated as deletion proof" >> "$GITHUB_STEP_SUMMARY"
