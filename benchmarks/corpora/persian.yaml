@@ -3,27 +3,30 @@ schema_version: 1
 normalization: fa-norm-v1
 corpora:
   - id: neyshekar-v6
-    repository: shekar-ai/neyshekar
+    repository: shekar-ai/Neyshekar
     release: "v6.0"
     record_url: https://zenodo.org/records/22223171
-    dataset_url: https://huggingface.co/datasets/shekar-ai/neyshekar
+    dataset_url: https://huggingface.co/datasets/shekar-ai/Neyshekar
     license: CC0-1.0
     split: test
-    revision: REQUIRED_IMMUTABLE_HUGGINGFACE_COMMIT
+    revision: 30696ada746a66bb3047c984744b5ecfd60fe4e9
     expected_archive_sha256: REQUIRED_AFTER_DOWNLOAD
     notes:
-      - Verify v6.0 release metadata and license before acquisition.
-      - Never substitute older v4 snapshots; published catalog notes report pairing issues in that release.
-      - Record dataset row IDs, speaker IDs, source checksums and rejection reasons.
+      - Revision is the immutable Hugging Face commit observed in the V6.0 diarization evidence; it pins dataset identity, not proof that the full ASR archive was downloaded or validated.
+      - The existing controlled diarization proxy uses six validation and six test clips with synthetic concatenation; it is not an ASR benchmark or natural-conversation evidence.
+      - Verify the V6.0 Zenodo record and license before full acquisition; retain archive and per-file checksums, row IDs, speaker IDs and rejection reasons.
+      - Never substitute older v4 snapshots; the V6.0 release has predefined speaker-disjoint splits.
   - id: google-fleurs-fa-ir
     repository: google/fleurs
     dataset_url: https://huggingface.co/datasets/google/fleurs
+    source_file: fa_ir/test-00000-of-00001.parquet
     license: CC-BY-4.0
     configuration: fa_ir
     split: test
-    revision: REQUIRED_IMMUTABLE_HUGGINGFACE_COMMIT
-    expected_archive_sha256: REQUIRED_AFTER_DOWNLOAD
+    revision: 6989e5bd2dc37546a93ae5d857bc04325e6a3738
+    expected_source_file_sha256: e8982e2e5bb7c505c90aed9c5dde5c533076f6b74d1104d250cfc1ae7cb02a36
     attribution: "FLEURS dataset; see dataset card and paper"
     notes:
+      - The immutable source file and SHA-256 are verified by the committed 100-item benchmark manifest and summary.
       - Retain attribution and license notices with every published result.
       - Treat read-speech performance separately from conversational Persian.
