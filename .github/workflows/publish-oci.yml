@@ -381,7 +381,7 @@ jobs:
               fi
               sleep 2
             done
-            echo "Manifest digest for $ref was not readable after 6 attempts (last status $status)." >&2
+            echo "Manifest digest for $ref was not readable after $attempt attempts (last status $status)." >&2
             return "$status"
           }
 
