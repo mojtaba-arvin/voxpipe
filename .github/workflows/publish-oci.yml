@@ -65,7 +65,6 @@ jobs:
       RELEASE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.release_tag }}
       SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source_sha }}
       RELEASE_CANDIDATE_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || inputs.release_candidate_run_id }}
-      OCI_CANDIDATE_RUN_ID: ${{ github.event_name == 'workflow_run' && github.run_id || inputs.oci_candidate_run_id }}
       GATEWAY_REQUEST_ID: ${{ inputs.gateway_request_id || 'workflow_run' }}
       GHCR_OWNER: ${{ github.repository_owner }}
       GH_TOKEN: ${{ github.token }}
