@@ -179,16 +179,19 @@ Completion is backed by exact-head CI and post-merge CI. It does not establish p
 
 **M1 interpretation boundary:** Silver labels, synthetic templates, heuristic qrels, Common Voice read-speech and TTS overlap fixtures are pipeline evidence only. They do not establish human-reviewed Persian extraction/retrieval quality, natural conversational performance, medical readiness or production accuracy. Keep heavyweight evaluation workflows manual; no paid inference APIs or real customer data are permitted.
 
-## Phase 10 — Human Gold Upgrade Path (M2)
+## Phase 10 — Human Gold Upgrade Path (M2; not planned)
 
-**Goal:** Replace silver proxies with qualified human judgments and consented natural conversation evidence.
+**Decision (2026-11-27):** Human-gold annotation and natural-conversation acquisition are not planned as VoxPipe repository-delivery work under the current project scope. VP-0065–VP-0069 are cancelled, and Issues [#182](https://github.com/mojtaba-arvin/voxpipe/issues/182)–[#186](https://github.com/mojtaba-arvin/voxpipe/issues/186) were closed with explicit not-planned decisions because independent annotator recruitment, an approved human-judgment corpus, and consented natural Persian conversation are not available within the project's resources.
 
-- [ ] Recruit two independent Persian annotators and adjudicate disagreements; report Cohen's kappa (VP-0065–VP-0066 / issues #182–#183).
-- [ ] Collect human relevance judgments for retrieval queries and passages (VP-0067 / issue #184).
-- [ ] Acquire real Persian conversational audio with explicit informed consent, approved privacy/legal terms and bounded retention/access (VP-0068 / issue #185).
-- [ ] Validate diarization and overlap on that consented natural-audio set (VP-0069 / issue #186).
+- Do not present annotator recruitment, Cohen's kappa, human retrieval judgments, natural-conversation acquisition, or natural-audio diarization as active unchecked repository tasks or release gates.
+- Keep synthetic/template labels, heuristic qrels, read-speech, and generated overlap fixtures explicitly classified as silver or operational evidence; none is human gold.
+- Do not fabricate consent, annotators, judgments, or quality metrics, and do not substitute synthetic/read speech for natural conversation.
+- The umbrella quality issues [#32](https://github.com/mojtaba-arvin/voxpipe/issues/32), [#47](https://github.com/mojtaba-arvin/voxpipe/issues/47), and [#48](https://github.com/mojtaba-arvin/voxpipe/issues/48) may continue to track future quality goals; their status does not block repository milestones.
+- Phase 12's user-owned local corpus evaluation is a private BYOD workflow. User-provided references remain user-supplied evaluation material and do not become human-gold labels by virtue of running the evaluator.
 
-**M2 external blockers:** Recruiting annotators, securing participant consent, approving data handling and collecting human judgments require people and approvals outside repository automation. Do not fabricate those inputs, substitute synthetic/read speech, or close umbrella issues [#32](https://github.com/mojtaba-arvin/voxpipe/issues/32), [#47](https://github.com/mojtaba-arvin/voxpipe/issues/47), [#48](https://github.com/mojtaba-arvin/voxpipe/issues/48) until their actual evidence gates are met.
+See [Product direction and delivery plan](PRODUCT_DIRECTION_2026-12.md) for the current quality and data-governance boundaries. Reopen this phase only with separately funded annotation resources, approved corpus provenance, and explicit participant consent/privacy review.
+
+**Exit:** No Phase 10 repository milestone is active; current repository delivery proceeds through the operational gates in Phase 11 and the user-owned evaluation path in Phase 12.
 
 
 ---
