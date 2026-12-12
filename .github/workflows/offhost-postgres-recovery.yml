@@ -52,7 +52,7 @@ jobs:
           INSERT INTO recovery_probe(probe_id, payload)
           VALUES ('voxpipe-offhost-recovery-v1', 'synthetic-only-no-customer-data');
           SQL
-      - name: Produce custom-format PostgreSQL backup and checksum
+      - name: Produce SQL-format PostgreSQL backup and checksum
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         shell: bash
