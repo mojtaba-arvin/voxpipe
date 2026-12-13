@@ -241,7 +241,11 @@ def main() -> None:
             raise AssertionError("provider breaker state did not survive restore")
         if worker_state is None or worker_state[0] != "busy" or worker_state[1] is None:
             raise AssertionError("worker heartbeat state did not survive restore")
-        if erasure_state != ("accepted", session_id):
+        if (
+            erasure_state is None
+            or erasure_state[0] != "accepted"
+            or str(erasure_state[1]) != session_id
+        ):
             raise AssertionError("accepted erasure ledger state did not survive restore")
         if provider_retention_state != (
             "retained_by_policy", provider_request_id, "BACKUP_RESTORE_CI_RETENTION"
