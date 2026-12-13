@@ -85,6 +85,30 @@ def build_split_fingerprint(rows) -> str:
     return digest.hexdigest()
 
 
+def decode_audio(raw_audio, declared_duration, *, soundfile, numpy):
+    """Decode and validate one audio payload without writing it to disk."""
+    if not isinstance(raw_audio, bytes) or not raw_audio:
+        raise RuntimeError("test row does not expose immutable audio bytes")
+    try:
+        waveform, sample_rate = soundfile.read(
+            io.BytesIO(raw_audio), dtype="float32", always_2d=False
+        )
+    except Exception:
+        raise RuntimeError("test audio cannot be decoded") from None
+    waveform = numpy.asarray(waveform, dtype=numpy.float32)
+    if sample_rate != 16000 or waveform.ndim != 1 or waveform.size == 0:
+        raise RuntimeError("test audio is not non-empty mono 16 kHz audio")
+    duration_ms = round(waveform.size * 1000 / sample_rate)
+    if abs(duration_ms - round(float(declared_duration) * 1000)) > 100:
+        raise RuntimeError("audio duration does not match dataset metadata")
+    return waveform, duration_ms
+
+
+def validate_speaker_disjointness(validation_speakers, test_speakers) -> None:
+    if validation_speakers.intersection(test_speakers):
+        raise RuntimeError("validation and test splits contain overlapping speaker IDs")
+
+
 def _load_split(load_dataset, Audio, split: str):
     dataset = load_dataset(
         DATASET_ID,
@@ -143,6 +167,7 @@ def run(output_dir: Path) -> dict:
     inventory_rows: list[dict] = []
     fingerprint_rows: list[dict] = []
     total_audio_seconds = 0.0
+    seen_test_sample_ids: set[str] = set()
 
     for row in _load_split(load_dataset, Audio, "test"):
         sample_id = str(row.get("id", "")).strip()
@@ -154,22 +179,18 @@ def run(output_dir: Path) -> dict:
 
         if not sample_id or not speaker_id:
             raise RuntimeError("test row is missing its sample or speaker identifier")
+        if sample_id in seen_test_sample_ids:
+            raise RuntimeError("test split contains duplicate sample identifiers")
+        if len(seen_test_sample_ids) >= EXPECTED_TEST_ROWS:
+            raise RuntimeError("test split contains more rows than the pinned inventory")
+        seen_test_sample_ids.add(sample_id)
         if not isinstance(reference, str) or not reference.strip():
             raise RuntimeError("test row has an empty or invalid reference")
         if not isinstance(declared_duration, (int, float)) or declared_duration <= 0:
             raise RuntimeError("test row has invalid duration metadata")
-        if not isinstance(raw_audio, bytes) or not raw_audio:
-            raise RuntimeError("test row does not expose immutable audio bytes")
-
-        waveform, sample_rate = sf.read(
-            io.BytesIO(raw_audio), dtype="float32", always_2d=False
+        waveform, duration_ms = decode_audio(
+            raw_audio, declared_duration, soundfile=sf, numpy=np
         )
-        waveform = np.asarray(waveform, dtype=np.float32)
-        if sample_rate != 16000 or waveform.ndim != 1 or waveform.size == 0:
-            raise RuntimeError("test audio is not non-empty mono 16 kHz audio")
-        duration_ms = round(waveform.size * 1000 / sample_rate)
-        if abs(duration_ms - round(float(declared_duration) * 1000)) > 100:
-            raise RuntimeError("audio duration does not match dataset metadata")
 
         audio_sha256 = hashlib.sha256(raw_audio).hexdigest()
         reference_sha256 = hashlib.sha256(reference.encode("utf-8")).hexdigest()
@@ -211,9 +232,7 @@ def run(output_dir: Path) -> dict:
         expected_rows=EXPECTED_TEST_ROWS,
         expected_speakers=EXPECTED_TEST_SPEAKERS,
     )
-    overlap = validation_speakers.intersection(test_speakers)
-    if overlap:
-        raise RuntimeError("validation and test splits contain overlapping speaker IDs")
+    validate_speaker_disjointness(validation_speakers, test_speakers)
 
     metrics = score(scoring_rows)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -250,6 +269,11 @@ def run(output_dir: Path) -> dict:
             "vad_filter": True,
         },
         "metrics": metrics,
+        "execution": {
+            "completed_samples": len(scoring_rows),
+            "failed_samples": 0,
+            "rejected_samples": 0,
+        },
         "environment": {
             "python": sys.version,
             "platform": platform.platform(),

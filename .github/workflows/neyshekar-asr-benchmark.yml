@@ -46,7 +46,7 @@ jobs:
       - name: Validate aggregate result and exact inventory
         run: |
           set -euo pipefail
-          jq -e '.dataset.id == "shekar-ai/Neyshekar" and .dataset.revision == "30696ada746a66bb3047c984744b5ecfd60fe4e9" and .dataset.test_split.rows == 2149 and .dataset.test_split.speakers == 30 and .dataset.validation_split.rows == 1886 and .dataset.validation_split.speakers == 26 and .dataset.validation_test_speaker_overlap == 0 and .model.id == "Systran/faster-whisper-small" and .model.revision == "536b0662742c02347bc0e980a01041f333bce120" and .metrics.files == 2149 and (.dataset.test_split.split_fingerprint_sha256 | test("^[0-9a-f]{64}$")) and (.dataset.test_split.source_shard_sha256 | length == 4)' benchmark-results/neyshekar-v6-asr/summary.json >/dev/null
+          jq -e '.dataset.id == "shekar-ai/Neyshekar" and .dataset.revision == "30696ada746a66bb3047c984744b5ecfd60fe4e9" and .dataset.test_split.rows == 2149 and .dataset.test_split.speakers == 30 and .dataset.validation_split.rows == 1886 and .dataset.validation_split.speakers == 26 and .dataset.validation_test_speaker_overlap == 0 and .model.id == "Systran/faster-whisper-small" and .model.revision == "536b0662742c02347bc0e980a01041f333bce120" and .metrics.files == 2149 and .execution.completed_samples == 2149 and .execution.failed_samples == 0 and .execution.rejected_samples == 0 and (.dataset.test_split.split_fingerprint_sha256 | test("^[0-9a-f]{64}$")) and (.dataset.test_split.source_shard_sha256 | length == 4)' benchmark-results/neyshekar-v6-asr/summary.json >/dev/null
       - name: Attach immutable workflow provenance
         env:
           SOURCE_COMMIT: ${{ github.sha }}

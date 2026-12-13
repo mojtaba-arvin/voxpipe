@@ -11,6 +11,30 @@ BENCHMARK = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BENCHMARK)
 
 
+class FakeWaveform:
+    ndim = 1
+    size = 16000
+
+
+class FakeNumpy:
+    float32 = object()
+
+    @staticmethod
+    def asarray(values, dtype=None):
+        return values
+
+
+class FakeSoundFile:
+    sample_rate = 16000
+    failure = False
+
+    @classmethod
+    def read(cls, stream, dtype, always_2d):
+        if cls.failure:
+            raise ValueError("private decoder detail")
+        return FakeWaveform(), cls.sample_rate
+
+
 class NeyshekarASRBenchmarkTests(unittest.TestCase):
     def test_dataset_and_model_revisions_are_immutable(self):
         self.assertEqual(BENCHMARK.DATASET_REVISION, "30696ada746a66bb3047c984744b5ecfd60fe4e9")
@@ -61,6 +85,57 @@ class NeyshekarASRBenchmarkTests(unittest.TestCase):
                 rows, expected_rows=2, expected_speakers=3
             )
 
+    def test_audio_decoder_validates_bytes_shape_rate_and_duration(self):
+        waveform, duration_ms = BENCHMARK.decode_audio(
+            b"audio-fixture",
+            1.0,
+            soundfile=FakeSoundFile,
+            numpy=FakeNumpy,
+        )
+        self.assertIsInstance(waveform, FakeWaveform)
+        self.assertEqual(duration_ms, 1000)
+
+        with self.assertRaisesRegex(RuntimeError, "immutable audio bytes"):
+            BENCHMARK.decode_audio(
+                b"",
+                1.0,
+                soundfile=FakeSoundFile,
+                numpy=FakeNumpy,
+            )
+
+        FakeSoundFile.sample_rate = 8000
+        with self.assertRaisesRegex(RuntimeError, "16 kHz"):
+            BENCHMARK.decode_audio(
+                b"audio-fixture",
+                1.0,
+                soundfile=FakeSoundFile,
+                numpy=FakeNumpy,
+            )
+        FakeSoundFile.sample_rate = 16000
+
+        with self.assertRaisesRegex(RuntimeError, "duration"):
+            BENCHMARK.decode_audio(
+                b"audio-fixture",
+                2.0,
+                soundfile=FakeSoundFile,
+                numpy=FakeNumpy,
+            )
+
+        FakeSoundFile.failure = True
+        with self.assertRaisesRegex(RuntimeError, "cannot be decoded"):
+            BENCHMARK.decode_audio(
+                b"audio-fixture",
+                1.0,
+                soundfile=FakeSoundFile,
+                numpy=FakeNumpy,
+            )
+        FakeSoundFile.failure = False
+
+    def test_speaker_disjointness_fails_closed(self):
+        BENCHMARK.validate_speaker_disjointness({"a", "b"}, {"c"})
+        with self.assertRaisesRegex(RuntimeError, "overlapping speaker"):
+            BENCHMARK.validate_speaker_disjointness({"a", "b"}, {"b", "c"})
+
     def test_split_fingerprint_is_order_independent(self):
         rows = [
             {
@@ -99,6 +174,7 @@ class NeyshekarASRBenchmarkTests(unittest.TestCase):
         self.assertNotIn('"hypotheses.jsonl"', source)
         self.assertIn('"train_split_downloaded": False', source)
         self.assertIn("No speaker identification is attempted", source)
+        self.assertIn('"failed_samples": 0', source)
 
 
 if __name__ == "__main__":
