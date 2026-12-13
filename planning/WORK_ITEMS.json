@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-12T18:57:00Z",
+  "updated_at": "2026-12-13T01:50:00Z",
   "items": [
     {
       "id": "VP-0001",
@@ -1972,6 +1972,30 @@
         "Original Publisher run #48944461157 on release source 44bdc6be5827c5574b0e4707f20aba04fdb97c0d passed candidate builds, strict API/worker multi-architecture scans, digest-based Compose smoke, three CycloneDX SBOMs and all three provenance attestations; it failed only during immutable tag digest readback.",
         "Recovery Publisher run #48948133524 completed successfully: rescans and digest-based Compose smoke passed, SBOMs were generated, prior provenance attestations were verified, immutable version/commit tags were promoted and GitHub Release v0.1.3 was published.",
         "Release v0.1.3 source commit 44bdc6be5827c5574b0e4707f20aba04fdb97c0d; API index sha256:c6b8d661f5f272f0356ec8c4ded207efe2623db797914abac1336d677f22b23e; worker index sha256:959a7b11cb190b36e681b24887641952bd53021b24376276fd5425e9edbbb3dc; PostgreSQL/pgvector index sha256:edd89c512b82a1d7d42dd10ac99d8a92f0dc9635b867c0ef75e7ac67ee61084b. Issues #326 and #286 closed after evidence read-back."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0080",
+      "title": "Validate full public Neyshekar V6.0 ASR test split (issue #429)",
+      "phase": 2,
+      "priority": 80,
+      "status": "in_progress",
+      "depends_on": [
+        "VP-0022"
+      ],
+      "acceptance_criteria": [
+        "Acquire only the immutable V6.0 validation and test splits; verify all 2,149 test rows, 30 speakers, unique sample IDs, non-empty references/audio, 16 kHz mono decoding, and declared duration consistency.",
+        "Record SHA-256 for each of the four test Parquet shards and a deterministic aggregate test-split fingerprint; do not claim a Zenodo archive checksum when the archive was not downloaded.",
+        "Verify validation/test speaker disjointness and disclose that the train split is not downloaded; rely on the upstream V6.0 split contract for train/test separation.",
+        "Run the local Faster-Whisper Small CPU adapter at an immutable model revision and report aggregate raw/normalized WER/CER, RTF, latency, runtime, and failures.",
+        "Keep audio, references, hypotheses, sample identifiers, and speaker identifiers out of repository files, logs, and CI artifacts; publish only aggregate provenance and metrics.",
+        "Add deterministic tests for revision pins, inventory cardinality, duplicate/missing identifiers, split fingerprint stability, and aggregate-only artifact policy.",
+        "Exact-head CI passes and the main-branch benchmark workflow records a terminal result before the roadmap item is marked done."
+      ],
+      "evidence": [
+        "2026-12-13: Issue #429 created after confirming no existing issue tracked the full ASR split. The upstream dataset card identifies V6.0 as CC0-1.0 with 2,149 test rows/30 speakers and 1,886 validation rows/26 speakers.",
+        "Implementation branch test/issue-429-neyshekar-v6-asr-evaluation created from protected main dd768e1433255b7de80bedf382db8374f571872a."
       ],
       "blocked_reason": null
     }

@@ -1,0 +1,67 @@
+name: Neyshekar V6 full Persian ASR benchmark
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/run_neyshekar_asr_benchmark.py"
+      - "scripts/benchmark_stt.py"
+      - "tests/test_neyshekar_asr_benchmark.py"
+      - "benchmarks/corpora/persian.yaml"
+      - "requirements-benchmark.txt"
+      - ".github/workflows/neyshekar-asr-benchmark.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neyshekar-v6-asr-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: Faster-Whisper Small on all 2,149 pinned V6.0 test clips
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: "4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version-file: ".python-version"
+      - name: Install local CPU benchmark dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements-benchmark.txt
+          python -m pip check
+      - name: Run complete pinned Neyshekar V6.0 ASR test split
+        run: python scripts/run_neyshekar_asr_benchmark.py --output-dir benchmark-results/neyshekar-v6-asr
+      - name: Validate aggregate result and exact inventory
+        run: |
+          set -euo pipefail
+          jq -e '.dataset.id == "shekar-ai/Neyshekar" and .dataset.revision == "30696ada746a66bb3047c984744b5ecfd60fe4e9" and .dataset.test_split.rows == 2149 and .dataset.test_split.speakers == 30 and .dataset.validation_split.rows == 1886 and .dataset.validation_split.speakers == 26 and .dataset.validation_test_speaker_overlap == 0 and .model.id == "Systran/faster-whisper-small" and .model.revision == "536b0662742c02347bc0e980a01041f333bce120" and .metrics.files == 2149 and .execution.completed_samples == 2149 and .execution.failed_samples == 0 and .execution.rejected_samples == 0 and (.dataset.test_split.split_fingerprint_sha256 | test("^[0-9a-f]{64}$")) and (.dataset.test_split.source_shard_sha256 | length == 4)' benchmark-results/neyshekar-v6-asr/summary.json >/dev/null
+      - name: Attach immutable workflow provenance
+        env:
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SOURCE_RUN_ID: ${{ github.run_id }}
+          SOURCE_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          summary=benchmark-results/neyshekar-v6-asr/summary.json
+          jq --arg commit "$SOURCE_COMMIT" --arg run "$SOURCE_RUN" --arg run_id "$SOURCE_RUN_ID" --arg attempt "$SOURCE_RUN_ATTEMPT" '. + {provenance: {source_commit: $commit, source_run: $run, source_run_id: ($run_id | tonumber), source_run_attempt: ($attempt | tonumber)}}' "$summary" > "$summary.tmp"
+          mv "$summary.tmp" "$summary"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: neyshekar-v6-asr-aggregate
+          path: benchmark-results/neyshekar-v6-asr/summary.json
+          if-no-files-found: warn
+          retention-days: 30
