@@ -1995,7 +1995,6 @@
       ],
       "evidence": [
         "2026-12-13: Issue #429 created after confirming no existing issue tracked the full ASR split. The upstream dataset card identifies V6.0 as CC0-1.0 with 2,149 test rows/30 speakers and 1,886 validation rows/26 speakers.",
-        "2026-12-13 live branch/PR audit: the previously recorded implementation branch is absent; the only branch after PR #432 merge is protected main. Issue #429 remains open and no full-split exact-head benchmark result exists. Re-establish a task branch before implementation.",
         "2026-12-13 live inventory review: benchmark implementation (`scripts/run_neyshekar_asr_benchmark.py`), deterministic tests, pinned dataset/model revisions, and `.github/workflows/neyshekar-asr-benchmark.yml` with `workflow_dispatch` are already on main. No feature branch is needed for execution; the terminal full-split workflow result is still outstanding."
       ],
       "blocked_reason": null
