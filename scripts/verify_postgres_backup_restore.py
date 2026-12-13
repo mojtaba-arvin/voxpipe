@@ -362,8 +362,8 @@ def main() -> None:
                 or final_erasure != ("completed",)
                 or final_provider_retention != ("retained_by_policy",)
                 or tombstone is None
-                or tombstone["payload"].get("erasure_id") != erasure_id
-                or "asset_id" in tombstone["payload"]
+                or tombstone[0].get("erasure_id") != erasure_id
+                or "asset_id" in tombstone[0]
             ):
                 raise AssertionError("restored erasure replay, tombstone or tenant RLS invariants failed")
 
