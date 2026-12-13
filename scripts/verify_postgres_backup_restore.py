@@ -81,7 +81,7 @@ def _grant_application_role(connection) -> None:
         "ingestion_jobs, ingestion_upload_leases, ingestion_audit_events, ingestion_erasures, ingestion_worker_heartbeats TO voxpipe_app"
     )
     connection.execute(
-        "GRANT SELECT ON ingestion_provider_retention_events TO voxpipe_app"
+        "GRANT SELECT ON ingestion_provider_retention_events, legal_holds TO voxpipe_app"
     )
     connection.execute(
         "GRANT SELECT, INSERT ON transcripts, transcript_speakers, transcript_segments, "
