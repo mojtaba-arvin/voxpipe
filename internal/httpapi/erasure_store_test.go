@@ -28,3 +28,48 @@ func TestAggregateProviderRetentionStatePreservesDeletionOutcomes(t *testing.T) 
         })
     }
 }
+
+
+func TestErasureResponseNeverClaimsEndToEndCompletionWhileBackupRetentionIsUnknown(t *testing.T) {
+    requestedAt := "2026-12-13T00:00:00Z"
+    completedAt := "2026-12-13T00:01:00Z"
+    resolvedHold := map[string]any{
+        "state": "not_required",
+        "reason_code": "NO_APPLICABLE_HOLD",
+        "evidence_source": "test_registry",
+    }
+
+    for _, providerState := range []string{"verified_deleted", "not_required", "retained_by_policy"} {
+        t.Run(providerState, func(t *testing.T) {
+            result := erasureResponse(
+                "erasure-id",
+                "session-id",
+                "completed",
+                &requestedAt,
+                &completedAt,
+                1,
+                "",
+                []map[string]any{},
+                providerState,
+                resolvedHold,
+                resolvedHold,
+            )
+            if result["local_state"] != "completed" {
+                t.Fatalf("local_state = %v, want completed", result["local_state"])
+            }
+            if result["end_to_end_state"] != "retention_exception" {
+                t.Fatalf("end_to_end_state = %v, want retention_exception", result["end_to_end_state"])
+            }
+            backup, ok := result["backup_retention"].(map[string]any)
+            if !ok {
+                t.Fatalf("backup_retention has unexpected type: %T", result["backup_retention"])
+            }
+            if backup["state"] != "unknown" {
+                t.Fatalf("backup_retention.state = %v, want unknown", backup["state"])
+            }
+            if backup["reason_code"] != "NO_CONFIGURED_BACKUP_EXPIRY_POLICY" {
+                t.Fatalf("backup_retention.reason_code = %v", backup["reason_code"])
+            }
+        })
+    }
+}

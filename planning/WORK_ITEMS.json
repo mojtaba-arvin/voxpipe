@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-13T01:50:00Z",
+  "updated_at": "2026-12-13T02:05:00Z",
   "items": [
     {
       "id": "VP-0001",
@@ -1996,6 +1996,30 @@
       "evidence": [
         "2026-12-13: Issue #429 created after confirming no existing issue tracked the full ASR split. The upstream dataset card identifies V6.0 as CC0-1.0 with 2,149 test rows/30 speakers and 1,886 validation rows/26 speakers.",
         "Implementation branch test/issue-429-neyshekar-v6-asr-evaluation created from protected main dd768e1433255b7de80bedf382db8374f571872a."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0081",
+      "title": "Verify erasure and provider-retention ledgers survive backup restore (issue #431)",
+      "phase": 11,
+      "priority": 81,
+      "status": "in_progress",
+      "depends_on": [
+        "VP-0075",
+        "VP-0076"
+      ],
+      "acceptance_criteria": [
+        "A disposable backup fixture contains an accepted tenant-scoped erasure and an immutable provider-retention event before backup.",
+        "Both records and their exact states/references survive PostgreSQL backup/restore.",
+        "Forced RLS metadata survives restore and the restored application role sees the records only for the owning tenant.",
+        "Go API tests prove local completion never becomes end-to-end completion while backup retention is unknown, even when provider deletion is verified or not required.",
+        "Exact-head repository validation and PostgreSQL backup/restore runtime integration pass.",
+        "No production backup expiry, S3 provider expiry, off-host recovery, or provider deletion guarantee is inferred from synthetic CI evidence."
+      ],
+      "evidence": [
+        "2026-12-13: Issue #431 created to deliver the repository-verifiable cross-class restore/erasure consistency slice previously tracked under #327.",
+        "Implementation branch test/issue-431-backup-erasure-restore-consistency created from protected main 5ed471b98854a372847358edfb5f862c9835b507."
       ],
       "blocked_reason": null
     }
