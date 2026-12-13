@@ -7,13 +7,20 @@ hard-coded voxpipe_restore target.
 """
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
+import tempfile
 from urllib.parse import unquote, urlsplit, urlunsplit
 from uuid import uuid4
 
 import psycopg
+
+from voxpipe.ingestion.postgres import PostgresIngestionRepository
+from voxpipe.ingestion.recovery import IngestionOrphanReconciler
+from voxpipe.storage.local import LocalFilesystemObjectStore
+from voxpipe.storage.ports import ObjectNotFoundError
 
 
 SOURCE_DATABASE = "voxpipe_test"
@@ -111,6 +118,10 @@ def main() -> None:
     session_id, erasure_id = str(uuid4()), str(uuid4())
     asset_id, transcript_id = str(uuid4()), str(uuid4())
     provider_request_id = f"request-{uuid4()}"
+    object_key = f"tenant/{tenant_id}/assets/{asset_id}/source"
+    object_dir = tempfile.TemporaryDirectory(prefix="voxpipe-backup-restore-objects-")
+    object_store = LocalFilesystemObjectStore(object_dir.name)
+    object_store.put(object_key, io.BytesIO(b"synthetic backup restore object"))
 
     with psycopg.connect(admin_dsn) as connection:
         connection.execute(
@@ -135,10 +146,30 @@ def main() -> None:
             "VALUES (%s, %s, 'busy', now() - interval '2 minutes', now() - interval '1 minute', now() - interval '1 minute')",
             (tenant_id, worker_id),
         )
+        session_payload = {
+            "schema_version": "1.0.0",
+            "session_id": session_id,
+            "tenant_id": tenant_id,
+            "idempotency_key": f"backup-restore-session-{session_id}",
+            "asset_id": asset_id,
+            "state": "completed",
+            "updated_at": "2026-12-13T00:00:00Z",
+        }
+        asset_payload = {
+            "asset_id": asset_id,
+            "tenant_id": tenant_id,
+            "session_id": session_id,
+            "storage": {"object_key": object_key},
+            "updated_at": "2026-12-13T00:00:00Z",
+        }
         connection.execute(
             "INSERT INTO ingestion_sessions (session_id, tenant_id, idempotency_key, state, payload) "
-            "VALUES (%s, %s, %s, 'completed', '{}'::jsonb)",
-            (session_id, tenant_id, f"backup-restore-session-{session_id}"),
+            "VALUES (%s, %s, %s, 'completed', %s::jsonb)",
+            (session_id, tenant_id, session_payload["idempotency_key"], json.dumps(session_payload)),
+        )
+        connection.execute(
+            "INSERT INTO audio_assets (asset_id, tenant_id, payload) VALUES (%s, %s, %s::jsonb)",
+            (asset_id, tenant_id, json.dumps(asset_payload)),
         )
         connection.execute(
             "INSERT INTO ingestion_erasures "
@@ -259,6 +290,24 @@ def main() -> None:
         ):
             raise AssertionError("forced row-level security did not survive restore")
 
+        # The database backup does not contain object bytes. Simulate the independent
+        # media object still existing after a database restore, then replay the
+        # restored accepted erasure through the normal tenant-scoped reconciler.
+        reconciler = IngestionOrphanReconciler(
+            repository=PostgresIngestionRepository(restore_app_dsn),
+            object_store=object_store,
+            staging_root=None,
+        )
+        reconciliation = reconciler.run(tenant_id=tenant_id, limit=10)
+        if reconciliation.erasure_completed != 1 or reconciliation.erasure_errors != 0:
+            raise AssertionError("restored accepted erasure was not safely reconciled")
+        try:
+            object_store.head(object_key)
+        except ObjectNotFoundError:
+            pass
+        else:
+            raise AssertionError("restored erasure left the independent media object present")
+
         with psycopg.connect(restore_app_dsn) as connection:
             connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_id,))
             visible = connection.execute(
@@ -275,6 +324,20 @@ def main() -> None:
                 "WHERE asset_id = %s AND provider_request_id = %s",
                 (asset_id, provider_request_id),
             ).fetchone()[0]
+            visible_asset = connection.execute(
+                "SELECT count(*) FROM audio_assets WHERE asset_id = %s", (asset_id,)
+            ).fetchone()[0]
+            tombstone = connection.execute(
+                "SELECT payload FROM ingestion_sessions WHERE session_id = %s", (session_id,)
+            ).fetchone()
+            final_erasure = connection.execute(
+                "SELECT state FROM ingestion_erasures WHERE erasure_id = %s", (erasure_id,)
+            ).fetchone()
+            final_provider_retention = connection.execute(
+                "SELECT status FROM ingestion_provider_retention_events "
+                "WHERE asset_id = %s AND provider_request_id = %s",
+                (asset_id, provider_request_id),
+            ).fetchone()
             connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (other_tenant_id,))
             hidden = connection.execute(
                 "SELECT count(*) FROM workflow_runs WHERE workflow_id = %s", (workflow_id,)
@@ -295,16 +358,24 @@ def main() -> None:
                 or visible_worker != 1 or hidden_worker != 0
                 or visible_erasure != 1 or hidden_erasure != 0
                 or visible_provider_retention != 1 or hidden_provider_retention != 0
+                or visible_asset != 0
+                or final_erasure != ("completed",)
+                or final_provider_retention != ("retained_by_policy",)
+                or tombstone is None
+                or tombstone["payload"].get("erasure_id") != erasure_id
+                or "asset_id" in tombstone["payload"]
             ):
-                raise AssertionError("restored workflow, erasure or retention rows violate tenant RLS isolation")
+                raise AssertionError("restored erasure replay, tombstone or tenant RLS invariants failed")
 
         print(
-            "PostgreSQL backup/restore rehearsal passed: workflow run/step, provider breaker, "
-            "worker heartbeat, accepted erasure, retained provider evidence, forced RLS and tenant visibility survived restore."
+            "PostgreSQL backup/restore rehearsal passed: accepted erasure survived restore, "
+            "replayed through the normal reconciler, deleted the independent media object and asset row, "
+            "retained provider evidence, and preserved tenant RLS isolation."
         )
     finally:
         with psycopg.connect(admin_dsn, autocommit=True) as connection:
             connection.execute(f"DROP DATABASE IF EXISTS {RESTORE_DATABASE} WITH (FORCE)")
+        object_dir.cleanup()
 
 
 if __name__ == "__main__":
