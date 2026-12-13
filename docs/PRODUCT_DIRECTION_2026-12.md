@@ -21,7 +21,7 @@ It does **not** own end-user accounts, mobile device registration, recording-lib
 - Synthetic fixtures, silver labels, read speech, runtime smoke, and model-load checks must never be described as human-gold or natural-conversation quality.
 - No medical/regulated accuracy, universal Persian ASR, or production-readiness claim without the relevant independent evidence.
 
-## Current evidence snapshot (2026-12-12)
+## Current evidence snapshot (2026-12-13)
 
 - Trusted full-archive Common Voice Persian 27.0 run [#46998678744](https://github.com/mojtaba-arvin/voxpipe/actions/runs/46998678744) succeeded on the synchronized PR #248 head `5092676595317c623752500df873a9417626c08d`; aggregate artifact ID `15672694080` contains only four JSON files.
 - Independent SpeechBrain LID accepted 50/50 selected clips; Qwen3-ASR produced 50/50 non-empty hypotheses. The bounded model-filtered scripted-read-speech baseline is WER `0.740741` and CER `0.341772`. These high error rates are diagnostic execution evidence, not a quality pass, representative population estimate, human-gold score, or production-quality claim.
@@ -30,7 +30,7 @@ It does **not** own end-user accounts, mobile device registration, recording-lib
 - The dedicated human-gold read-speech pilot (#279/#302) was explicitly closed as not planned. Human annotation is not a VoxPipe delivery requirement; no human-gold accuracy claim is made.
 - Local tenant-scoped erasure #304 is complete. PR #322 merged as `98e3aeb4c0e1407692696c4f0c03dfb4a64eb60b`, adding separate provider/backup/legal-hold state reporting. Issue #312 is closed after the provider capability inventory and truthful provider-erasure status contract were completed. This does not claim provider-side deletion or backup expiry; production backup and recovery evidence remains separately tracked in #327/#339/#362.
 - OCI security remediation VP-0079 / #326 is complete. Protected-main preflight [#48788982784](https://github.com/mojtaba-arvin/voxpipe/actions/runs/48788982784) verified all eight API/worker/PostgreSQL/BusyBox × amd64/arm64 reports with correct platform metadata and zero fixable HIGH/CRITICAL findings. Protected `v0.1.3` publication completed in Publisher recovery [#48948133524](https://github.com/mojtaba-arvin/voxpipe/actions/runs/48948133524); release [v0.1.3](https://github.com/mojtaba-arvin/voxpipe/releases/tag/v0.1.3) includes the OCI manifest, CycloneDX SBOMs, checksums and binary artifacts. Issues #286 and #326 are closed.
-- Issue #282 is closed after branch reconciliation. The branch-lifecycle inventory before this documentation change contained only protected `main`; merged PR head refs were not retained.
+- PR [#432](https://github.com/mojtaba-arvin/voxpipe/pull/432) merged as `a3ea9e62abc63afea793f715c10ad996eeb958e1`. Exact-head repository validation [#49054742654](https://github.com/mojtaba-arvin/voxpipe/actions/runs/49054742654) and runtime integration [#49054742600](https://github.com/mojtaba-arvin/voxpipe/actions/runs/49054742600) passed on `6fe72e6281d4b04a5971536ab3dcad511e0def2a`; synthetic restore verified tenant-scoped erasure replay, independent media-object deletion, provider-retention preservation and forced RLS. This is repository CI evidence only; it does not prove production expiry, off-host recovery, Object Lock, recovery-key escrow or RPO/RTO. Issue #431 is closed; parent #327 remains open for production evidence. The post-merge live branch inventory contains only protected `main`.
 
 ## Delivery roadmap
 
@@ -74,7 +74,9 @@ Do not prioritize a Rust rewrite or Ghif-specific integration before measured ev
 | #286 | OCI distribution | Closed after protected `v0.1.3` publication, registry digest read-back, digest-based Compose smoke, SBOM and provenance verification |
 | #304 | Tenant-scoped local erasure | Complete; PR #318 merged and local deletion verified |
 | #312 | Provider erasure capability inventory | Closed; provider capability/status contract is complete. No provider deletion or backup-expiry guarantee is claimed; see #327/#339/#362 for operational evidence gates |
-| #327 | Cross-class backup/erasure consistency | Open; depends on object-storage expiry and off-host recovery evidence; keep backup disposition unknown/retained_by_policy |
+| #327 | Cross-class backup/erasure consistency | Repository synthetic restore/erasure slice merged in PR #432; remains open only for production object-storage expiry and off-host recovery evidence. Keep backup disposition unknown/retained_by_policy |
+| #429 | Full Neyshekar V6.0 ASR test split | Open; pinned public read-speech benchmark not yet fully validated/executed; no current implementation branch or exact-head full-split result |
+| #431 | Synthetic cross-class restore/erasure consistency | Closed by PR #432 after exact-head repository and runtime integration checks passed; no production guarantee inferred |
 | #339 | Object-storage backup and expiry | Open; disposable Silo coverage is complete, but production replication, immutability, key recovery and actual expiry require target-operator evidence |
 | #361 | pgBackRest scheduling and health | Repository scheduler/health implementation is complete; deferred for owner-approved off-host setup and representative-volume RPO/RTO drills |
 | #362 | Off-host pgBackRest S3 recovery | Deferred until an approved isolated S3-compatible target and separately managed recovery material are supplied |
