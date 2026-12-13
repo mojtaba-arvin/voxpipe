@@ -1,4 +1,5 @@
 name: Neyshekar V6 full Persian ASR benchmark
+run-name: Neyshekar V6 full Persian ASR benchmark / ${{ inputs.gateway_request_id || github.sha }}
 
 on:
   push:
@@ -11,6 +12,12 @@ on:
       - "requirements-benchmark.txt"
       - ".github/workflows/neyshekar-asr-benchmark.yml"
   workflow_dispatch:
+    inputs:
+      gateway_request_id:
+        description: Gateway request ID for exact workflow-run correlation
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
