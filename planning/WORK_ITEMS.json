@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-13T19:00:00Z",
+  "updated_at": "2026-12-13T19:15:00Z",
   "items": [
     {
       "id": "VP-0001",
@@ -2024,6 +2024,30 @@
         "2026-12-13: Issue #431 created to deliver the repository-verifiable cross-class restore/erasure consistency slice previously tracked under #327.",
         "Implementation branch test/issue-431-backup-erasure-restore-consistency created from protected main 5ed471b98854a372847358edfb5f862c9835b507.",
         "PR #432 merged to protected main as a3ea9e62abc63afea793f715c10ad996eeb958e1. Exact-head repository validation run #49054742654 and runtime integration run #49054742600 passed on 6fe72e6281d4b04a5971536ab3dcad511e0def2a; backup/restore, pgBackRest PITR, Go/Python PostgreSQL, S3 integration and guided quickstart checks succeeded. Synthetic restore replay deleted the independent media object and asset metadata, retained provider-retention evidence, and preserved tenant RLS. Production S3 expiry, off-host recovery, Object Lock, recovery-key escrow and RPO/RTO remain unproven."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0082",
+      "title": "Exercise encrypted pgBackRest PITR against disposable versioned Silo (issue #362)",
+      "phase": 11,
+      "priority": 82,
+      "status": "review",
+      "depends_on": [
+        "VP-0075",
+        "VP-0077"
+      ],
+      "acceptance_criteria": [
+        "The CI workflow provisions a run-scoped disposable PGSTY Silo bucket and enables bucket versioning without production credentials or paid external resources.",
+        "The existing encrypted pgBackRest PITR rehearsal can target the S3-compatible repository through a CI-only network overlay while the local POSIX default remains unchanged.",
+        "A full backup and WAL archive are written to Silo; restore on an isolated volume reaches a pre-target timestamp and excludes a post-target write.",
+        "The workflow cleans up the disposable Silo service and the Compose project removes its volumes on success or failure.",
+        "Documentation distinguishes disposable Silo integration evidence from production Object Lock, replication, independent key escrow, elapsed provider expiry, and representative RPO/RTO."
+      ],
+      "evidence": [
+        "Implementation branch test/issue-362-silo-pgbackrest-pitr created from protected main 1f08454844cb97876ab0da813665ef6ec09fb5bb.",
+        "Adds a CI-only Compose host-gateway overlay, an opt-in S3 repository mode in scripts/verify_pgbackrest_pitr.py, a versioned per-run Silo bucket rehearsal in .github/workflows/validate.yml, and the explicit evidence boundary in docs/operations/postgres-backup-restore.md.",
+        "Exact-head CI and runtime execution are pending; do not mark done until the Silo-backed backup/restore and all required repository checks pass."
       ],
       "blocked_reason": null
     }
