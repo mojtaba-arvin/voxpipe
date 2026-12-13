@@ -178,10 +178,8 @@ jobs:
               expires_at="$(printf '%s\n' "$artifact_line" | cut -d '|' -f3)"
               if [[ "$expired" == "true" ]]; then
                 echo "PASS: $expected_name is marked expired by GitHub Actions."
-              elif [[ -n "$expires_at" ]] && (( $(date -u -d "$expires_at" +%s) <= now )); then
-                echo "PASS: $expected_name has passed its expiry timestamp."
               else
-                echo "FAIL: $expected_name remains available beyond the configured seven-day retention window (expires_at=$expires_at)." >&2
+                echo "FAIL: $expected_name is still listed and not marked expired (expires_at=$expires_at); an elapsed timestamp alone is not expiry evidence." >&2
                 exit 1
               fi
             fi
@@ -196,7 +194,7 @@ jobs:
             if (( checked == 0 )); then
               echo "- Result: no artifact has crossed the eight-day observation threshold yet; expiry proof is pending."
             else
-              echo "- Result: every matured artifact was marked expired or absent from the Actions artifact API."
+              echo "- Result: every matured artifact was explicitly marked expired by GitHub Actions or was absent from the Actions artifact API."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
