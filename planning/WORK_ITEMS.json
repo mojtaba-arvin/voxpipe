@@ -1980,7 +1980,7 @@
       "title": "Validate full public Neyshekar V6.0 ASR test split (issue #429)",
       "phase": 2,
       "priority": 80,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0022"
       ],
@@ -1995,7 +1995,8 @@
       ],
       "evidence": [
         "2026-12-13: Issue #429 created after confirming no existing issue tracked the full ASR split. The upstream dataset card identifies V6.0 as CC0-1.0 with 2,149 test rows/30 speakers and 1,886 validation rows/26 speakers.",
-        "2026-12-13 live inventory review: benchmark implementation (`scripts/run_neyshekar_asr_benchmark.py`), deterministic tests, pinned dataset/model revisions, and `.github/workflows/neyshekar-asr-benchmark.yml` with `workflow_dispatch` are already on main. No feature branch is needed for execution; the terminal full-split workflow result is still outstanding."
+        "2026-12-13 live inventory review: benchmark implementation (`scripts/run_neyshekar_asr_benchmark.py`), deterministic tests, pinned dataset/model revisions, and `.github/workflows/neyshekar-asr-benchmark.yml` with `workflow_dispatch` are already on main. No feature branch is needed for execution; the terminal full-split workflow result is still outstanding.",
+        "2026-12-13: Main benchmark run #49111327250 completed successfully on b6c47f2a3b32dc957eb54c85bc5ed6199cb25faa. Aggregate-only artifact 16678830167 (SHA-256 4855486521778aac9dbc3447233200ceeb3feff01ca03eaf40a9169d357ebe03) verifies 2,149/2,149 test samples, 30 test speakers, 1,886 validation rows / 26 speakers, zero validation/test speaker overlap, four pinned test-shard SHA-256 values, and split fingerprint 028f379ceb31ae11004d3fd6ffb3e6f93d3f938cbac55f4dcbd69753da880629. All samples decoded as non-empty mono 16 kHz audio with duration metadata within 100 ms; IDs/references were validated and no failures/rejections occurred. Faster-Whisper Small CPU/INT8 revision 536b0662742c02347bc0e980a01041f333bce120: normalized WER 0.6122259, CER 0.2011010, raw WER 0.7164583, CER 0.2225425, RTF 0.3360803, p50/p95 latency 2.0454s/3.1122s. Train split not downloaded; train/test disjointness relies on the upstream V6.0 split contract. Aggregate-only artifact contains no per-item audio, references, hypotheses, sample IDs or speaker IDs. Exact-head PR CI #49111252823 and main validation #49111327393 passed."
       ],
       "blocked_reason": null
     },
