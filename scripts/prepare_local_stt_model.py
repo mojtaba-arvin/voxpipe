@@ -8,7 +8,13 @@ from pathlib import Path
 MODEL_REPOSITORY = "Systran/faster-whisper-tiny"
 MODEL_REVISION = "d90ca5fe260221311c53c58e660288d3deb8d356"
 MODEL_DIRECTORY = "faster-whisper-tiny"
-REQUIRED_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
+REQUIRED_FILE_SIZES = {
+    "config.json": 2249,
+    "model.bin": 75538270,
+    "tokenizer.json": 2203239,
+    "vocabulary.txt": 459861,
+}
+REQUIRED_FILES = tuple(REQUIRED_FILE_SIZES)
 
 
 def prepare_local_model(cache_root: str | Path, downloader=None) -> Path:
@@ -38,7 +44,10 @@ def prepare_local_model(cache_root: str | Path, downloader=None) -> Path:
         local_dir=str(target),
         allow_patterns=list(REQUIRED_FILES),
     )
-    missing = [name for name in REQUIRED_FILES if not (target / name).is_file() or (target / name).stat().st_size <= 0]
+    missing = [
+        name for name, expected_size in REQUIRED_FILE_SIZES.items()
+        if not (target / name).is_file() or (target / name).stat().st_size != expected_size
+    ]
     if missing:
         shutil.rmtree(target, ignore_errors=True)
         raise RuntimeError("pinned local STT model download is incomplete: " + ", ".join(missing))
@@ -48,7 +57,10 @@ def prepare_local_model(cache_root: str | Path, downloader=None) -> Path:
 
 
 def _complete(target: Path) -> bool:
-    return all((target / name).is_file() and (target / name).stat().st_size > 0 for name in REQUIRED_FILES)
+    return all(
+        (target / name).is_file() and (target / name).stat().st_size == expected_size
+        for name, expected_size in REQUIRED_FILE_SIZES.items()
+    )
 
 
 def main() -> int:
