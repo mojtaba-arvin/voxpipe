@@ -54,6 +54,8 @@ class WorkflowWorkerRuntimeTests(unittest.TestCase):
         worker.assert_called_once()
         self.assertEqual(runtime.tenant_id, "11111111-1111-4111-8111-111111111111")
         self.assertEqual(runtime.poll_interval_seconds, 1.0)
+        self.assertEqual(runtime.scheduler_interval_seconds, 2.0)
+        self.assertIsNotNone(runtime.scheduler)
 
     def test_requires_database_tenant_and_object_store_configuration(self):
         with self.assertRaisesRegex(ValueError, "VOXPIPE_WORKFLOW_DATABASE_DSN"):
