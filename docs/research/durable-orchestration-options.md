@@ -1,7 +1,8 @@
 # Durable Workflow and Agent Orchestration Options
 
-**Research checked:** 2026-11-19  
-**Status:** Comparative research; no runtime selected yet.
+**Original comparison checked:** 2026-11-19  
+**Current addendum checked:** 2026-12-14  
+**Status:** Comparative research. ADR-0034 selects the bounded PostgreSQL-native workflow journal for current repository scope; no additional external workflow runtime has been approved.
 
 ## Decision context
 
@@ -55,15 +56,11 @@ VoxPipe needs durable audio-processing jobs and, separately, durable multi-agent
 
 ## Provisional recommendation
 
-Do not select a production engine yet.
+ADR-0034 is the operative decision for current repository scope: keep the existing bounded PostgreSQL-native workflow journal and ingestion queue. Do not add a second workflow engine without a concrete capability gap and comparative evidence.
 
-1. Keep the workflow boundary provider-neutral.
-2. Build a small spike for DBOS and Temporal using the same representative workload: ingest job, multi-step transcription/extraction, transient provider failure, worker restart, cancellation, and idempotent result persistence.
-3. Include Restate if low-latency durable interactions or stateful agents become a concrete requirement.
-4. Compare recovery correctness, duplicate side effects, latency, throughput, operational burden, observability, deployment footprint, and agent implementation/debuggability.
-5. Choose one engine per responsibility only if measurements show that separating the audio job plane from the engineering-agent plane is worthwhile.
+If that journal later proves insufficient, DBOS is the closest PostgreSQL-oriented candidate; Temporal is the alternative when standalone durable jobs, workflow history, and independently operated orchestration justify the additional service. Restate should be reconsidered only for a demonstrated need for durable service-to-service interactions or stateful actors, with its current license terms reviewed for the intended distribution model.
 
-For the first VoxPipe runtime, DBOS is the leading low-ops hypothesis—not an approved dependency—because PostgreSQL is already a likely metadata and job-state store. Temporal is the leading alternative if durable workflow operations and independent scaling outweigh the extra service. Restate remains a candidate for a measured fast-path/stateful-service need.
+The shortlist is not a decision to add any dependency. Any future proof of concept must compare the same VoxPipe workload and verify recovery correctness, duplicate side effects, cancellation, latency, throughput, operational burden, observability, deployment footprint, upgrade safety, and license impact.
 
 ## Proof-of-concept acceptance criteria
 
@@ -79,3 +76,61 @@ For the first VoxPipe runtime, DBOS is the leading low-ops hypothesis—not an a
 ## Sources and freshness
 
 All sources above are official project documentation or project-maintained repositories, checked on 2026-11-19. License observations are based on the upstream repository LICENSE files at the linked revisions and are not legal advice. Marketing performance claims are not used as benchmark evidence.
+
+
+## Current-source update — 2026-12-14
+
+This addendum refreshes the 2026-11-19 comparison using current official documentation. It does not change ADR-0034 or select a new runtime.
+
+### Temporal: standalone durable jobs are now GA
+
+Temporal documents Standalone Activities as generally available across Go, Python, TypeScript, Java, .NET, and Ruby. They provide durable job execution with retries, timeouts, heartbeats, priority/fairness, deduplication, delayed start, and lifecycle controls. A Standalone Activity is an independent top-level execution and does not have a Workflow Event History; a Workflow Activity is scoped to a Workflow Run and its steps are recorded in workflow history. This distinction matters when comparing a durable queue to a multi-step orchestration engine.
+
+- GA announcement: https://temporal.io/changelog/standalone-activities-durable-job-processing-ga
+- Activity execution and Standalone-vs-Workflow comparison: https://docs.temporal.io/activity-execution
+- Self-hosted service, security, visibility, monitoring, and upgrade guidance: https://docs.temporal.io/self-hosted-guide
+
+**Updated assessment:** Temporal is more capable for a durable workflow/job service than the older comparison may suggest, but it still introduces an independently operated service (or Temporal Cloud). Do not count standalone activity support as proof that VoxPipe needs a second workflow engine.
+
+### DBOS: distinguish core transactions from paid control-plane extensions
+
+Current DBOS documentation lists Python, TypeScript, Go, Java, and Rust SDKs and describes durable workflows, queues, observability, and control-plane capabilities. The Go datasource documentation states that a DBOS-managed transaction commits application writes and the durability record atomically in the same database. It explicitly distinguishes this from a step that writes to a database and can re-execute after a crash between the write and checkpoint.
+
+- Current documentation and SDK overview: https://docs.dbos.dev/
+- Go datasource transaction guarantee and migration/permission details: https://docs.dbos.dev/golang/tutorials/transaction-tutorial
+- Go workflow recovery and deterministic replay requirements: https://docs.dbos.dev/golang/tutorials/workflow-tutorial
+- Enterprise Extensions are a separate package/license and include features such as Conductor access, workflow retention, auto-upgrade, suspension, external storage, archiving, and sharding: https://docs.dbos.dev/enterprise-extensions
+
+**Updated assessment:** The atomic exactly-once statement applies to the documented DBOS transaction boundary when the application write and durability record share the managed database transaction. It does not make arbitrary provider calls or external side effects exactly-once. Evaluate core DBOS Transact separately from Enterprise Extensions; do not assume Conductor, sharding, archival, or other enterprise features are part of the open-source core.
+
+### Restate: re-check the actual server license, not marketing shorthand
+
+The current upstream server LICENSE remains Business Source License 1.1. Its Additional Use Grant permits production deployments invoking services/workflows written by the licensee and internal deployments, while prohibiting a Public Restate Platform Service as defined by the license. The license text also specifies a future change to Apache 2.0 four years after release. Restate's SDK repositories and server evolve independently; pin and inspect the exact server release/license before any adoption.
+
+- Current upstream LICENSE: https://github.com/restatedev/restate/blob/main/LICENSE
+- Current upstream project and SDK overview: https://github.com/restatedev/restate
+
+**Updated assessment:** Treat the server as source-available under BSL 1.1, not as OSI-approved open source today. A self-hosted deployment for VoxPipe's own services is explicitly within the Additional Use Grant described in the current LICENSE, but offering a managed public platform for third-party registered services is restricted. Any commercial distribution or hosted-service plan needs a version-specific license review.
+
+### Important boundary: internal workflow engine versus external consumer adapter
+
+There are two different decisions and they must not be conflated:
+
+1. **VoxPipe internal durable execution:** ADR-0034 selected the bounded PostgreSQL-native workflow journal for current repository scope. Temporal, DBOS, and Restate are alternatives only if a measured internal capability gap justifies revisiting that decision.
+2. **V3 external-orchestrator adapter:** the adapter is a client of VoxPipe's authenticated Consumer API. The target runtime belongs to the consuming product/team. Selecting Temporal, DBOS, or Restate as an internal VoxPipe engine does not identify which external orchestrator should receive a first-party adapter. A concrete adapter still requires a named target, supported deployment/version, authorization model, and a reproducible integration environment.
+
+Until those target details are selected, the correct repository work is to preserve and test the provider-neutral HTTP contract. Do not introduce a guessed platform integration, public SDK, second queue, caller-controlled tenant/provider/model/storage fields, or paid dependency.
+
+### Decision gates before a future runtime spike
+
+- Name the exact consumer/orchestrator product and supported version.
+- Identify who owns the orchestrator deployment and who provisions its credentials.
+- Define the credential mechanism and minimum scopes for ingestion, status, result, cancellation, and erasure; do not assume one token needs every scope.
+- Verify where audio bytes are uploaded and how secrets, retries, restarts, and cancellation are handled.
+- Provide an authorized test environment and synthetic audio fixture; no production credential, customer audio, paid provider call, or production deployment is needed for the initial conformance spike.
+- Reuse the adapter conformance checklist in docs/architecture/external-orchestrator-execution.md and verify exact Consumer OpenAPI operation IDs, scopes, status semantics, immutable result pagination, and log redaction.
+- Keep target-specific workflow definitions and credentials outside the VoxPipe core API and do not claim exactly-once external side effects.
+
+## Current-source freshness
+
+The 2026-12-14 update checked the official Temporal GA announcement and self-hosted/Activity documentation, DBOS documentation for Go workflows, datasource transactions and Enterprise Extensions, and the current Restate upstream LICENSE. Earlier comparison entries remain historical where they are explicitly dated 2026-11-19. This research is a capability and licensing comparison, not a workload benchmark or legal opinion.
