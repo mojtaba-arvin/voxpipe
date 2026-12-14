@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,6 +9,10 @@ import (
 )
 
 const maxTranscriptResultResponseBytes = 1 << 20
+
+type workflowStatusReader interface {
+	GetWorkflowStatusByAsset(context.Context, string, string) (string, string, error)
+}
 
 func safeResultErrorCode(value, fallback string) string {
 	if len(value) < 1 || len(value) > 64 {
@@ -111,6 +116,34 @@ func (s *Server) getIngestionResult(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(resultErr, ErrNotFound) {
 			resultState = "pending"
 			errorCode = "TRANSCRIPT_NOT_READY"
+			if workflowReader, supported := s.store.(workflowStatusReader); supported {
+				workflowState, workflowErrorCode, workflowErr := workflowReader.GetWorkflowStatusByAsset(
+					r.Context(), principal.TenantID, assetID,
+				)
+				if workflowErr != nil && !errors.Is(workflowErr, ErrNotFound) {
+					writeStoreError(w, workflowErr)
+					return
+				}
+				if workflowErr == nil {
+					switch workflowState {
+					case "pending", "running", "waiting_approval":
+						resultState = "pending"
+						errorCode = "TRANSCRIPT_NOT_READY"
+					case "failed":
+						resultState = "failed"
+						errorCode = safeResultErrorCode(workflowErrorCode, "TRANSCRIPTION_FAILED")
+					case "cancelled":
+						resultState = "failed"
+						errorCode = "WORKFLOW_CANCELLED"
+					case "completed":
+						resultState = "failed"
+						errorCode = "TRANSCRIPT_NOT_PERSISTED"
+					default:
+						resultState = "failed"
+						errorCode = "WORKFLOW_STATE_INVALID"
+					}
+				}
+			}
 			break
 		}
 		if resultErr != nil {
