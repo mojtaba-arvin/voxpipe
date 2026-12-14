@@ -49,7 +49,7 @@ services:
       dockerfile: Dockerfile.api
     environment:
       VOXPIPE_LISTEN_ADDR: ":8080"
-      VOXPIPE_DATABASE_DSN: postgresql://voxpipe_app:${APP_DB_PASSWORD}@postgres:5432/voxpipe_dev
+      VOXPIPE_DATABASE_DSN: postgresql://voxpipe_app:${APP_DB_PASSWORD:?run python scripts/dev_quickstart.py up first}@postgres:5432/voxpipe_dev
       VOXPIPE_AUTH_MODE: static
       VOXPIPE_API_TOKEN_HASHES: ${API_TOKEN_HASHES}
       VOXPIPE_STORAGE_BACKEND: ${VOXPIPE_STORAGE_BACKEND:-local}
