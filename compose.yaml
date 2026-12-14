@@ -11,6 +11,7 @@ services:
       POSTGRES_DB: voxpipe_dev
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks: [default, workflow-private]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d voxpipe_dev"]
       interval: 5s
@@ -148,6 +149,7 @@ services:
         condition: service_completed_successfully
       workflow-model-init:
         condition: service_completed_successfully
+    networks: [workflow-private]
     stop_grace_period: 90s
     restart: unless-stopped
 
@@ -183,3 +185,5 @@ volumes:
 networks:
   model-download:
     driver: bridge
+  workflow-private:
+    internal: true
