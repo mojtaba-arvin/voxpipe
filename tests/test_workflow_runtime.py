@@ -79,6 +79,22 @@ class WorkflowWorkerRuntimeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "cache is incomplete"):
                     build_local_speech_worker(env)
 
+    def test_health_heartbeat_is_written_atomically(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            health_file = Path(temporary) / "worker.health"
+            env = self.env()
+            env["VOXPIPE_WORKFLOW_HEALTH_FILE"] = str(health_file)
+            with patch("voxpipe.workflows.runtime.build_object_store", return_value=(object(), "local")), \
+                 patch("voxpipe.workflows.runtime.FasterWhisperAdapter"), \
+                 patch("voxpipe.workflows.runtime.SpeechTranscriptionWorkflowHandler"), \
+                 patch("voxpipe.workflows.runtime.WorkflowHandlerRegistry"), \
+                 patch("voxpipe.workflows.runtime.PostgresWorkflowWorker"):
+                runtime = build_local_speech_worker(env)
+                runtime._write_health_heartbeat()
+            self.assertTrue(health_file.is_file())
+            self.assertGreater(float(health_file.read_text(encoding="utf-8").strip()), 0)
+            self.assertFalse((Path(temporary) / "worker.health.tmp").exists())
+
     def test_requires_database_tenant_and_object_store_configuration(self):
         with self.assertRaisesRegex(ValueError, "VOXPIPE_WORKFLOW_DATABASE_DSN"):
             build_local_speech_worker({})
