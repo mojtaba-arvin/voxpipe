@@ -1,6 +1,7 @@
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app/src
 ARG VOXPIPE_INSTALL_S3=0
+ARG VOXPIPE_INSTALL_STT=0
 # Pin Debian main and security archives to immutable snapshots.
 # Keep DLA-4972-1 dbus, DLA-4975-1 glibc, DLA-4976-1 util-linux,
 # and DLA-4964-1 libtiff at their fixed Bookworm security versions.
@@ -38,16 +39,19 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 voxpipe \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin voxpipe \
-    && mkdir -p /var/lib/voxpipe/staging /var/lib/voxpipe/objects \
+    && mkdir -p /var/lib/voxpipe/staging /var/lib/voxpipe/objects /var/lib/voxpipe/models \
     && chown -R 10001:10001 /var/lib/voxpipe
 WORKDIR /app
-COPY requirements-postgres.txt requirements-s3.txt ./
+COPY requirements-postgres.txt requirements-s3.txt requirements-stt.txt ./
 RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-postgres.txt \
     && if [ "$VOXPIPE_INSTALL_S3" = "1" ]; then \
          python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-s3.txt; \
        fi
+    && if [ "$VOXPIPE_INSTALL_STT" = "1" ]; then \
+         python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-stt.txt; \
+       fi
 COPY --chown=10001:10001 src ./src
 COPY --chown=10001:10001 migrations ./migrations
-COPY --chown=10001:10001 scripts/run_ingestion_worker.py scripts/bootstrap_local_postgres.py scripts/reconcile_ingestion.py scripts/prepare_s3_e2e_bucket.py ./scripts/
+COPY --chown=10001:10001 scripts/run_ingestion_worker.py scripts/run_workflow_worker.py scripts/prepare_local_stt_model.py scripts/bootstrap_local_postgres.py scripts/reconcile_ingestion.py scripts/prepare_s3_e2e_bucket.py ./scripts/
 USER 10001:10001
 CMD ["python", "scripts/run_ingestion_worker.py"]
