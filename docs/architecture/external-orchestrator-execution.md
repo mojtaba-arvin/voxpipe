@@ -15,7 +15,7 @@ This is a control-plane contract plus a separate byte-transfer step. It is not a
 | Step | HTTP operation | Required capability | Orchestrator responsibility |
 |---|---|---|---|
 | 1. Submit | `POST /v1/ingestions` (`createIngestion`) | `ingestion:write` | Generate and persist a stable idempotency key; provide expected byte size, SHA-256, and allowlisted source metadata. |
-| 2. Transfer | `PUT /v1/ingestions/{session_id}/content` (`uploadIngestionContent`) | `ingestion:write` | Stream the exact bytes to the returned VoxPipe upload URL; do not proxy through a model provider. |
+| 2. Transfer | `PUT /v1/ingestions/{session_id}/content` (`uploadIngestionContent`) | `ingestion:write` | Stream the exact bytes directly to the authenticated VoxPipe content endpoint; the API does not return a separate upload URL. Do not proxy through a model provider. |
 | 3. Enqueue | `POST /v1/ingestions/{session_id}/finalize` (`finalizeIngestion`) | `ingestion:write` | Treat HTTP 202 as durable acceptance, not processing completion. |
 | 4. Observe | `GET /v1/ingestions/{session_id}` (`getIngestion`) | `ingestion:read` | Poll with bounded backoff until a terminal state; persist the session ID across orchestrator restarts. |
 | 5. Retrieve | `GET /v1/ingestions/{session_id}/result` (`getIngestionResult`) | `transcript:result:read` | Retrieve only after completion; pin the returned transcript ID and revision across result pages. |
@@ -29,7 +29,7 @@ The operation IDs and request/response schemas in [the Consumer OpenAPI contract
 1. Compute the byte count and SHA-256 from the exact file that will be uploaded.
 2. Generate an unpredictable, stable idempotency key for the logical submission (16–128 permitted characters). Persist it before making the request.
 3. Submit the same key and identical request after an ambiguous transport failure. VoxPipe returns the original session for an identical retry and rejects a conflicting reuse; never generate a fresh key merely because the response was lost.
-4. Upload the complete file to the returned upload URL. The current upload protocol is whole-file, not byte-range resumable. On an interrupted transfer, retry from byte zero according to the API's session response and upload rules.
+4. Upload the exact bytes with `PUT /v1/ingestions/{session_id}/content` using `Content-Type: application/octet-stream`. The current contract exposes no byte-range or offset parameter. If a transfer is interrupted, inspect the session and upload outcome before retrying; do not assume resumability or finalize based only on the client's byte counter.
 5. Call finalize only after upload succeeds. Finalize creates the durable processing job; it does not wait for speech processing.
 
 The tenant is derived from the verified bearer principal. A caller must not send a tenant ID as an authorization selector. Keep the bearer token in the orchestrator's secret manager and use HTTPS except for explicitly local loopback development.
@@ -60,7 +60,17 @@ Content-Type: application/json
 }
 ```
 
-The response supplies a server-generated `session_id` and upload URL. Stream the original bytes to that URL, then:
+The response supplies a server-generated `session_id`. Stream the original bytes directly to the authenticated content endpoint, then:
+
+```http
+PUT /v1/ingestions/<session_id>/content
+Authorization: Bearer <secret>
+Content-Type: application/octet-stream
+
+<exact original audio bytes>
+```
+
+After the upload endpoint returns HTTP 204, finalize the session:
 
 ```http
 POST /v1/ingestions/<session_id>/finalize

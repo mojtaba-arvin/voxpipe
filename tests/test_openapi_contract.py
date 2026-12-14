@@ -182,5 +182,39 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
         self.assertIn("recorded_at", self.spec["components"]["schemas"]["AssetMetadata"]["properties"]["source"]["properties"])
 
 
+    def test_external_orchestrator_execution_contract_matches_openapi(self) -> None:
+        contract_path = ROOT / "docs" / "architecture" / "external-orchestrator-execution.md"
+        contract = contract_path.read_text(encoding="utf-8")
+        expected_operations = {
+            ("POST", "/v1/ingestions"): ("createIngestion", "ingestion:write"),
+            ("PUT", "/v1/ingestions/{session_id}/content"): ("uploadIngestionContent", "ingestion:write"),
+            ("POST", "/v1/ingestions/{session_id}/finalize"): ("finalizeIngestion", "ingestion:write"),
+            ("GET", "/v1/ingestions/{session_id}"): ("getIngestion", "ingestion:read"),
+            ("GET", "/v1/ingestions/{session_id}/result"): ("getIngestionResult", "transcript:result:read"),
+            ("DELETE", "/v1/ingestions/{session_id}"): ("cancelIngestion", "ingestion:write"),
+            ("POST", "/v1/ingestions/{session_id}/erasure"): ("requestIngestionErasure", "ingestion:erase"),
+            ("GET", "/v1/erasures/{erasure_id}"): ("getIngestionErasure", "ingestion:erase"),
+        }
+        for (method, path), (operation_id, scope) in expected_operations.items():
+            with self.subTest(method=method, path=path):
+                operation = self.spec["paths"][path][method.lower()]
+                self.assertEqual(operation["operationId"], operation_id)
+                self.assertEqual(operation["x-required-scope"], scope)
+                self.assertIn(path, contract)
+                self.assertIn(f"`{operation_id}`", contract)
+                self.assertIn(f"`{scope}`", contract)
+
+        upload = self.spec["paths"]["/v1/ingestions/{session_id}/content"]["put"]
+        self.assertIn("application/octet-stream", upload["requestBody"]["content"])
+        self.assertIn("204", upload["responses"])
+        finalize = self.spec["paths"]["/v1/ingestions/{session_id}/finalize"]["post"]
+        self.assertIn("202", finalize["responses"])
+        result = self.spec["paths"]["/v1/ingestions/{session_id}/result"]["get"]
+        self.assertIn("immutable", result["description"].lower())
+        self.assertIn("pin transcript_id and revision", result["description"])
+        self.assertNotIn("returned upload URL", contract)
+        self.assertNotIn("Stream the original bytes to that URL", contract)
+
+
 if __name__ == "__main__":
     unittest.main()
