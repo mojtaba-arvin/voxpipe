@@ -257,6 +257,53 @@ jobs:
           python-version-file: ".python-version"
       - name: Build and exercise encrypted pgBackRest backup and PITR restore
         run: python scripts/verify_pgbackrest_pitr.py
+      - name: Start disposable Silo for S3-backed pgBackRest recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/silo-certs"
+          openssl req -x509 -nodes -days 1 -newkey rsa:2048 \
+            -keyout "$RUNNER_TEMP/silo-certs/private.key" \
+            -out "$RUNNER_TEMP/silo-certs/public.crt" \
+            -subj "/CN=host.docker.internal" \
+            -addext "subjectAltName=DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1"
+          docker run --detach --name voxpipe-pgbackrest-silo \
+            --publish 9000:9000 \
+            --mount "type=bind,src=$RUNNER_TEMP/silo-certs,dst=/tmp/silo-certs,readonly" \
+            --env MINIO_ROOT_USER=voxpipe-ci \
+            --env MINIO_ROOT_PASSWORD=voxpipe-ci-secret-password \
+            --env MINIO_KMS_SECRET_KEY=voxpipe-ci:MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE= \
+            docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z server /data --certs-dir /tmp/silo-certs
+          for _ in $(seq 1 30); do
+            if curl --insecure --fail --silent https://127.0.0.1:9000/minio/health/ready >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --insecure --fail --silent https://127.0.0.1:9000/minio/health/ready >/dev/null
+          mc_image=docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z
+          mc_host="https://voxpipe-ci:voxpipe-ci-secret-password@127.0.0.1:9000"
+          docker run --rm --network host --entrypoint mc \
+            -e "MC_HOST_local=$mc_host" \
+            "$mc_image" --insecure mb --ignore-existing "local/voxpipe-pgbackrest-$GITHUB_RUN_ID"
+          docker run --rm --network host --entrypoint mc \
+            -e "MC_HOST_local=$mc_host" \
+            "$mc_image" --insecure version enable "local/voxpipe-pgbackrest-$GITHUB_RUN_ID"
+      - name: Verify encrypted pgBackRest PITR against versioned Silo bucket
+        env:
+          VOXPIPE_BACKUP_S3_E2E: "1"
+          VOXPIPE_BACKUP_S3_BUCKET: voxpipe-pgbackrest-${{ github.run_id }}
+          VOXPIPE_BACKUP_S3_ENDPOINT: host.docker.internal
+          VOXPIPE_BACKUP_S3_PORT: "9000"
+          VOXPIPE_BACKUP_S3_REGION: us-east-1
+          VOXPIPE_BACKUP_S3_ACCESS_KEY_ID: voxpipe-ci
+          VOXPIPE_BACKUP_S3_SECRET_ACCESS_KEY: voxpipe-ci-secret-password
+          VOXPIPE_BACKUP_S3_URI_STYLE: path
+          VOXPIPE_BACKUP_S3_VERIFY_TLS: "n"
+        run: python scripts/verify_pgbackrest_pitr.py
+      - name: Stop disposable Silo after S3 PITR rehearsal
+        if: always()
+        run: docker rm --force voxpipe-pgbackrest-silo || true
 
   telemetry-stack:
     if: ${{ needs.changes.outputs.telemetry == 'true' }}

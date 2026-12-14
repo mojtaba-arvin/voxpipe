@@ -23,10 +23,18 @@ def compose(*args: str, check: bool = True, capture: bool = False) -> subprocess
     env.setdefault("API_TOKEN_HASHES", "sha256:" + hashlib.sha256(secrets.token_bytes(32)).hexdigest())
     env.setdefault("TENANT_ID", str(uuid.uuid4()))
     env.setdefault("VOXPIPE_RESTORE_TARGET_TIME", "2000-01-01T00:00:00+00:00")
-    command = [
-        "docker", "compose", "-p", PROJECT,
+    compose_files = [
         "-f", "compose.yaml",
         "-f", "compose.backup.yaml",
+    ]
+    if env.get("VOXPIPE_BACKUP_S3_E2E") == "1":
+        compose_files.extend([
+            "-f", "compose.backup.s3.yaml",
+            "-f", "compose.backup.s3-ci.yaml",
+        ])
+    command = [
+        "docker", "compose", "-p", PROJECT,
+        *compose_files,
         *args,
     ]
     return subprocess.run(
@@ -112,9 +120,17 @@ def main() -> None:
         restore_env["POSTGRES_PASSWORD"] = os.environ.get("POSTGRES_PASSWORD") or secrets.token_urlsafe(32)
         restore_env["VOXPIPE_BACKUP_CIPHER_PASS"] = os.environ.get("VOXPIPE_BACKUP_CIPHER_PASS") or secrets.token_urlsafe(48)
         restore_env["VOXPIPE_RESTORE_TARGET_TIME"] = target_time
+        restore_compose_files = [
+            "-f", "compose.yaml", "-f", "compose.backup.yaml",
+        ]
+        if restore_env.get("VOXPIPE_BACKUP_S3_E2E") == "1":
+            restore_compose_files.extend([
+                "-f", "compose.backup.s3.yaml",
+                "-f", "compose.backup.s3-ci.yaml",
+            ])
         restore_command = [
             "docker", "compose", "-p", PROJECT,
-            "-f", "compose.yaml", "-f", "compose.backup.yaml",
+            *restore_compose_files,
             "run", "--rm", "restore",
         ]
         subprocess.run(restore_command, cwd=ROOT, env=restore_env, text=True, check=True)

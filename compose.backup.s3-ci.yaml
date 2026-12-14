@@ -1,0 +1,15 @@
+# CI-only network bridge for the disposable Silo service published on the runner host.
+# Never use this overlay for a production deployment.
+services:
+  postgres:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  backup:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  restore:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  postgres-restore:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
