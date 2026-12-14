@@ -4,6 +4,9 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from voxpipe.speech import model_cache
 
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "prepare_local_stt_model.py"
@@ -19,7 +22,11 @@ class LocalSTTModelProvisioningTests(unittest.TestCase):
             (target / name).write_bytes(b"pinned-model-fixture")
 
     def test_downloads_exact_public_revision_and_reuses_verified_cache(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(
+            model_cache.REQUIRED_FILE_SIZES,
+            {name: 20 for name in MODEL_MODULE.REQUIRED_FILES},
+            clear=True,
+        ):
             calls = []
 
             def downloader(**kwargs):
@@ -42,7 +49,11 @@ class LocalSTTModelProvisioningTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
 
     def test_incomplete_download_is_removed_and_rejected(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(
+            model_cache.REQUIRED_FILE_SIZES,
+            {name: 20 for name in MODEL_MODULE.REQUIRED_FILES},
+            clear=True,
+        ):
             def incomplete_downloader(**kwargs):
                 (Path(kwargs["local_dir"]) / "config.json").write_text("{}", encoding="utf-8")
 
