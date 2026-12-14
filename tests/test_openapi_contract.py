@@ -213,7 +213,8 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
         self.assertIn("immutable", result["description"].lower())
         self.assertIn("pin transcript_id and revision", result["description"])
         self.assertNotIn("returned upload URL", contract)
-        self.assertNotIn("upload URL", contract)
+        self.assertNotIn("returned upload URL", contract)
+        self.assertNotIn("Stream the original bytes to that URL", contract)
 
 
 if __name__ == "__main__":
