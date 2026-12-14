@@ -49,7 +49,8 @@ def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and path.stat().st_size >= 4096:
         with path.open("rb") as existing:
-            if existing.read(12)[0:4] == b"RIFF" and existing.read(0) == b"":
+            header = existing.read(12)
+            if header[:4] == b"RIFF" and header[8:12] == b"WAVE":
                 return path
         path.unlink()
     with path.open("wb") as output:
