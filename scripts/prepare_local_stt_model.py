@@ -16,10 +16,10 @@ from voxpipe.speech.model_cache import (
 
 def prepare_local_model(cache_root: str | Path, downloader=None) -> Path:
     root = Path(cache_root)
-    if not root.is_absolute() or root == Path("/"):
-        raise ValueError("VOXPIPE_STT_MODEL_CACHE must be a non-root absolute path")
+    if not root.is_absolute() or root == Path("/") or root.is_symlink():
+        raise ValueError("VOXPIPE_STT_MODEL_CACHE must be a non-root real absolute path")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if root.is_symlink() or not root.is_dir():
+    if not root.is_dir():
         raise ValueError("model cache root must be a real directory")
     target = root / MODEL_DIRECTORY
     if target.is_symlink():
