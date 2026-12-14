@@ -2,7 +2,7 @@
 from __future__ import annotations
 import argparse
 import hashlib
-import math
+import json
 import os
 import secrets
 import socket
@@ -11,12 +11,11 @@ import subprocess
 import sys
 import time
 import uuid
-import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV_PATH = ROOT / ".env"
-SAMPLE_PATH = ROOT / ".voxpipe" / "sample-tone.wav"
+SAMPLE_PATH = ROOT / ".voxpipe" / "sample-speech.wav"
 
 def ensure_environment_file(path: Path = ENV_PATH) -> dict[str, str]:
     if path.exists():
@@ -49,18 +48,21 @@ def ensure_environment_file(path: Path = ENV_PATH) -> dict[str, str]:
 
 def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
+    if path.exists() and path.stat().st_size >= 4096:
         return path
-    sample_rate = 16_000
-    frames = bytearray()
-    for index in range(sample_rate * 2):
-        sample = int(4_000 * math.sin(2 * math.pi * 440 * index / sample_rate))
-        frames.extend(sample.to_bytes(2, byteorder="little", signed=True))
-    with wave.open(str(path), "wb") as audio:
-        audio.setnchannels(1)
-        audio.setsampwidth(2)
-        audio.setframerate(sample_rate)
-        audio.writeframes(frames)
+    with path.open("wb") as output:
+        subprocess.run(
+            [
+                "docker", "compose", "-f", "compose.yaml", "run", "--rm", "--no-deps",
+                "model-init", "espeak-ng", "--stdout",
+                "VoxPipe local speech workflow verification. This audio is processed by the local Faster Whisper model.",
+            ],
+            cwd=ROOT,
+            stdout=output,
+            check=True,
+        )
+    if not path.is_file() or path.stat().st_size < 4096:
+        raise RuntimeError("local speech fixture generation did not produce a valid WAV file")
     return path
 
 def wait_for_api(timeout_seconds: float = 180.0) -> None:
@@ -73,14 +75,27 @@ def wait_for_api(timeout_seconds: float = 180.0) -> None:
             time.sleep(1)
     raise TimeoutError("VoxPipe API did not accept local connections within the startup timeout")
 
+def wait_for_workflow_worker(timeout_seconds: float = 180.0) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        result = subprocess.run(
+            ["docker", "compose", "-f", "compose.yaml", "ps", "--status", "running", "--services"],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        )
+        if "workflow-worker" in result.stdout.splitlines():
+            return
+        time.sleep(1)
+    raise TimeoutError("VoxPipe workflow worker did not become ready after local model provisioning")
+
 def compose(*arguments: str) -> None:
     subprocess.run(["docker", "compose", "-f", "compose.yaml", *arguments], cwd=ROOT, check=True)
 
 def run_up() -> int:
     values = ensure_environment_file()
-    sample = create_sample_audio()
     compose("up", "--build", "--detach")
     wait_for_api()
+    wait_for_workflow_worker()
+    sample = create_sample_audio()
     environment = os.environ.copy()
     environment.update({
         "VOXPIPE_API_URL": "http://127.0.0.1:8080",
@@ -92,12 +107,12 @@ def run_up() -> int:
         "--wait", "--poll-interval", "1", "--wait-timeout", "180", "--upload-timeout", "60",
     ], cwd=ROOT, env=environment, check=True)
     print("\nVoxPipe is running at http://127.0.0.1:8080")
-    print("The demo audio is a generated 440 Hz tone; this quickstart verifies ingestion, not speech recognition.")
+    print("A local eSpeak speech sample was processed by the pinned Faster-Whisper model; no hosted STT provider was used.")
     print("Run python scripts/dev_quickstart.py down to stop containers while preserving local data.")
     return 0
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the local VoxPipe API, worker and PostgreSQL quickstart.")
+    parser = argparse.ArgumentParser(description="Run the local VoxPipe API, ingestion worker, workflow worker and PostgreSQL quickstart.")
     parser.add_argument("command", choices=("up", "down"))
     args = parser.parse_args()
     if args.command == "down":
