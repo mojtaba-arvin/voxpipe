@@ -72,3 +72,28 @@ sudo systemctl disable --now voxpipe-workflow-worker@TENANT_UUID.service
 ```
 
 No workflow rows or source assets are deleted by stopping the worker. Resume only after the deployment or configuration issue is corrected; expired leases are recovered through the durable workflow repository.
+
+
+## Optional Docker Compose speech profile
+
+The default \`docker compose up\` remains ingestion-only. To enable actual local speech inference, use the opt-in profile:
+
+\`\`\`bash
+docker compose --profile speech up -d workflow-worker
+docker compose --profile speech ps
+docker compose --profile speech logs -f workflow-worker
+\`\`\`
+
+Compose starts the one-shot \`workflow-model-init\` dependency before the workflow worker. It downloads the public \`Systran/faster-whisper-small\` model at immutable revision \`536b0662742c02347bc0e980a01041f333bce120\` into the dedicated \`models_data\` volume, verifies the expected file set and sizes, and records SHA-256 digests in \`voxpipe-model-manifest.json\`. Subsequent starts verify the manifest and local files without downloading again. A corrupt or incomplete existing model volume fails closed; it is not silently replaced.
+
+Only the one-shot model initializer has outbound network access, and it downloads public model artifacts only. The speech workflow worker runs on the private Compose network, mounts the model read-only, uses \`local_files_only=true\`, and has no hosted STT provider credentials or model-download path. Audio and transcripts remain in the local VoxPipe database and object volume.
+
+The model is approximately 484 MB before runtime overhead. CPU/INT8 is the default; inference speed and memory use depend on the host. The profile does not make the ingestion-only sample tone a transcription fixture; a separate spoken-audio acceptance fixture is required to prove transcript quality and end-to-end behavior.
+
+Stop only the workflow worker while preserving the database, assets and model cache:
+
+\`\`\`bash
+docker compose --profile speech stop workflow-worker
+\`\`\`
+
+The \`models_data\` volume is independent of audio/object storage. Do not remove it when deleting a test tenant or source recording; model artifacts are public runtime dependencies, not customer data.
