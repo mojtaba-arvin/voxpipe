@@ -63,7 +63,7 @@ Do not prioritize a Rust rewrite or Ghif-specific integration before measured ev
 ### V3 — Release and external integration
 
 - Version the engine/API and publish self-hosting/deployment guidance.
-- Provide a stable provider-neutral execution adapter for external orchestrators. The repository contract is documented in [External Orchestrator Execution Contract](architecture/external-orchestrator-execution.md) and maps to the existing authenticated Consumer API; it adds no second queue, provider-specific controls, webhook, or stable-v1 claim. Issue #453 tracks the contract and conformance follow-through.
+- Provide a stable provider-neutral execution adapter for external orchestrators. The repository contract is documented in [External Orchestrator Execution Contract](architecture/external-orchestrator-execution.md), maps to the existing authenticated Consumer API, and is checked against OpenAPI by repository tests (PRs #456 and #457). It adds no second queue, provider-specific controls, webhook, or stable-v1 claim. A concrete adapter remains gated on selection of a supported target/runtime and authorization model.
 - Add contract/conformance tests in this repo; keep product account/device/recording lifecycle outside VoxPipe.
 - A future Remote Vault contract concerns file lifecycle and is separate from VoxPipe's speech-processing API.
 
