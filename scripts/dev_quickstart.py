@@ -48,7 +48,10 @@ def ensure_environment_file(path: Path = ENV_PATH) -> dict[str, str]:
 def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and path.stat().st_size >= 4096:
-        return path
+        with path.open("rb") as existing:
+            if existing.read(12)[0:4] == b"RIFF" and existing.read(0) == b"":
+                return path
+        path.unlink()
     with path.open("wb") as output:
         subprocess.run(
             [
@@ -58,9 +61,12 @@ def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
             ],
             cwd=ROOT,
             stdout=output,
+            stderr=subprocess.DEVNULL,
             check=True,
         )
-    if not path.is_file() or path.stat().st_size < 4096:
+    with path.open("rb") as generated:
+        header = generated.read(12)
+    if not path.is_file() or path.stat().st_size < 4096 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
         raise RuntimeError("local speech fixture generation did not produce a valid WAV file")
     return path
 
