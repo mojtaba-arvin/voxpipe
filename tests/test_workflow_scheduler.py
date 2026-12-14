@@ -14,8 +14,7 @@ class FakeAssetRepository:
     def list_assets_missing_speech_workflow(self, tenant_id: str, *, limit: int = 100):
         return [
             asset for asset in self.assets
-            if asset["tenant_id"] == tenant_id
-            and f"speech-transcription:v1:{asset['asset_id']}" not in self.scheduled_keys
+            if f"speech-transcription:v1:{asset['asset_id']}" not in self.scheduled_keys
         ][:limit]
 
 
