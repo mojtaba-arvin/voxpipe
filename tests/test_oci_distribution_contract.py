@@ -127,6 +127,29 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertEqual(retrieval["profiles"], ["retrieval-local-build"])
         self.assertIn("build", base["services"]["retrieval"])
 
+
+    def test_local_speech_workflow_is_opt_in_and_uses_verified_model_volume(self) -> None:
+        compose = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+        services = compose["services"]
+        model_init = services["workflow-model-init"]
+        worker = services["workflow-worker"]
+        self.assertEqual(model_init["profiles"], ["speech"])
+        self.assertEqual(worker["profiles"], ["speech"])
+        self.assertEqual(model_init["entrypoint"], ["python", "scripts/prepare_local_stt_model.py"])
+        self.assertIn("models_data:/models", model_init["volumes"])
+        self.assertIn("objects_data:/var/lib/voxpipe/objects:ro", worker["volumes"])
+        self.assertIn("models_data:/models:ro", worker["volumes"])
+        self.assertEqual(worker["environment"]["VOXPIPE_STT_MODEL_NAME"], "/models/faster-whisper-small")
+        self.assertEqual(worker["environment"]["VOXPIPE_STT_DEVICE"], "cpu")
+        self.assertEqual(worker["environment"]["VOXPIPE_STT_COMPUTE_TYPE"], "int8")
+        self.assertEqual(
+            worker["depends_on"]["workflow-model-init"]["condition"],
+            "service_completed_successfully",
+        )
+        self.assertEqual(services["workflow-model-init"]["networks"], ["model-download"])
+        self.assertNotIn("networks", worker)
+        self.assertEqual(compose["networks"]["model-download"]["driver"], "bridge")
+
     def test_oci_publish_workflow_is_gated_by_successful_release_candidate(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
         self.assertIn('workflows: ["Release candidate artifacts"]', workflow)
