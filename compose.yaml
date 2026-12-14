@@ -146,6 +146,7 @@ services:
       VOXPIPE_WORKFLOW_LEASE_SECONDS: "120"
       VOXPIPE_WORKFLOW_MAX_AUDIO_BYTES: "104857600"
       VOXPIPE_WORKFLOW_STEP_MAX_ATTEMPTS: "3"
+      VOXPIPE_WORKFLOW_HEALTH_FILE: /tmp/voxpipe-workflow-worker.health
       VOXPIPE_OBJECT_STORE_ROOT: /var/lib/voxpipe/objects
       VOXPIPE_STT_MODEL_NAME: /var/lib/voxpipe/models/faster-whisper-tiny
       VOXPIPE_STT_MODEL_CACHE: /var/lib/voxpipe/models
@@ -163,6 +164,16 @@ services:
         condition: service_completed_successfully
       model-init:
         condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; p='/tmp/voxpipe-workflow-worker.health'; sys.exit(0 if os.path.isfile(p) and time.time()-os.path.getmtime(p)<15 else 1)"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
     restart: unless-stopped
 
   retrieval:
