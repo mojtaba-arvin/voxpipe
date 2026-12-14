@@ -122,3 +122,8 @@ Production mode requires `VOXPIPE_AUTH_MODE=oidc`. The API validates RS256 JWT s
 New ingestion sessions reserve their declared upload bytes before returning an upload URL. Reservation and rolling one-minute ingestion-rate checks are serialized per tenant in PostgreSQL. Reservations remain counted until reconciliation records `staging_cleanup_completed_at`, including terminal sessions whose staged files have not yet been cleaned. Active upload leases enforce the concurrent-upload ceiling. Default limits are 3 concurrent uploads, 2 GiB reserved staged bytes, and 60 new sessions per minute. Quota/rate failures return HTTP 429 with stable error codes; rate-limit responses include `Retry-After: 60`.
 
 The API runner applies a resettable 60-second inactivity deadline and a 30-minute absolute body-read deadline by default. The inactivity deadline is reset on every read and capped by the absolute deadline, so a large upload can continue as long as progress is made. These limits are independently configurable. The API remains subject to the deployment ingress' own body-size and connection policies.
+
+
+## External orchestrator integration
+
+External orchestrators use the same authenticated Consumer API lifecycle as first-party clients. The provider-neutral operation mapping, idempotency/retry rules, result revision pinning, and adapter conformance requirements are defined in [External Orchestrator Execution Contract](external-orchestrator-execution.md). This is a thin integration boundary over the existing durable ingestion workflow, not a second queue or provider-specific execution API.
