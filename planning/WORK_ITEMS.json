@@ -2032,7 +2032,7 @@
       "title": "Exercise encrypted pgBackRest PITR against disposable versioned Silo (issue #362)",
       "phase": 11,
       "priority": 82,
-      "status": "review",
+      "status": "done",
       "depends_on": [
         "VP-0075",
         "VP-0077"
@@ -2045,9 +2045,10 @@
         "Documentation distinguishes disposable Silo integration evidence from production Object Lock, replication, independent key escrow, elapsed provider expiry, and representative RPO/RTO."
       ],
       "evidence": [
-        "Implementation branch test/issue-362-silo-pgbackrest-pitr created from protected main 1f08454844cb97876ab0da813665ef6ec09fb5bb.",
-        "Adds a CI-only Compose host-gateway overlay, an opt-in S3 repository mode in scripts/verify_pgbackrest_pitr.py, a versioned per-run Silo bucket rehearsal in .github/workflows/validate.yml, and the explicit evidence boundary in docs/operations/postgres-backup-restore.md.",
-        "Exact-head CI and runtime execution are pending; do not mark done until the Silo-backed backup/restore and all required repository checks pass."
+        "Implementation branch test/issue-362-silo-pgbackrest-pitr merged through PR #444 as 37a012c3409d5f3c9dce6d4b8f9809ab48903a42; the PR head was 4599d1d0bdcc86b862e0c26223d1f47b78d41273.",
+        "Adds a CI-only Compose host-gateway overlay, an opt-in S3 repository mode in scripts/verify_pgbackrest_pitr.py, a versioned per-run Silo bucket rehearsal over TLS in .github/workflows/validate.yml, and the explicit evidence boundary in docs/operations/postgres-backup-restore.md.",
+        "Exact-head repository validation #49252104652, runtime integration #49252104583, and off-host recovery #49252104606 all passed on 4599d1d0bdcc86b862e0c26223d1f47b78d41273. The rehearsal verified encrypted full backup, WAL archive, S3-compatible repository use, isolated-volume PITR, and exclusion of the post-target write.",
+        "This completes the repository/CI implementation slice only. Issue #362 remains deferred for an operator-approved production target, immutability/Object Lock, independent recovery-key custody, provider-side replication/expiry, and representative RPO/RTO evidence."
       ],
       "blocked_reason": null
     }
