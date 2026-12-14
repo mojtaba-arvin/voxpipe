@@ -212,8 +212,11 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
         result = self.spec["paths"]["/v1/ingestions/{session_id}/result"]["get"]
         self.assertIn("immutable", result["description"].lower())
         self.assertIn("pin transcript_id and revision", result["description"])
-        self.assertNotIn("returned upload URL", contract)
-        self.assertNotIn("Stream the original bytes to that URL", contract)
+        session_schema = self.spec["components"]["schemas"]["IngestionSession"]
+        self.assertIn("upload_url", session_schema["required"])
+        self.assertEqual(session_schema["properties"]["upload_url"]["format"], "uri-reference")
+        self.assertIn("relative `upload_url`", contract)
+        self.assertIn("not a presigned URL", contract)
 
 
 if __name__ == "__main__":

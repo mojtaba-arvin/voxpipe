@@ -15,7 +15,7 @@ This is a control-plane contract plus a separate byte-transfer step. It is not a
 | Step | HTTP operation | Required capability | Orchestrator responsibility |
 |---|---|---|---|
 | 1. Submit | `POST /v1/ingestions` (`createIngestion`) | `ingestion:write` | Generate and persist a stable idempotency key; provide expected byte size, SHA-256, and allowlisted source metadata. |
-| 2. Transfer | `PUT /v1/ingestions/{session_id}/content` (`uploadIngestionContent`) | `ingestion:write` | Stream the exact bytes directly to the authenticated VoxPipe content endpoint; the API does not return a separate upload URL. Do not proxy through a model provider. |
+| 2. Transfer | `PUT /v1/ingestions/{session_id}/content` (`uploadIngestionContent`) | `ingestion:write` | Use the relative `upload_url` returned in the session response. It resolves to VoxPipe's authenticated content endpoint; it is not a presigned URL or an external storage destination. Stream the exact bytes there, and do not proxy through a model provider. |
 | 3. Enqueue | `POST /v1/ingestions/{session_id}/finalize` (`finalizeIngestion`) | `ingestion:write` | Treat HTTP 202 as durable acceptance, not processing completion. |
 | 4. Observe | `GET /v1/ingestions/{session_id}` (`getIngestion`) | `ingestion:read` | Poll with bounded backoff until a terminal state; persist the session ID across orchestrator restarts. |
 | 5. Retrieve | `GET /v1/ingestions/{session_id}/result` (`getIngestionResult`) | `transcript:result:read` | Retrieve only after completion; pin the returned transcript ID and revision across result pages. |
@@ -60,7 +60,7 @@ Content-Type: application/json
 }
 ```
 
-The response supplies a server-generated `session_id`. Stream the original bytes directly to the authenticated content endpoint, then:
+The response supplies a server-generated `session_id` and a relative `upload_url` such as `/v1/ingestions/{session_id}/content`. Resolve that path against the configured VoxPipe API origin and stream the original bytes there; it does not redirect the upload to a separately signed object-storage URL.
 
 ```http
 PUT /v1/ingestions/<session_id>/content
