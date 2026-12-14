@@ -1,0 +1,8 @@
+paths:
+  .github/workflows/pending-actions*.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+      - 'SC2006'
+  .github/workflows/validate.yml:
+    ignore:
+      - 'constant expression "false" in condition'
