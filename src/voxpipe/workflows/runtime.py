@@ -5,7 +5,7 @@ import logging
 import math
 import os
 from dataclasses import dataclass
-from pathlib import Path
+from voxpipe.speech.model_cache import verify_local_model_directory
 from threading import Thread
 from typing import Mapping
 from uuid import UUID, uuid4
@@ -127,14 +127,8 @@ def build_local_speech_worker(env: Mapping[str, str] | None = None) -> WorkflowW
         max_object_size_bytes=max_audio_bytes,
     )
     model_name = settings.get("VOXPIPE_STT_MODEL_NAME", "small").strip() or "small"
-    if Path(model_name).is_absolute():
-        model_path = Path(model_name)
-        required_model_files = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
-        missing_model_files = [name for name in required_model_files if not (model_path / name).is_file()]
-        if missing_model_files:
-            raise ValueError(
-                "local STT model cache is incomplete: " + ", ".join(missing_model_files)
-            )
+    if os.path.isabs(model_name) and not verify_local_model_directory(model_name):
+        raise ValueError("local STT model cache is incomplete or does not match the pinned file sizes")
     adapter = FasterWhisperAdapter(
         model_name=model_name,
         device=settings.get("VOXPIPE_STT_DEVICE", "cpu").strip() or "cpu",
