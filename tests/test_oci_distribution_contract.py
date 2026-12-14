@@ -162,8 +162,10 @@ class OCIDistributionContractTests(unittest.TestCase):
             "service_completed_successfully",
         )
         self.assertEqual(services["workflow-model-init"]["networks"], ["model-download"])
-        self.assertNotIn("networks", worker)
+        self.assertEqual(worker["networks"], ["workflow-private"])
         self.assertEqual(compose["networks"]["model-download"]["driver"], "bridge")
+        self.assertTrue(compose["networks"]["workflow-private"]["internal"])
+        self.assertEqual(services["postgres"]["networks"], ["default", "workflow-private"])
 
     def test_oci_publish_workflow_is_gated_by_successful_release_candidate(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
