@@ -54,7 +54,7 @@ class LocalModelProvisionTests(unittest.TestCase):
         prepare_model(self.root, self.downloader, self.expected)
         model_file = self.root / "faster-whisper-small" / "model.bin"
         model_file.chmod(0o600)
-        model_file.write_bytes(b"corrupted")
+        model_file.write_bytes(b"X" * self.expected["model.bin"])
         with self.assertRaisesRegex(ValueError, "digest"):
             prepare_model(self.root, self.downloader, self.expected)
 
