@@ -68,6 +68,7 @@ class WorkflowWorkerRuntimeTests(unittest.TestCase):
             env = self.env()
             env["VOXPIPE_STT_MODEL_NAME"] = str(model_path)
             with patch("voxpipe.workflows.runtime.build_object_store", return_value=(object(), "local")), \
+                 patch("voxpipe.workflows.runtime.verify_local_model_directory", side_effect=[True, False]), \
                  patch("voxpipe.workflows.runtime.FasterWhisperAdapter"), \
                  patch("voxpipe.workflows.runtime.SpeechTranscriptionWorkflowHandler"), \
                  patch("voxpipe.workflows.runtime.WorkflowHandlerRegistry"), \
