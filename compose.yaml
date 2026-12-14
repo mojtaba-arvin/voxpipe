@@ -37,6 +37,7 @@ services:
     volumes:
       - staging_data:/staging
       - objects_data:/objects
+      - models_data:/models
     depends_on:
       bootstrap:
         condition: service_completed_successfully
@@ -80,6 +81,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.worker
+      args:
+        VOXPIPE_INSTALL_STT: "0"
     environment:
       VOXPIPE_DATABASE_DSN: postgresql://voxpipe_app:${APP_DB_PASSWORD}@postgres:5432/voxpipe_dev
       VOXPIPE_STORAGE_BACKEND: ${VOXPIPE_STORAGE_BACKEND:-local}
@@ -109,6 +112,59 @@ services:
     restart: unless-stopped
 
 
+  model-init:
+    image: voxpipe-worker-stt:local
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+      args:
+        VOXPIPE_INSTALL_STT: "1"
+    command: ["python", "scripts/prepare_local_stt_model.py"]
+    environment:
+      VOXPIPE_STT_MODEL_CACHE: /var/lib/voxpipe/models
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    volumes:
+      - models_data:/var/lib/voxpipe/models
+    depends_on:
+      storage-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  workflow-worker:
+    image: voxpipe-worker-stt:local
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+      args:
+        VOXPIPE_INSTALL_STT: "1"
+    command: ["python", "scripts/run_workflow_worker.py"]
+    environment:
+      VOXPIPE_WORKFLOW_DATABASE_DSN: postgresql://voxpipe_app:${APP_DB_PASSWORD}@postgres:5432/voxpipe_dev
+      VOXPIPE_WORKFLOW_TENANT_ID: ${TENANT_ID:?run python scripts/dev_quickstart.py up first}
+      VOXPIPE_WORKFLOW_POLL_INTERVAL_SECONDS: "1"
+      VOXPIPE_WORKFLOW_SCHEDULER_INTERVAL_SECONDS: "2"
+      VOXPIPE_WORKFLOW_LEASE_SECONDS: "120"
+      VOXPIPE_WORKFLOW_MAX_AUDIO_BYTES: "104857600"
+      VOXPIPE_WORKFLOW_STEP_MAX_ATTEMPTS: "3"
+      VOXPIPE_OBJECT_STORE_ROOT: /var/lib/voxpipe/objects
+      VOXPIPE_STT_MODEL_NAME: /var/lib/voxpipe/models/faster-whisper-tiny
+      VOXPIPE_STT_MODEL_CACHE: /var/lib/voxpipe/models
+      VOXPIPE_STT_DEVICE: cpu
+      VOXPIPE_STT_COMPUTE_TYPE: int8
+      VOXPIPE_CIRCUIT_BREAKER_BACKEND: process
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    volumes:
+      - objects_data:/var/lib/voxpipe/objects
+      - models_data:/var/lib/voxpipe/models:ro
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
+      model-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   retrieval:
     profiles: ["retrieval"]
     build:
@@ -135,3 +191,4 @@ volumes:
   postgres_data:
   staging_data:
   objects_data:
+  models_data:
