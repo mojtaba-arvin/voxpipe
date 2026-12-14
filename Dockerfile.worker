@@ -46,7 +46,7 @@ COPY requirements-postgres.txt requirements-s3.txt requirements-stt.txt ./
 RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-postgres.txt \
     && if [ "$VOXPIPE_INSTALL_S3" = "1" ]; then \
          python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-s3.txt; \
-       fi
+       fi \
     && if [ "$VOXPIPE_INSTALL_STT" = "1" ]; then \
          python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-stt.txt; \
        fi
