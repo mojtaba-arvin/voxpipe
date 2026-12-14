@@ -1,7 +1,6 @@
 """Idempotently schedule local speech workflows for completed consumer ingestions."""
 from __future__ import annotations
 
-from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from voxpipe.workflows.postgres import WorkflowStepSpec
