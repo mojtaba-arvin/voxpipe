@@ -83,7 +83,7 @@ Do not prioritize a Rust rewrite or Ghif-specific integration before measured ev
 | #431 | Synthetic cross-class restore/erasure consistency | Closed by PR #432 after exact-head repository and runtime integration checks passed; no production guarantee inferred |
 | #339 | Object-storage backup and expiry | Open; disposable Silo coverage is complete, but production replication, immutability, key recovery and actual expiry require target-operator evidence |
 | #361 | pgBackRest scheduling and health | Repository scheduler/health implementation is complete; deferred for owner-approved off-host setup and representative-volume RPO/RTO drills |
-| #362 | Off-host pgBackRest S3 recovery | Deferred until an approved isolated S3-compatible target and separately managed recovery material are supplied |
+| #362 | Off-host pgBackRest S3 recovery | Repository-side encrypted PITR against a disposable, versioned Silo bucket over TLS is CI-verified in PR #444 / VP-0082; remains deferred for an operator-approved production target, immutability, recovery-key custody, provider expiry, and representative RPO/RTO evidence |
 | #416 | Documentation reconciliation | Historical documentation pass; superseded by current status reconciliation in #437 / PR #438 and follow-up #439 |
 
 ## Branch and change policy
