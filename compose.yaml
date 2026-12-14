@@ -108,6 +108,49 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  workflow-model-init:
+    profiles: ["speech"]
+    image: voxpipe-workflow-worker:local
+    build:
+      context: .
+      dockerfile: Dockerfile.workflow-worker
+    entrypoint: ["python", "scripts/prepare_local_stt_model.py"]
+    environment:
+      VOXPIPE_STT_MODEL_CACHE: /models
+    volumes:
+      - models_data:/models
+    networks: [model-download]
+    restart: "no"
+
+  workflow-worker:
+    profiles: ["speech"]
+    image: voxpipe-workflow-worker:local
+    build:
+      context: .
+      dockerfile: Dockerfile.workflow-worker
+    environment:
+      VOXPIPE_WORKFLOW_DATABASE_DSN: postgresql://voxpipe_app:${APP_DB_PASSWORD}@postgres:5432/voxpipe_dev
+      VOXPIPE_WORKFLOW_TENANT_ID: ${TENANT_ID}
+      VOXPIPE_OBJECT_STORE_ROOT: /var/lib/voxpipe/objects
+      VOXPIPE_STT_MODEL_NAME: /models/faster-whisper-small
+      VOXPIPE_STT_MODEL_CACHE: /models
+      VOXPIPE_STT_DEVICE: cpu
+      VOXPIPE_STT_COMPUTE_TYPE: int8
+      VOXPIPE_WORKFLOW_LEASE_SECONDS: ${VOXPIPE_WORKFLOW_LEASE_SECONDS:-900}
+      VOXPIPE_WORKFLOW_SCAN_LIMIT: ${VOXPIPE_WORKFLOW_SCAN_LIMIT:-10}
+      VOXPIPE_WORKFLOW_POLL_INTERVAL_SECONDS: ${VOXPIPE_WORKFLOW_POLL_INTERVAL_SECONDS:-1}
+      VOXPIPE_WORKFLOW_MAX_AUDIO_BYTES: ${VOXPIPE_WORKFLOW_MAX_AUDIO_BYTES:-104857600}
+    volumes:
+      - objects_data:/var/lib/voxpipe/objects:ro
+      - models_data:/models:ro
+    depends_on:
+      storage-init:
+        condition: service_completed_successfully
+      workflow-model-init:
+        condition: service_completed_successfully
+    stop_grace_period: 90s
+    restart: unless-stopped
+
 
   retrieval:
     profiles: ["retrieval"]
@@ -135,3 +178,8 @@ volumes:
   postgres_data:
   staging_data:
   objects_data:
+  models_data:
+
+networks:
+  model-download:
+    driver: bridge
