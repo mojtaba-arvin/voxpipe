@@ -35,7 +35,7 @@ class WorkflowWorkerRuntime:
             return
         temporary = self.health_file + ".tmp"
         with open(temporary, "w", encoding="utf-8") as stream:
-            stream.write(f"{time.time():.6f}\\n")
+            stream.write(f"{time.time():.6f}\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, self.health_file)
