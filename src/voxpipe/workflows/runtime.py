@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import time
 from dataclasses import dataclass
 from voxpipe.speech.model_cache import verify_local_model_directory
 from threading import Thread
@@ -27,6 +28,17 @@ class WorkflowWorkerRuntime:
     tenant_id: str
     poll_interval_seconds: float
     scheduler_interval_seconds: float
+    health_file: str
+
+    def _write_health_heartbeat(self) -> None:
+        if not self.health_file:
+            return
+        temporary = self.health_file + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as stream:
+            stream.write(f"{time.time():.6f}\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, self.health_file)
 
     def run_forever(self, stop_event) -> None:
         logger = logging.getLogger("voxpipe.workflow.scheduler")
@@ -35,6 +47,7 @@ class WorkflowWorkerRuntime:
             while not stop_event.is_set():
                 try:
                     scheduled = self.scheduler.schedule_tenant(self.tenant_id)
+                    self._write_health_heartbeat()
                     if scheduled:
                         logger.info(
                             "speech workflows scheduled tenant=%s count=%s",
@@ -114,6 +127,9 @@ def build_local_speech_worker(env: Mapping[str, str] | None = None) -> WorkflowW
     scheduler_interval = _positive_float(
         settings, "VOXPIPE_WORKFLOW_SCHEDULER_INTERVAL_SECONDS", 2.0, 300.0,
     )
+    health_file = settings.get(
+        "VOXPIPE_WORKFLOW_HEALTH_FILE", "/tmp/voxpipe-workflow-worker.health",
+    ).strip()
     max_audio_bytes = _integer(
         settings, "VOXPIPE_WORKFLOW_MAX_AUDIO_BYTES", 512 * 1024 * 1024, 1, 2 * 1024 * 1024 * 1024,
     )
@@ -154,5 +170,5 @@ def build_local_speech_worker(env: Mapping[str, str] | None = None) -> WorkflowW
         max_attempts=_integer(settings, "VOXPIPE_WORKFLOW_STEP_MAX_ATTEMPTS", 3, 1, 20),
     )
     return WorkflowWorkerRuntime(
-        worker, scheduler, tenant_id, poll_interval, scheduler_interval,
+        worker, scheduler, tenant_id, poll_interval, scheduler_interval, health_file,
     )
