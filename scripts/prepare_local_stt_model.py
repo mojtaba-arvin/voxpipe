@@ -5,16 +5,13 @@ import os
 import shutil
 from pathlib import Path
 
-MODEL_REPOSITORY = "Systran/faster-whisper-tiny"
-MODEL_REVISION = "d90ca5fe260221311c53c58e660288d3deb8d356"
-MODEL_DIRECTORY = "faster-whisper-tiny"
-REQUIRED_FILE_SIZES = {
-    "config.json": 2249,
-    "model.bin": 75538270,
-    "tokenizer.json": 2203239,
-    "vocabulary.txt": 459861,
-}
-REQUIRED_FILES = tuple(REQUIRED_FILE_SIZES)
+from voxpipe.speech.model_cache import (
+    MODEL_DIRECTORY,
+    MODEL_REPOSITORY,
+    MODEL_REVISION,
+    REQUIRED_FILES,
+    verify_local_model_directory,
+)
 
 
 def prepare_local_model(cache_root: str | Path, downloader=None) -> Path:
@@ -29,7 +26,7 @@ def prepare_local_model(cache_root: str | Path, downloader=None) -> Path:
         raise ValueError("model target must not be a symlink")
     marker = target / ".voxpipe-model-revision"
     if target.is_dir() and marker.is_file():
-        if marker.read_text(encoding="utf-8").strip() == MODEL_REVISION and _complete(target):
+        if marker.read_text(encoding="utf-8").strip() == MODEL_REVISION and verify_local_model_directory(target):
             return target
     if target.exists():
         shutil.rmtree(target)
@@ -44,23 +41,12 @@ def prepare_local_model(cache_root: str | Path, downloader=None) -> Path:
         local_dir=str(target),
         allow_patterns=list(REQUIRED_FILES),
     )
-    missing = [
-        name for name, expected_size in REQUIRED_FILE_SIZES.items()
-        if not (target / name).is_file() or (target / name).stat().st_size != expected_size
-    ]
-    if missing:
+    if not verify_local_model_directory(target):
         shutil.rmtree(target, ignore_errors=True)
-        raise RuntimeError("pinned local STT model download is incomplete: " + ", ".join(missing))
+        raise RuntimeError("pinned local STT model download is incomplete or does not match the pinned file sizes")
     marker.write_text(MODEL_REVISION + "\n", encoding="utf-8")
     marker.chmod(0o444)
     return target
-
-
-def _complete(target: Path) -> bool:
-    return all(
-        (target / name).is_file() and (target / name).stat().st_size == expected_size
-        for name, expected_size in REQUIRED_FILE_SIZES.items()
-    )
 
 
 def main() -> int:
