@@ -14,6 +14,23 @@ from voxpipe.speech.model_cache import (
 )
 
 
+def configure_model_cache_environment(root: Path) -> None:
+    home = root / ".home"
+    hf_home = root / ".hf-home"
+    xdg_cache = root / ".cache"
+    for directory in (home, hf_home, hf_home / "hub", xdg_cache):
+        if directory.is_symlink():
+            raise ValueError("model cache environment directories must not be symlinks")
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not directory.is_dir():
+            raise ValueError("model cache environment path must be a real directory")
+    os.environ["HOME"] = str(home)
+    os.environ["HF_HOME"] = str(hf_home)
+    os.environ["HF_HUB_CACHE"] = str(hf_home / "hub")
+    os.environ["XDG_CACHE_HOME"] = str(xdg_cache)
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+
+
 def prepare_local_model(cache_root: str | Path, downloader=None) -> Path:
     root = Path(cache_root)
     if not root.is_absolute() or root == Path("/") or root.is_symlink():
@@ -21,6 +38,7 @@ def prepare_local_model(cache_root: str | Path, downloader=None) -> Path:
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not root.is_dir():
         raise ValueError("model cache root must be a real directory")
+    configure_model_cache_environment(root)
     target = root / MODEL_DIRECTORY
     if target.is_symlink():
         raise ValueError("model target must not be a symlink")
