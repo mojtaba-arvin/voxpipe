@@ -71,14 +71,24 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            git fetch --no-tags origin "$BASE_REF"
+            base_ref="origin/$BASE_REF"
+          elif [[ "$EVENT_NAME" == "push" ]]; then
+            if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" =~ ^0+$ ]]; then
+              { echo "quickstart=true"; echo "s3=true"; echo "retrieval=true"; echo "images=true"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            base_ref="$BEFORE_SHA"
+          else
             { echo "quickstart=true"; echo "s3=true"; echo "retrieval=true"; echo "images=true"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git fetch --no-tags origin "$BASE_REF"
-          git diff --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed-files.txt"
+          git diff --name-only "$base_ref...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
           python scripts/classify_ci_paths.py runtime --paths-file "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
 
   debian-runtime-reproducibility:
