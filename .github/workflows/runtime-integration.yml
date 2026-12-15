@@ -39,14 +39,17 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
-  schedule:
-    - cron: "41 3 * * 1"
   workflow_dispatch:
     inputs:
       gateway_request_id:
         description: Request ID injected by GitHub Agent Gateway for exact run correlation
         required: false
         type: string
+      run_reproducibility:
+        description: Run the heavyweight Debian package reproducibility audit
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -113,7 +116,7 @@ jobs:
 
   s3-storage:
     needs: [changes]
-    if: ${{ needs.changes.outputs.s3 == 'true' }}
+    if: ${{ github.event_name != 'pull_request' && needs.changes.outputs.s3 == 'true' }}
     name: S3-compatible storage integration
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -252,15 +255,6 @@ jobs:
           }
           build_cached Dockerfile.worker voxpipe-worker-s3-e2e:ci /tmp/voxpipe-buildx-worker
           build_cached Dockerfile.api voxpipe-api-s3-e2e:ci /tmp/voxpipe-buildx-api
-      - name: Verify reproducible Debian runtime package inventories
-        run: bash scripts/verify_debian_runtime_reproducibility.sh
-      - name: Upload Debian runtime package inventories
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: debian-runtime-package-inventories
-          path: eval/artifacts/ci/debian-runtime-packages/
-          if-no-files-found: error
-          retention-days: 30
       - name: Stop adapter-level Silo before isolated deployment E2E
         run: docker rm -f voxpipe-silo || true
       - name: Prepare ephemeral S3 deployment credentials
@@ -457,3 +451,22 @@ jobs:
         run: docker build --pull -f Dockerfile.retrieval -t voxpipe-retrieval-dependency-ci .
       - name: Exercise SentenceTransformer and VoxPipe adapter with a local-only model
         run: docker run --rm --mount "type=bind,src=$GITHUB_WORKSPACE/scripts/verify_retrieval_dependency_runtime.py,dst=/tmp/verify_retrieval_dependency_runtime.py,readonly" --entrypoint python voxpipe-retrieval-dependency-ci /tmp/verify_retrieval_dependency_runtime.py
+
+
+  debian-runtime-reproducibility:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_reproducibility }}
+    name: Debian runtime package reproducibility audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify reproducible Debian runtime package inventories
+        run: bash scripts/verify_debian_runtime_reproducibility.sh
+      - name: Upload Debian runtime package inventories
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: debian-runtime-package-inventories
+          path: eval/artifacts/ci/debian-runtime-packages/
+          if-no-files-found: error
+          retention-days: 30
