@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import re
 import os
 import tempfile
 import uuid
@@ -18,6 +19,21 @@ from voxpipe.speech.contracts import (
 
 
 logger = logging.getLogger("voxpipe.speech.faster_whisper")
+
+
+def _safe_type_error_detail(error: TypeError) -> str:
+    """Return a bounded TypeError category without exposing its message."""
+    message = str(error)
+    patterns = (
+        (r"unexpected keyword argument ['\"]([A-Za-z_][A-Za-z0-9_]*)['\"]", "unexpected_keyword_"),
+        (r"multiple values for argument ['\"]([A-Za-z_][A-Za-z0-9_]*)['\"]", "duplicate_argument_"),
+        (r"required positional argument: ['\"]([A-Za-z_][A-Za-z0-9_]*)['\"]", "missing_argument_"),
+    )
+    for pattern, prefix in patterns:
+        match = re.search(pattern, message)
+        if match:
+            return prefix + match.group(1)
+    return "unclassified"
 
 
 class FasterWhisperAdapter:
@@ -115,9 +131,11 @@ class FasterWhisperAdapter:
         stage = "model_initialization"
         try:
             model = self._get_model()
+            stage = "language_normalization"
+            language = self._language_code(request.language_hint)
             stage = "provider_call"
             provider_iter, info = model.transcribe(
-                str(audio_path), language=self._language_code(request.language_hint),
+                str(audio_path), language=language,
                 beam_size=self.beam_size, word_timestamps=request.word_timestamps,
                 vad_filter=self.vad_filter,
             )
@@ -177,10 +195,21 @@ class FasterWhisperAdapter:
                 provider=self.provider_name, retryable=False,
             ) from None
         except Exception as exc:
-            logger.warning(
-                "local faster-whisper inference failed stage=%s exception_type=%s",
-                stage, type(exc).__name__,
-            )
+            if isinstance(exc, TypeError):
+                logger.warning(
+                    "local faster-whisper inference failed stage=%s exception_type=%s detail=%s model_type=%s language_hint_type=%s word_timestamps_type=%s vad_filter_type=%s beam_size_type=%s",
+                    stage, type(exc).__name__, _safe_type_error_detail(exc),
+                    type(model).__name__ if "model" in locals() else "unavailable",
+                    type(request.language_hint).__name__,
+                    type(request.word_timestamps).__name__,
+                    type(self.vad_filter).__name__,
+                    type(self.beam_size).__name__,
+                )
+            else:
+                logger.warning(
+                    "local faster-whisper inference failed stage=%s exception_type=%s",
+                    stage, type(exc).__name__,
+                )
             raise TranscriptionError(
                 TranscriptionErrorCode.INVALID_AUDIO,
                 provider=self.provider_name, retryable=False,
