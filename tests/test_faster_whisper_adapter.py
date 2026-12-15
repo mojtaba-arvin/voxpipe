@@ -107,6 +107,20 @@ class FasterWhisperTests(unittest.TestCase):
         self.assertNotIn("private path", diagnostic)
         self.assertNotIn("secret", diagnostic)
 
+    def test_type_error_logs_only_safe_keyword_diagnostic(self):
+        class Broken:
+            def transcribe(self, audio):
+                raise AssertionError("method body must not be reached")
+
+        with self.assertLogs("voxpipe.speech.faster_whisper", level="WARNING") as captured:
+            with self.assertRaises(TranscriptionError):
+                FasterWhisperAdapter(model=Broken()).transcribe(make_request())
+        diagnostic = "\\n".join(captured.output)
+        self.assertIn("stage=provider_call", diagnostic)
+        self.assertIn("detail=unexpected_keyword_language", diagnostic)
+        self.assertNotIn("AssertionError", diagnostic)
+        self.assertNotIn("private path", diagnostic)
+
     def test_model_loader_refuses_network_downloads_by_default(self):
         loaded = FakeModel()
         options = {}
