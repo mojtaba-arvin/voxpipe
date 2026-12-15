@@ -100,7 +100,6 @@ def classify_runtime_paths(paths: Iterable[str]) -> dict[str, bool]:
                 "requirements-s3.txt",
                 "compose.s3-e2e.yaml",
                 "tests/test_s3_storage_integration.py",
-                "Dockerfile.api",
                 "Dockerfile.worker",
             }
             or path.startswith("internal/httpapi/")
