@@ -56,8 +56,8 @@ def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
     with path.open("wb") as output:
         subprocess.run(
             [
-                "docker", "compose", "-f", "compose.yaml", "run", "--rm", "--no-deps",
-                "model-init", "--build", "espeak-ng", "--stdout",
+                "docker", "compose", "-f", "compose.yaml", "--profile", "speech", "run", "--rm", "--no-deps",
+                "--entrypoint", "espeak-ng", "workflow-model-init", "--stdout",
                 "VoxPipe local speech workflow verification. This audio is processed by the local Faster Whisper model.",
             ],
             cwd=ROOT,
@@ -84,7 +84,7 @@ def wait_for_workflow_worker(timeout_seconds: float = 180.0) -> None:
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         result = subprocess.run(
-            ["docker", "compose", "-f", "compose.yaml", "ps", "--status", "running", "--services"],
+            ["docker", "compose", "-f", "compose.yaml", "--profile", "speech", "ps", "--status", "running", "--services"],
             cwd=ROOT, capture_output=True, text=True, check=True,
         )
         if "workflow-worker" in result.stdout.splitlines():
@@ -97,7 +97,7 @@ def compose(*arguments: str) -> None:
 
 def run_up() -> int:
     values = ensure_environment_file()
-    compose("up", "--build", "--detach")
+    compose("--profile", "speech", "up", "--build", "--detach")
     wait_for_api()
     wait_for_workflow_worker()
     sample = create_sample_audio()
