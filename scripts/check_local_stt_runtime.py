@@ -25,7 +25,7 @@ def main() -> None:
             target.setnchannels(1)
             target.setsampwidth(2)
             target.setframerate(16000)
-            target.writeframes(b"\\x00\\x00" * 16000)
+            target.writeframes(bytes(32000))
 
         decoded = decode_audio(str(path), sampling_rate=16000)
         if len(decoded) != 16000:
