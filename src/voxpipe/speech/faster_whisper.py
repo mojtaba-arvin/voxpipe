@@ -10,14 +10,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger("voxpipe.speech.faster_whisper")
-
-
 from voxpipe.speech.contracts import (
     Transcript, TranscriptProvenance, TranscriptSegment, TranscriptValidationError,
     TranscriptWord, TranscriptionError, TranscriptionErrorCode, TranscriptionRequest,
     validate_transcript,
 )
+
+
+logger = logging.getLogger("voxpipe.speech.faster_whisper")
 
 
 class FasterWhisperAdapter:
