@@ -53,6 +53,7 @@ def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
             if header[:4] == b"RIFF" and header[8:12] == b"WAVE":
                 return path
         path.unlink()
+    image_name = "voxpipe-workflow-worker:quickstart-fixture"
     command = (
         "espeak-ng -w /tmp/voxpipe-source.wav "
         "'VoxPipe local speech workflow verification. This audio is processed by the local Faster Whisper model.' "
@@ -61,20 +62,22 @@ def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
     )
     container_id = ""
     try:
-        started = subprocess.run(
-            [
-                "docker", "compose", "-f", "compose.yaml", "--profile", "speech", "run",
-                "--detach", "--build", "--no-deps", "--entrypoint", "sh",
-                "workflow-model-init", "-c", command,
-            ],
+        subprocess.run(
+            ["docker", "build", "--file", "Dockerfile.workflow-worker", "--tag", image_name, "."],
+            cwd=ROOT,
+            check=True,
+        )
+        created = subprocess.run(
+            ["docker", "create", "--entrypoint", "sh", image_name, "-c", command],
             cwd=ROOT,
             check=True,
             capture_output=True,
             text=True,
         )
-        container_id = started.stdout.strip().splitlines()[-1]
+        container_id = created.stdout.strip()
         if not container_id:
-            raise RuntimeError("Docker Compose did not return the speech fixture container ID")
+            raise RuntimeError("Docker did not return the speech fixture container ID")
+        subprocess.run(["docker", "start", container_id], cwd=ROOT, check=True, capture_output=True, text=True)
         completed = subprocess.run(
             ["docker", "wait", container_id],
             cwd=ROOT,
