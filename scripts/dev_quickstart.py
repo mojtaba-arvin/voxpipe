@@ -53,16 +53,35 @@ def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
             if header[:4] == b"RIFF" and header[8:12] == b"WAVE":
                 return path
         path.unlink()
-    with path.open("wb") as output:
+    container_name = "voxpipe-speech-fixture-" + uuid.uuid4().hex[:12]
+    command = (
+        "espeak-ng -w /tmp/voxpipe-source.wav "
+        "'VoxPipe local speech workflow verification. This audio is processed by the local Faster Whisper model.' "
+        "&& ffmpeg -hide_banner -loglevel error -y -i /tmp/voxpipe-source.wav "
+        "-ar 16000 -ac 1 -c:a pcm_s16le /tmp/voxpipe-sample.wav"
+    )
+    try:
         subprocess.run(
             [
-                "docker", "compose", "-f", "compose.yaml", "--profile", "speech", "run", "--build", "--rm", "--no-deps",
-                "--entrypoint", "espeak-ng", "workflow-model-init", "--stdout",
-                "VoxPipe local speech workflow verification. This audio is processed by the local Faster Whisper model.",
+                "docker", "compose", "-f", "compose.yaml", "--profile", "speech", "run",
+                "--build", "--no-deps", "--name", container_name, "--entrypoint", "sh",
+                "workflow-model-init", "-c", command,
             ],
             cwd=ROOT,
-            stdout=output,
             check=True,
+        )
+        subprocess.run(
+            ["docker", "cp", f"{container_name}:/tmp/voxpipe-sample.wav", str(path.resolve())],
+            cwd=ROOT,
+            check=True,
+        )
+    finally:
+        subprocess.run(
+            ["docker", "rm", "-f", container_name],
+            cwd=ROOT,
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
     with path.open("rb") as generated:
         header = generated.read(12)
