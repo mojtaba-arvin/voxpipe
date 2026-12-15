@@ -39,6 +39,9 @@ type memoryStore struct {
 	lastTranscriptOffset int
 	operationalSummary map[string]any
 	readyErr error
+	workflowState string
+	workflowErrorCode string
+	workflowStatusErr error
 }
 
 func newMemoryStore() *memoryStore {
@@ -92,6 +95,18 @@ func (m *memoryStore) GetStatus(_ context.Context,tenant,id string)(map[string]a
 	var job map[string]any; if value,ok:=m.jobs[key]; ok { job=cloneMap(value) }
 	return cloneMap(session),job,nil
 }
+func (m *memoryStore) GetWorkflowStatusByAsset(_ context.Context, _ string, _ string) (string, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.workflowStatusErr != nil {
+		return "", "", m.workflowStatusErr
+	}
+	if m.workflowState == "" {
+		return "", "", ErrNotFound
+	}
+	return m.workflowState, m.workflowErrorCode, nil
+}
+
 func (m *memoryStore) GetAsset(_ context.Context, tenant, id string) (map[string]any, error) {
 	return nil, ErrNotFound
 }
@@ -866,6 +881,50 @@ func TestIngestionResultStatesRevisionPagingAndAudit(t *testing.T) {
 	lastAudit := store.auditEvents[len(store.auditEvents)-1]
 	if lastAudit["event_type"] != "transcript.result.read" || lastAudit["tenant_id"] != tenant {
 		t.Fatalf("result read was not tenant-audited: %#v", lastAudit)
+	}
+}
+
+func TestIngestionResultReflectsDurableWorkflowFailureAndMissingTranscript(t *testing.T) {
+	server, store, tenant, token := testServer(t)
+	sessionID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	assetID := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	store.sessions[sessionKey(tenant, sessionID)] = map[string]any{
+		"session_id": sessionID, "state": "completed", "asset_id": assetID,
+	}
+	read := func() map[string]any {
+		response := request(server.Handler(), http.MethodGet,
+			"/v1/ingestions/"+sessionID+"/result", token, nil)
+		if response.Code != http.StatusOK {
+			t.Fatalf("result read: %d %s", response.Code, response.Body.String())
+		}
+		return decodeResponse(t, response)
+	}
+
+	store.workflowState = "running"
+	pending := read()
+	if pending["state"] != "pending" {
+		t.Fatalf("running workflow should remain pending: %#v", pending)
+	}
+
+	store.workflowState = "failed"
+	store.workflowErrorCode = "STT_MODEL_NOT_FOUND"
+	failed := read()
+	if failed["state"] != "failed" || failed["error_code"] != "STT_MODEL_NOT_FOUND" {
+		t.Fatalf("workflow failure was not surfaced: %#v", failed)
+	}
+
+	store.workflowState = "cancelled"
+	store.workflowErrorCode = ""
+	cancelled := read()
+	if cancelled["state"] != "failed" || cancelled["error_code"] != "WORKFLOW_CANCELLED" {
+		t.Fatalf("workflow cancellation was not surfaced: %#v", cancelled)
+	}
+
+	store.workflowState = "completed"
+	completedWithoutTranscript := read()
+	if completedWithoutTranscript["state"] != "failed" ||
+		completedWithoutTranscript["error_code"] != "TRANSCRIPT_NOT_PERSISTED" {
+		t.Fatalf("completed workflow without a transcript must fail closed: %#v", completedWithoutTranscript)
 	}
 }
 

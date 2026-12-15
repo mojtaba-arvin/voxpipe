@@ -109,6 +109,15 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  workflow-model-volume-init:
+    profiles: ["speech"]
+    image: busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+    command: ["sh", "-c", "mkdir -p /models && chown -R 10001:10001 /models && chmod 0750 /models"]
+    volumes:
+      - models_data:/models
+    network_mode: none
+    restart: "no"
+
   workflow-model-init:
     profiles: ["speech"]
     image: voxpipe-workflow-worker:local
@@ -118,9 +127,17 @@ services:
     entrypoint: ["python", "scripts/prepare_local_stt_model.py"]
     environment:
       VOXPIPE_STT_MODEL_CACHE: /models
+      HOME: /models/.home
+      HF_HOME: /models/.hf-home
+      HF_HUB_CACHE: /models/.hf-home/hub
+      XDG_CACHE_HOME: /models/.cache
+      HF_HUB_DISABLE_TELEMETRY: "1"
     volumes:
       - models_data:/models
     networks: [model-download]
+    depends_on:
+      workflow-model-volume-init:
+        condition: service_completed_successfully
     restart: "no"
 
   workflow-worker:
@@ -133,13 +150,21 @@ services:
       VOXPIPE_WORKFLOW_DATABASE_DSN: postgresql://voxpipe_app:${APP_DB_PASSWORD}@postgres:5432/voxpipe_dev
       VOXPIPE_WORKFLOW_TENANT_ID: ${TENANT_ID}
       VOXPIPE_OBJECT_STORE_ROOT: /var/lib/voxpipe/objects
-      VOXPIPE_STT_MODEL_NAME: /models/faster-whisper-small
+      VOXPIPE_STT_MODEL_NAME: /models/faster-whisper-tiny
       VOXPIPE_STT_MODEL_CACHE: /models
+      HOME: /tmp/voxpipe-home
+      HF_HOME: /tmp/voxpipe-home/.hf-home
+      HF_HUB_CACHE: /tmp/voxpipe-home/.hf-home/hub
+      XDG_CACHE_HOME: /tmp/voxpipe-home/.cache
+      HF_HUB_DISABLE_TELEMETRY: "1"
       VOXPIPE_STT_DEVICE: cpu
       VOXPIPE_STT_COMPUTE_TYPE: int8
       VOXPIPE_WORKFLOW_LEASE_SECONDS: ${VOXPIPE_WORKFLOW_LEASE_SECONDS:-900}
       VOXPIPE_WORKFLOW_SCAN_LIMIT: ${VOXPIPE_WORKFLOW_SCAN_LIMIT:-10}
       VOXPIPE_WORKFLOW_POLL_INTERVAL_SECONDS: ${VOXPIPE_WORKFLOW_POLL_INTERVAL_SECONDS:-1}
+      VOXPIPE_WORKFLOW_SCHEDULER_INTERVAL_SECONDS: ${VOXPIPE_WORKFLOW_SCHEDULER_INTERVAL_SECONDS:-2}
+      VOXPIPE_WORKFLOW_STEP_MAX_ATTEMPTS: ${VOXPIPE_WORKFLOW_STEP_MAX_ATTEMPTS:-3}
+      VOXPIPE_WORKFLOW_HEALTH_FILE: /tmp/voxpipe-workflow-worker.health
       VOXPIPE_WORKFLOW_MAX_AUDIO_BYTES: ${VOXPIPE_WORKFLOW_MAX_AUDIO_BYTES:-104857600}
     volumes:
       - objects_data:/var/lib/voxpipe/objects:ro
@@ -150,6 +175,12 @@ services:
       workflow-model-init:
         condition: service_completed_successfully
     networks: [workflow-private]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; p='/tmp/voxpipe-workflow-worker.health'; sys.exit(0 if os.path.isfile(p) and time.time()-os.path.getmtime(p)<15 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
     stop_grace_period: 90s
     restart: unless-stopped
 

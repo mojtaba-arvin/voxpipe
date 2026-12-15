@@ -30,6 +30,7 @@ from voxpipe.ingestion import (
 )
 from voxpipe.ingestion.postgres import sanitize_audit_error_code, sanitize_audit_metadata
 from voxpipe.storage import LocalFilesystemObjectStore, ObjectNotFoundError
+from voxpipe.workflows import PostgresWorkflowRepository, WorkflowStepSpec
 
 
 ADMIN_DSN = os.environ.get("VOXPIPE_TEST_POSTGRES_ADMIN_DSN")
@@ -616,6 +617,73 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
         self.assertIsNone(self.repository.get_asset(str(uuid4()), asset["asset_id"]))
         self.assertTrue(self.repository.delete_asset(tenant_id, asset["asset_id"]))
         self.assertFalse(self.repository.delete_asset(tenant_id, asset["asset_id"]))
+
+    def test_missing_speech_workflow_scan_is_idempotent_and_tenant_scoped(self) -> None:
+        tenant_id = str(uuid4())
+        asset = {
+            **self.asset(tenant_id),
+            "state": "accepted",
+            "source": {"kind": "file_upload"},
+            "media": {"mime_type": "audio/wav"},
+        }
+        self.repository.create_asset(asset)
+
+        other_tenant = str(uuid4())
+        other_asset = {
+            **self.asset(other_tenant),
+            "state": "accepted",
+            "source": {"kind": "file_upload"},
+            "media": {"mime_type": "audio/wav"},
+        }
+        self.repository.create_asset(other_asset)
+
+        non_upload = {
+            **self.asset(tenant_id),
+            "state": "accepted",
+            "source": {"kind": "external_import"},
+            "media": {"mime_type": "audio/wav"},
+        }
+        self.repository.create_asset(non_upload)
+        non_audio = {
+            **self.asset(tenant_id),
+            "state": "accepted",
+            "source": {"kind": "file_upload"},
+            "media": {"mime_type": "application/pdf"},
+        }
+        self.repository.create_asset(non_audio)
+
+        pending = self.repository.list_assets_missing_speech_workflow(tenant_id, limit=10)
+        self.assertEqual([item["asset_id"] for item in pending], [asset["asset_id"]])
+        self.assertEqual(
+            [item["asset_id"] for item in self.repository.list_assets_missing_speech_workflow(other_tenant)],
+            [other_asset["asset_id"]],
+        )
+
+        workflow_repository = PostgresWorkflowRepository(self.app_dsn)
+        workflow_id = str(uuid4())
+        transcript_id = str(uuid4())
+        workflow_repository.create_workflow(
+            workflow_id=workflow_id,
+            tenant_id=tenant_id,
+            workflow_type="speech-transcription",
+            workflow_version="1.0.0",
+            idempotency_key=f"speech-transcription:v1:{asset['asset_id']}",
+            asset_id=asset["asset_id"],
+            steps=[WorkflowStepSpec(
+                step_id=str(uuid4()),
+                name="speech.transcribe",
+                input_refs={
+                    "asset_id": asset["asset_id"],
+                    "transcript_id": transcript_id,
+                    "revision": 1,
+                    "word_timestamps": True,
+                    "diarization": False,
+                },
+            )],
+        )
+        self.assertEqual(self.repository.list_assets_missing_speech_workflow(tenant_id), [])
+        with self.assertRaises(ValueError):
+            self.repository.list_assets_missing_speech_workflow(tenant_id, limit=0)
 
     def test_concurrent_identical_asset_writes_create_one_record(self) -> None:
         asset = self.asset(str(uuid4()))

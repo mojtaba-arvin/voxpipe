@@ -457,7 +457,7 @@ paths:
       operationId: getIngestionResult
       x-required-scope: transcript:result:read
       summary: Retrieve a completed ingestion transcript revision without search
-      description: Tenant identity is derived from the verified principal. Pending and not-ready states are returned without transcript content. Completed results are immutable and can be paged; pin transcript_id and revision from the first response for subsequent pages. Response bodies are limited to 1 MiB.
+      description: Tenant identity is derived from the verified principal. Once an accepted file_upload asset is persisted, VoxPipe's tenant-scoped durable scheduler creates one idempotent speech.transcribe workflow. Pending and not-ready states are returned without transcript content while that workflow runs; terminal workflow failure or cancellation is returned as failed with a bounded error_code. Completed results are immutable and can be paged; pin transcript_id and revision from the first response for subsequent pages. Response bodies are limited to 1 MiB.
       parameters:
         - $ref: '#/components/parameters/SessionId'
         - name: limit
@@ -819,6 +819,7 @@ components:
           enum: [not_ready, pending, completed, failed]
         error_code:
           type: string
+          description: Bounded machine-readable ingestion or durable speech workflow failure code; no workflow, step, model or provider identifiers are included.
         result:
           $ref: '#/components/schemas/TranscriptResult'
     TranscriptResult:

@@ -1,5 +1,7 @@
 """Worker runtime composition tests; no PostgreSQL or model is started."""
 import unittest
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -54,6 +56,44 @@ class WorkflowWorkerRuntimeTests(unittest.TestCase):
         worker.assert_called_once()
         self.assertEqual(runtime.tenant_id, "11111111-1111-4111-8111-111111111111")
         self.assertEqual(runtime.poll_interval_seconds, 1.0)
+        self.assertEqual(runtime.scheduler_interval_seconds, 2.0)
+        self.assertIsNotNone(runtime.scheduler)
+
+    def test_absolute_local_model_path_must_contain_all_pinned_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            model_path = Path(temporary) / "faster-whisper-tiny"
+            model_path.mkdir()
+            for name in ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt"):
+                (model_path / name).write_bytes(b"fixture")
+            env = self.env()
+            env["VOXPIPE_STT_MODEL_NAME"] = str(model_path)
+            with patch("voxpipe.workflows.runtime.build_object_store", return_value=(object(), "local")), \
+                 patch("voxpipe.workflows.runtime.verify_local_model_directory", side_effect=[True, False]), \
+                 patch("voxpipe.workflows.runtime.FasterWhisperAdapter"), \
+                 patch("voxpipe.workflows.runtime.SpeechTranscriptionWorkflowHandler"), \
+                 patch("voxpipe.workflows.runtime.WorkflowHandlerRegistry"), \
+                 patch("voxpipe.workflows.runtime.PostgresWorkflowWorker"):
+                runtime = build_local_speech_worker(env)
+                self.assertEqual(runtime.scheduler_interval_seconds, 2.0)
+                (model_path / "model.bin").unlink()
+                with self.assertRaisesRegex(ValueError, "cache is incomplete"):
+                    build_local_speech_worker(env)
+
+    def test_health_heartbeat_is_written_atomically(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            health_file = Path(temporary) / "worker.health"
+            env = self.env()
+            env["VOXPIPE_WORKFLOW_HEALTH_FILE"] = str(health_file)
+            with patch("voxpipe.workflows.runtime.build_object_store", return_value=(object(), "local")), \
+                 patch("voxpipe.workflows.runtime.FasterWhisperAdapter"), \
+                 patch("voxpipe.workflows.runtime.SpeechTranscriptionWorkflowHandler"), \
+                 patch("voxpipe.workflows.runtime.WorkflowHandlerRegistry"), \
+                 patch("voxpipe.workflows.runtime.PostgresWorkflowWorker"):
+                runtime = build_local_speech_worker(env)
+                runtime._write_health_heartbeat()
+            self.assertTrue(health_file.is_file())
+            self.assertGreater(float(health_file.read_text(encoding="utf-8").strip()), 0)
+            self.assertFalse((Path(temporary) / "worker.health.tmp").exists())
 
     def test_requires_database_tenant_and_object_store_configuration(self):
         with self.assertRaisesRegex(ValueError, "VOXPIPE_WORKFLOW_DATABASE_DSN"):

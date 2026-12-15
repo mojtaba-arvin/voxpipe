@@ -262,6 +262,42 @@ class PostgresIngestionRepository:
             ).fetchone()
         return self._payload(row["payload"]) if row else None
 
+    def list_assets_missing_speech_workflow(
+        self, tenant_id: str, *, limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """List accepted uploaded audio assets without a durable transcription workflow."""
+        tenant = self._required_tenant(tenant_id)
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._tenant_connection(tenant) as connection:
+            rows = connection.execute(
+                """
+                SELECT a.payload
+                FROM audio_assets AS a
+                WHERE a.tenant_id = %s
+                  AND a.payload->>'state' = 'accepted'
+                  AND a.payload->'source'->>'kind' = 'file_upload'
+                  AND a.payload->'media'->>'mime_type' LIKE 'audio/%%'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM workflow_runs AS w
+                      WHERE w.tenant_id = a.tenant_id
+                        AND w.asset_id = a.asset_id
+                        AND w.idempotency_key = 'speech-transcription:v1:' || a.asset_id::text
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM transcripts AS t
+                      WHERE t.tenant_id = a.tenant_id
+                        AND t.asset_id = a.asset_id
+                  )
+                ORDER BY a.updated_at ASC, a.asset_id ASC
+                LIMIT %s
+                """,
+                (tenant, limit),
+            ).fetchall()
+        return [self._payload(row["payload"]) for row in rows]
+
     def delete_asset(self, tenant_id: str, asset_id: str) -> bool:
         tenant = self._required_tenant(tenant_id)
         with self._tenant_connection(tenant) as connection:

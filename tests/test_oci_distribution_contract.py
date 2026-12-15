@@ -154,7 +154,7 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("models_data:/models", model_init["volumes"])
         self.assertIn("objects_data:/var/lib/voxpipe/objects:ro", worker["volumes"])
         self.assertIn("models_data:/models:ro", worker["volumes"])
-        self.assertEqual(worker["environment"]["VOXPIPE_STT_MODEL_NAME"], "/models/faster-whisper-small")
+        self.assertEqual(worker["environment"]["VOXPIPE_STT_MODEL_NAME"], "/models/faster-whisper-tiny")
         self.assertEqual(worker["environment"]["VOXPIPE_STT_DEVICE"], "cpu")
         self.assertEqual(worker["environment"]["VOXPIPE_STT_COMPUTE_TYPE"], "int8")
         self.assertEqual(

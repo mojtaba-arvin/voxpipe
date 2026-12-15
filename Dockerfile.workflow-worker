@@ -22,7 +22,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        > /etc/apt/sources.list.d/debian.sources \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
-    && apt-get install --no-install-recommends -y ffmpeg libgomp1 \
+    && apt-get install --no-install-recommends -y ffmpeg libgomp1 espeak-ng \
     && for package in libc-bin libc6; do \
          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.36-9+deb12u15'; \
        done \
