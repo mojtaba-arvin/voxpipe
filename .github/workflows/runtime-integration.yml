@@ -28,6 +28,8 @@ on:
       - "requirements-dev.txt"
       - "requirements-postgres.txt"
       - "requirements-embedding.txt"
+      - "requirements-stt.txt"
+      - "scripts/check_local_stt_runtime.py"
       - "scripts/verify_retrieval_dependency_runtime.py"
       - "tests/test_dev_quickstart.py"
       - "tests/test_s3_storage_integration.py"
