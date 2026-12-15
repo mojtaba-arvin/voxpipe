@@ -100,6 +100,10 @@ jobs:
           cache-dependency-glob: "requirements-dev.txt"
       - name: Verify the guided local stack and sample ingestion
         run: python scripts/dev_quickstart.py up
+      - name: Validate opt-in local speech Compose profile
+        run: docker compose --profile speech config --quiet
+      - name: Build the dedicated local speech workflow image
+        run: docker build --pull=false -f Dockerfile.workflow-worker -t voxpipe-workflow-worker:ci .
       - name: Stop the disposable stack
         if: always()
         run: |

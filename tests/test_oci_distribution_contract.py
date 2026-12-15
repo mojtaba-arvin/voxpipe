@@ -25,6 +25,21 @@ ComposeResetLoader.add_constructor("!reset", _reset_compose_value)
 
 
 class OCIDistributionContractTests(unittest.TestCase):
+
+    def test_workflow_worker_image_is_pinned_non_root_and_installs_only_local_stt(self) -> None:
+        content = (ROOT / "Dockerfile.workflow-worker").read_text(encoding="utf-8")
+        self.assertIn(
+            "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+            content,
+        )
+        self.assertIn("USER 10001:10001", content)
+        self.assertIn("libgomp1", content)
+        self.assertIn("-r requirements-postgres.txt -r requirements-stt.txt", content)
+        self.assertIn("scripts/run_workflow_worker.py", content)
+        self.assertIn("scripts/prepare_local_stt_model.py", content)
+        self.assertNotIn("requirements-s3.txt", content)
+        self.assertNotRegex(content, r"(?m)^COPY\s+.*(?:models|\.env|\.voxpipe)")
+
     def test_all_dockerfiles_pin_multiarch_base_image_digests(self) -> None:
         for name in ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.retrieval", "Dockerfile.postgres"):
             with self.subTest(dockerfile=name):
@@ -126,6 +141,31 @@ class OCIDistributionContractTests(unittest.TestCase):
         retrieval = overlay["services"]["retrieval"]
         self.assertEqual(retrieval["profiles"], ["retrieval-local-build"])
         self.assertIn("build", base["services"]["retrieval"])
+
+
+    def test_local_speech_workflow_is_opt_in_and_uses_verified_model_volume(self) -> None:
+        compose = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+        services = compose["services"]
+        model_init = services["workflow-model-init"]
+        worker = services["workflow-worker"]
+        self.assertEqual(model_init["profiles"], ["speech"])
+        self.assertEqual(worker["profiles"], ["speech"])
+        self.assertEqual(model_init["entrypoint"], ["python", "scripts/prepare_local_stt_model.py"])
+        self.assertIn("models_data:/models", model_init["volumes"])
+        self.assertIn("objects_data:/var/lib/voxpipe/objects:ro", worker["volumes"])
+        self.assertIn("models_data:/models:ro", worker["volumes"])
+        self.assertEqual(worker["environment"]["VOXPIPE_STT_MODEL_NAME"], "/models/faster-whisper-small")
+        self.assertEqual(worker["environment"]["VOXPIPE_STT_DEVICE"], "cpu")
+        self.assertEqual(worker["environment"]["VOXPIPE_STT_COMPUTE_TYPE"], "int8")
+        self.assertEqual(
+            worker["depends_on"]["workflow-model-init"]["condition"],
+            "service_completed_successfully",
+        )
+        self.assertEqual(services["workflow-model-init"]["networks"], ["model-download"])
+        self.assertEqual(worker["networks"], ["workflow-private"])
+        self.assertEqual(compose["networks"]["model-download"]["driver"], "bridge")
+        self.assertTrue(compose["networks"]["workflow-private"]["internal"])
+        self.assertEqual(services["postgres"]["networks"], ["default", "workflow-private"])
 
     def test_oci_publish_workflow_is_gated_by_successful_release_candidate(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-oci.yml").read_text(encoding="utf-8")
