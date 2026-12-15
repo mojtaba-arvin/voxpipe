@@ -39,8 +39,6 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
-  schedule:
-    - cron: "41 3 * * 1"
   workflow_dispatch:
     inputs:
       gateway_request_id:
