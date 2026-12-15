@@ -116,7 +116,7 @@ jobs:
 
   s3-storage:
     needs: [changes]
-    if: ${{ needs.changes.outputs.s3 == 'true' }}
+    if: ${{ github.event_name != 'pull_request' && needs.changes.outputs.s3 == 'true' }}
     name: S3-compatible storage integration
     runs-on: ubuntu-latest
     timeout-minutes: 40
