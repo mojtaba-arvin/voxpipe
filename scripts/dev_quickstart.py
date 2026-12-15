@@ -57,12 +57,11 @@ def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
         subprocess.run(
             [
                 "docker", "compose", "-f", "compose.yaml", "run", "--rm", "--no-deps",
-                "model-init", "espeak-ng", "--stdout",
+                "model-init", "--build", "espeak-ng", "--stdout",
                 "VoxPipe local speech workflow verification. This audio is processed by the local Faster Whisper model.",
             ],
             cwd=ROOT,
             stdout=output,
-            stderr=subprocess.DEVNULL,
             check=True,
         )
     with path.open("rb") as generated:
