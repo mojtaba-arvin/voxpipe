@@ -102,6 +102,7 @@ class FasterWhisperTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "STT_INVALID_AUDIO")
         self.assertNotIn("secret", str(caught.exception))
         diagnostic = "\\n".join(captured.output)
+        self.assertIn("stage=provider_call", diagnostic)
         self.assertIn("exception_type=RuntimeError", diagnostic)
         self.assertNotIn("private path", diagnostic)
         self.assertNotIn("secret", diagnostic)
