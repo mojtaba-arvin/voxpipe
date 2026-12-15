@@ -112,14 +112,18 @@ class FasterWhisperAdapter:
                 TranscriptionErrorCode.INVALID_AUDIO,
                 provider=self.provider_name, retryable=False,
             ) from None
+        stage = "model_initialization"
         try:
             model = self._get_model()
+            stage = "provider_call"
             provider_iter, info = model.transcribe(
                 str(audio_path), language=self._language_code(request.language_hint),
                 beam_size=self.beam_size, word_timestamps=request.word_timestamps,
                 vad_filter=self.vad_filter,
             )
+            stage = "provider_iteration"
             provider_segments = list(provider_iter)
+            stage = "segment_normalization"
             language = getattr(info, "language", None) or self._language_code(request.language_hint)
             if not language:
                 raise ValueError("model did not return a language")
@@ -159,6 +163,7 @@ class FasterWhisperAdapter:
                 ),
                 created_at=now,
             )
+            stage = "transcript_validation"
             validate_transcript(
                 transcript, expected_asset_id=request.asset_id,
                 duration_ms=request.duration_ms, expected_audio_sha256=request.audio_sha256,
@@ -173,8 +178,8 @@ class FasterWhisperAdapter:
             ) from None
         except Exception as exc:
             logger.warning(
-                "local faster-whisper inference failed exception_type=%s",
-                type(exc).__name__,
+                "local faster-whisper inference failed stage=%s exception_type=%s",
+                stage, type(exc).__name__,
             )
             raise TranscriptionError(
                 TranscriptionErrorCode.INVALID_AUDIO,
