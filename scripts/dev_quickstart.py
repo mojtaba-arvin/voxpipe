@@ -137,7 +137,18 @@ def compose(*arguments: str) -> None:
 
 def run_up() -> int:
     values = ensure_environment_file()
-    compose("--profile", "speech", "up", "--build", "--detach")
+    try:
+        compose("--profile", "speech", "up", "--build", "--detach")
+    except subprocess.CalledProcessError:
+        subprocess.run(
+            [
+                "docker", "compose", "-f", "compose.yaml", "--profile", "speech",
+                "logs", "--no-color", "workflow-model-volume-init", "workflow-model-init",
+            ],
+            cwd=ROOT,
+            check=False,
+        )
+        raise
     wait_for_api()
     wait_for_workflow_worker()
     sample = create_sample_audio()
