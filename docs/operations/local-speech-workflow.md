@@ -31,7 +31,7 @@ The model cache is stored in the dedicated `models_data` volume. The first run d
 - The workflow worker mounts the model cache read-only and sets `local_files_only=true`; it cannot silently download or use a hosted STT provider.
 - The model cache is separate from ingestion staging and object storage.
 
-The worker image installs the optional STT dependencies only when built with `VOXPIPE_INSTALL_STT=1`. The API image and ingestion-only worker do not require Faster-Whisper.
+The worker image installs the optional STT dependencies only when built with `VOXPIPE_INSTALL_STT=1`. The API image and ingestion-only worker do not require Faster-Whisper. The STT dependency set pins PyAV `18.1.1`: Faster-Whisper `1.2.1` still passes `metadata_errors` to `av.open`, an argument removed in PyAV `19`. The workflow-worker image runs a local decoder smoke test during build; remove this compatibility pin only after a released Faster-Whisper version and the real local speech E2E pass with PyAV 19.
 
 ## Durable scheduling and recovery
 
