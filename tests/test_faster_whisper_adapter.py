@@ -96,10 +96,15 @@ class FasterWhisperTests(unittest.TestCase):
         class Broken:
             def transcribe(self, *args, **kwargs):
                 raise RuntimeError("private path and secret")
-        with self.assertRaises(TranscriptionError) as caught:
-            FasterWhisperAdapter(model=Broken()).transcribe(make_request())
+        with self.assertLogs("voxpipe.speech.faster_whisper", level="WARNING") as captured:
+            with self.assertRaises(TranscriptionError) as caught:
+                FasterWhisperAdapter(model=Broken()).transcribe(make_request())
         self.assertEqual(caught.exception.code, "STT_INVALID_AUDIO")
         self.assertNotIn("secret", str(caught.exception))
+        diagnostic = "\\n".join(captured.output)
+        self.assertIn("exception_type=RuntimeError", diagnostic)
+        self.assertNotIn("private path", diagnostic)
+        self.assertNotIn("secret", diagnostic)
 
     def test_model_loader_refuses_network_downloads_by_default(self):
         loaded = FakeModel()
