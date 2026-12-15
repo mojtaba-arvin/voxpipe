@@ -73,6 +73,8 @@ def classify_runtime_paths(paths: Iterable[str]) -> dict[str, bool]:
                 "scripts/voxpipe_cli.py",
                 "scripts/dev_quickstart.py",
                 "requirements-dev.txt",
+                "requirements-stt.txt",
+                "scripts/check_local_stt_runtime.py",
                 "requirements-postgres.txt",
                 "tests/test_dev_quickstart.py",
             }
