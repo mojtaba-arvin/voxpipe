@@ -133,7 +133,7 @@ services:
       VOXPIPE_WORKFLOW_DATABASE_DSN: postgresql://voxpipe_app:${APP_DB_PASSWORD}@postgres:5432/voxpipe_dev
       VOXPIPE_WORKFLOW_TENANT_ID: ${TENANT_ID}
       VOXPIPE_OBJECT_STORE_ROOT: /var/lib/voxpipe/objects
-      VOXPIPE_STT_MODEL_NAME: /models/faster-whisper-small
+      VOXPIPE_STT_MODEL_NAME: /models/faster-whisper-tiny
       VOXPIPE_STT_MODEL_CACHE: /models
       VOXPIPE_STT_DEVICE: cpu
       VOXPIPE_STT_COMPUTE_TYPE: int8
