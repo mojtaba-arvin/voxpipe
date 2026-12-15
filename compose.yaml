@@ -109,6 +109,15 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  workflow-model-volume-init:
+    profiles: ["speech"]
+    image: busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+    command: ["sh", "-c", "mkdir -p /models && chown -R 10001:10001 /models && chmod 0750 /models"]
+    volumes:
+      - models_data:/models
+    network_mode: none
+    restart: "no"
+
   workflow-model-init:
     profiles: ["speech"]
     image: voxpipe-workflow-worker:local
@@ -121,6 +130,9 @@ services:
     volumes:
       - models_data:/models
     networks: [model-download]
+    depends_on:
+      workflow-model-volume-init:
+        condition: service_completed_successfully
     restart: "no"
 
   workflow-worker:
