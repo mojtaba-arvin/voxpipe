@@ -61,6 +61,7 @@ jobs:
       quickstart: ${{ steps.detect.outputs.quickstart }}
       s3: ${{ steps.detect.outputs.s3 }}
       retrieval: ${{ steps.detect.outputs.retrieval }}
+      images: ${{ steps.detect.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -79,6 +80,20 @@ jobs:
           git fetch --no-tags origin "$BASE_REF"
           git diff --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed-files.txt"
           python scripts/classify_ci_paths.py runtime --paths-file "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
+
+  debian-runtime-reproducibility:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.images == 'true' }}
+    name: Debian runtime package reproducibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Prepare BuildKit builder
+        run: |
+          docker buildx create --name voxpipe-repro-ci --driver docker-container --use
+          docker buildx inspect --bootstrap
 
   quickstart-e2e:
     needs: [changes]
