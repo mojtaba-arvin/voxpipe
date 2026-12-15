@@ -19,10 +19,10 @@ class DependencySecurityPolicyTests(unittest.TestCase):
     def test_python_benchmark_and_optional_speech_sets_exclude_vulnerable_floors(self):
         for path in ("requirements-benchmark.txt", "requirements-vad.txt", "requirements-lid.txt"):
             requirements = (ROOT / path).read_text(encoding="utf-8")
-            self.assertRegex(requirements, r"(?m)^datasets>=5\.0\.1,<6$")
-            self.assertRegex(requirements, r"(?m)^fsspec>=2026\.9\.0,<2027$")
+            self.assertRegex(requirements, r"(?m)^datasets>=5\\.0\\.1,<6$")
+            self.assertRegex(requirements, r"(?m)^fsspec>=2026\\.9\\.0,<2027$")
             if path in ("requirements-benchmark.txt", "requirements-lid.txt"):
-                self.assertRegex(requirements, r"(?m)^huggingface_hub>=2\.6\.0,<3$")
+                self.assertRegex(requirements, r"(?m)^huggingface_hub>=2\\.6\\.0,<3$")
 
     def test_all_go_ci_jobs_use_the_patched_toolchain(self):
         for path in (
@@ -31,6 +31,11 @@ class DependencySecurityPolicyTests(unittest.TestCase):
         ):
             workflow = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn("go-version: '1.27.5'", workflow)
+
+    def test_govulncheck_is_pinned_to_a_go_1_27_compatible_upstream_revision(self):
+        workflow = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
+        self.assertIn("govulncheck@039e9e7ff8de846d324f0c5d818718b35cb10194", workflow)
+        self.assertNotIn("govulncheck@v1.1.4", workflow)
 
 
 if __name__ == "__main__":
