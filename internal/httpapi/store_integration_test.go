@@ -420,6 +420,73 @@ func TestPostgresStoreRetrievesLatestAndPinnedTranscriptResults(t *testing.T) {
 }
 
 
+func TestPostgresStoreReadsWorkflowFailureByAssetWithinTenant(t *testing.T) {
+	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	store, err := NewPostgresStore(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	tenantID, _ := newUUID()
+	otherTenant, _ := newUUID()
+	assetID, _ := newUUID()
+	workflowID, _ := newUUID()
+	stepID, _ := newUUID()
+	now := time.Now().UTC()
+	tx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	payload := fmt.Sprintf(
+		`{"asset_id":%q,"tenant_id":%q,"state":"accepted","source":{"kind":"file_upload"},"media":{"mime_type":"audio/wav"}}`,
+		assetID, tenantID,
+	)
+	if _, err = tx.Exec(ctx,
+		"INSERT INTO audio_assets (asset_id, tenant_id, payload, updated_at) VALUES ($1,$2,$3::jsonb,$4)",
+		assetID, tenantID, payload, now,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO workflow_runs (
+			tenant_id, workflow_id, asset_id, workflow_type, workflow_version,
+			idempotency_key, state, created_at, updated_at
+		) VALUES ($1,$2,$3,'speech-transcription','1.0.0',$4,'failed',$5,$5)
+	`, tenantID, workflowID, assetID, "speech-transcription:v1:"+assetID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO workflow_steps (
+			tenant_id, workflow_id, step_id, ordinal, step_name, state,
+			input_refs, result_refs, attempts, max_attempts, last_error_code,
+			created_at, updated_at
+		) VALUES ($1,$2,$3,0,'speech.transcribe','failed','{}'::jsonb,'{}'::jsonb,1,3,'STT_MODEL_NOT_FOUND',$4,$4)
+	`, tenantID, workflowID, stepID, now); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	state, errorCode, err := store.GetWorkflowStatusByAsset(ctx, tenantID, assetID)
+	if err != nil || state != "failed" || errorCode != "STT_MODEL_NOT_FOUND" {
+		t.Fatalf("workflow status=%q error=%q err=%v", state, errorCode, err)
+	}
+	if _, _, err = store.GetWorkflowStatusByAsset(ctx, otherTenant, assetID); err != ErrNotFound {
+		t.Fatalf("cross-tenant workflow status must be hidden, got %v", err)
+	}
+	if _, _, err = store.GetWorkflowStatusByAsset(ctx, tenantID, "not-a-uuid"); err != ErrNotFound {
+		t.Fatalf("invalid asset identifier must be hidden as not found, got %v", err)
+	}
+}
+
 func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
 	if dsn == "" {
