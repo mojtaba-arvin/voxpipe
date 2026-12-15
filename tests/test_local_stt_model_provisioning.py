@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,8 +34,13 @@ class LocalSTTModelProvisioningTests(unittest.TestCase):
                 calls.append(kwargs)
                 self.write_model_files(Path(kwargs["local_dir"]))
 
-            target = MODEL_MODULE.prepare_local_model(temporary, downloader=downloader)
-            self.assertEqual(target.name, "faster-whisper-tiny")
+            with patch.dict(os.environ, {}, clear=True):
+                target = MODEL_MODULE.prepare_local_model(temporary, downloader=downloader)
+                self.assertEqual(os.environ["HOME"], str(Path(temporary) / ".home"))
+                self.assertEqual(os.environ["HF_HOME"], str(Path(temporary) / ".hf-home"))
+                self.assertEqual(os.environ["HF_HUB_CACHE"], str(Path(temporary) / ".hf-home" / "hub"))
+                self.assertEqual(os.environ["XDG_CACHE_HOME"], str(Path(temporary) / ".cache"))
+                self.assertEqual(os.environ["HF_HUB_DISABLE_TELEMETRY"], "1")
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0]["repo_id"], "Systran/faster-whisper-tiny")
             self.assertEqual(calls[0]["revision"], "d90ca5fe260221311c53c58e660288d3deb8d356")
