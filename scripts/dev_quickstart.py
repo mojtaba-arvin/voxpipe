@@ -53,36 +53,54 @@ def create_sample_audio(path: Path = SAMPLE_PATH) -> Path:
             if header[:4] == b"RIFF" and header[8:12] == b"WAVE":
                 return path
         path.unlink()
-    container_name = "voxpipe-speech-fixture-" + uuid.uuid4().hex[:12]
     command = (
         "espeak-ng -w /tmp/voxpipe-source.wav "
         "'VoxPipe local speech workflow verification. This audio is processed by the local Faster Whisper model.' "
         "&& ffmpeg -hide_banner -loglevel error -y -i /tmp/voxpipe-source.wav "
         "-ar 16000 -ac 1 -c:a pcm_s16le /tmp/voxpipe-sample.wav"
     )
+    container_id = ""
     try:
-        subprocess.run(
+        started = subprocess.run(
             [
                 "docker", "compose", "-f", "compose.yaml", "--profile", "speech", "run",
-                "--build", "--no-deps", "--name", container_name, "--entrypoint", "sh",
+                "--detach", "--build", "--no-deps", "--entrypoint", "sh",
                 "workflow-model-init", "-c", command,
             ],
             cwd=ROOT,
             check=True,
+            capture_output=True,
+            text=True,
         )
+        container_id = started.stdout.strip().splitlines()[-1]
+        if not container_id:
+            raise RuntimeError("Docker Compose did not return the speech fixture container ID")
+        completed = subprocess.run(
+            ["docker", "wait", container_id],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        if completed.stdout.strip() != "0":
+            raise RuntimeError("local speech fixture container exited unsuccessfully")
         subprocess.run(
-            ["docker", "cp", f"{container_name}:/tmp/voxpipe-sample.wav", str(path.resolve())],
+            ["docker", "cp", f"{container_id}:/tmp/voxpipe-sample.wav", str(path.resolve())],
             cwd=ROOT,
             check=True,
         )
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or "").strip()[-1000:]
+        raise RuntimeError(f"local speech fixture generation failed: {detail or error.returncode}") from None
     finally:
-        subprocess.run(
-            ["docker", "rm", "-f", container_name],
-            cwd=ROOT,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        if container_id:
+            subprocess.run(
+                ["docker", "rm", "-f", container_id],
+                cwd=ROOT,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
     with path.open("rb") as generated:
         header = generated.read(12)
     if not path.is_file() or path.stat().st_size < 4096 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
