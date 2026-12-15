@@ -127,6 +127,11 @@ services:
     entrypoint: ["python", "scripts/prepare_local_stt_model.py"]
     environment:
       VOXPIPE_STT_MODEL_CACHE: /models
+      HOME: /models/.home
+      HF_HOME: /models/.hf-home
+      HF_HUB_CACHE: /models/.hf-home/hub
+      XDG_CACHE_HOME: /models/.cache
+      HF_HUB_DISABLE_TELEMETRY: "1"
     volumes:
       - models_data:/models
     networks: [model-download]
@@ -147,6 +152,11 @@ services:
       VOXPIPE_OBJECT_STORE_ROOT: /var/lib/voxpipe/objects
       VOXPIPE_STT_MODEL_NAME: /models/faster-whisper-tiny
       VOXPIPE_STT_MODEL_CACHE: /models
+      HOME: /tmp/voxpipe-home
+      HF_HOME: /tmp/voxpipe-home/.hf-home
+      HF_HUB_CACHE: /tmp/voxpipe-home/.hf-home/hub
+      XDG_CACHE_HOME: /tmp/voxpipe-home/.cache
+      HF_HUB_DISABLE_TELEMETRY: "1"
       VOXPIPE_STT_DEVICE: cpu
       VOXPIPE_STT_COMPUTE_TYPE: int8
       VOXPIPE_WORKFLOW_LEASE_SECONDS: ${VOXPIPE_WORKFLOW_LEASE_SECONDS:-900}
