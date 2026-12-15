@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import os
 import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger("voxpipe.speech.faster_whisper")
+
 
 from voxpipe.speech.contracts import (
     Transcript, TranscriptProvenance, TranscriptSegment, TranscriptValidationError,
@@ -87,7 +91,11 @@ class FasterWhisperAdapter:
             if not written:
                 raise ValueError("audio stream is empty")
             return path
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "local speech audio staging failed exception_type=%s",
+                type(exc).__name__,
+            )
             path.unlink(missing_ok=True)
             raise
 
@@ -163,7 +171,11 @@ class FasterWhisperAdapter:
                 TranscriptionErrorCode.RESPONSE_INVALID,
                 provider=self.provider_name, retryable=False,
             ) from None
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "local faster-whisper inference failed exception_type=%s",
+                type(exc).__name__,
+            )
             raise TranscriptionError(
                 TranscriptionErrorCode.INVALID_AUDIO,
                 provider=self.provider_name, retryable=False,
