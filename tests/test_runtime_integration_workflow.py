@@ -11,8 +11,8 @@ class RuntimeIntegrationWorkflowTriggerTests(unittest.TestCase):
     def test_pull_requests_always_emit_runtime_integration_checks(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
         pull_start = workflow.index("  pull_request:\n")
-        schedule_start = workflow.index("  schedule:\n", pull_start)
-        pull_request = workflow[pull_start:schedule_start]
+        workflow_dispatch_start = workflow.index("  workflow_dispatch:\n", pull_start)
+        pull_request = workflow[pull_start:workflow_dispatch_start]
 
         self.assertIn("ready_for_review", pull_request)
         self.assertNotRegex(pull_request, r"(?m)^\s+paths:")
