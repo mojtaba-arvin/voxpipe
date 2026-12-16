@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILES = (ROOT / "Dockerfile.api", ROOT / "Dockerfile.worker")
 SNAPSHOT_PATTERN = re.compile(
-    r"URIs: https://snapshot\\.debian\\.org/archive/debian(?:-security)?/(\\d{8}T\\d{6}Z)/"
+    r"URIs: https://snapshot[.]debian[.]org/archive/debian(?:-security)?/([0-9]{8}T[0-9]{6}Z)/"
 )
 VERSION_FLOORS = {
     "Dockerfile.api": (
