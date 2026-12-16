@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-13T19:15:00Z",
+  "updated_at": "2026-12-16T01:06:00Z",
   "items": [
     {
       "id": "VP-0001",
@@ -2049,6 +2049,27 @@
         "Adds a CI-only Compose host-gateway overlay, an opt-in S3 repository mode in scripts/verify_pgbackrest_pitr.py, a versioned per-run Silo bucket rehearsal over TLS in .github/workflows/validate.yml, and the explicit evidence boundary in docs/operations/postgres-backup-restore.md.",
         "Exact-head repository validation #49252104652, runtime integration #49252104583, and off-host recovery #49252104606 all passed on 4599d1d0bdcc86b862e0c26223d1f47b78d41273. The rehearsal verified encrypted full backup, WAL archive, S3-compatible repository use, isolated-volume PITR, and exclusion of the post-target write.",
         "This completes the repository/CI implementation slice only. Issue #362 remains deferred for an operator-approved production target, immutability/Object Lock, independent recovery-key custody, provider-side replication/expiry, and representative RPO/RTO evidence."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0083",
+      "title": "Resolve Go API builder compiler crash on macOS Docker hosts (issue #481)",
+      "phase": 11,
+      "priority": 83,
+      "status": "review",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "Pin Go 1.27.5 consistently in go.mod, API/PostgreSQL builder images, CI workflows, and OCI release metadata using the verified official multi-platform image digest.",
+        "Remove the temporary serial-compilation workaround and validate the normal parallel API build with the upgraded compiler.",
+        "Keep dependency security auditing and release/distribution contract checks aligned with the selected Go toolchain.",
+        "Run exact-head repository, Go/PostgreSQL, runtime, S3 interoperability, and Debian reproducibility checks without weakening required CI.",
+        "After merge, update downstream iOS PR #290 to the merged VoxPipe main SHA and rerun its macOS Docker Desktop build; record the exact run and outcome."
+      ],
+      "evidence": [
+        "Issue #481 records the macOS 15 Intel Docker Desktop compiler SIGSEGV on the Go 1.26.12 builder.",
+        "PR #482 implements the Go 1.27.5 upgrade with a verified official builder-image digest, synchronized go.mod/Dockerfile/CI/OCI metadata, removal of the serial-build workaround, and path-scoped image reproducibility validation.",
+        "PR #482 remains in review until all required checks pass on its exact current head and downstream iOS PR #290 is rerun against the merged VoxPipe main SHA. No downstream macOS result is claimed yet."
       ],
       "blocked_reason": null
     }
