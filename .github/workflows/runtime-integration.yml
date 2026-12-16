@@ -22,6 +22,7 @@ on:
       - "scripts/validate_s3_lifecycle_policy.py"
       - "scripts/verify_s3*.py"
       - "scripts/verify_debian_runtime_reproducibility.sh"
+      - "scripts/validate_debian_runtime_contracts.py"
       - "scripts/reconcile_ingestion.py"
       - "deploy/s3/**"
       - "requirements-s3.txt"
@@ -39,6 +40,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
+  schedule:
+    - cron: "30 5 * * 1"
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       gateway_request_id:
@@ -463,12 +468,24 @@ jobs:
         run: docker run --rm --mount "type=bind,src=$GITHUB_WORKSPACE/scripts/verify_retrieval_dependency_runtime.py,dst=/tmp/verify_retrieval_dependency_runtime.py,readonly" --entrypoint python voxpipe-retrieval-dependency-ci /tmp/verify_retrieval_dependency_runtime.py
 
 
+  debian-runtime-contract:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.images == 'true' }}
+    name: Debian runtime security and pinning contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Validate immutable Debian snapshots and security floors
+        run: python scripts/validate_debian_runtime_contracts.py
+
   debian-runtime-reproducibility:
     needs: [changes]
-    if: ${{ needs.changes.outputs.images == 'true' || (github.event_name == 'workflow_dispatch' && inputs.run_reproducibility) }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.run_reproducibility) }}
     name: Debian runtime package reproducibility
     runs-on: ubuntu-latest
-    # Four clean multi-architecture no-cache builds run under QEMU.
+    # Eight clean multi-architecture no-cache builds run under QEMU; scheduled/release/manual only.
     timeout-minutes: 45
     steps:
       - name: Check out repository
