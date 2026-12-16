@@ -122,7 +122,7 @@ paths:
   /v1/erasures/{erasure_id}:
     get:
       operationId: getIngestionErasure
-      x-required-scope: ingestion:erase
+      x-required-scope: ingestion:read
       summary: Poll tenant-scoped erasure progress
       parameters:
         - name: erasure_id
