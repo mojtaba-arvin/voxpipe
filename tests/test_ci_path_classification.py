@@ -54,6 +54,16 @@ class CIPathClassificationTests(unittest.TestCase):
         self.assertTrue(runtime["s3"])
         self.assertFalse(runtime["images"])
 
+    def test_api_authorization_change_does_not_run_full_s3_deployment_audit(self):
+        runtime = classify_runtime_paths(["internal/httpapi/erasure.go"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertFalse(runtime["s3"])
+
+    def test_s3_staging_handler_change_selects_full_s3_deployment_audit(self):
+        runtime = classify_runtime_paths(["internal/httpapi/s3_staging.go"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertTrue(runtime["s3"])
+
     def test_workflow_only_change_uses_workflow_lint_not_go_integration(self):
         validate = classify_validate_paths([".github/workflows/validate.yml"])
         self.assertTrue(validate["workflows"])
