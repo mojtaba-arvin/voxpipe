@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class DependencySecurityPolicyTests(unittest.TestCase):
     def test_go_toolchain_and_direct_dependencies_meet_vulnerability_fixes(self):
         go_mod = (ROOT / "go.mod").read_text(encoding="utf-8")
-        self.assertIn("toolchain go1.26.12", go_mod)
+        self.assertIn("toolchain go1.27.5", go_mod)
         self.assertIn("github.com/jackc/pgx/v5 v5.13.0", go_mod)
         self.assertIn("golang.org/x/text v0.41.0", go_mod)
         self.assertNotIn("github.com/jackc/pgx/v5 v5.7.2", go_mod)
@@ -30,7 +30,12 @@ class DependencySecurityPolicyTests(unittest.TestCase):
             ".github/workflows/dependency-audit.yml",
         ):
             workflow = (ROOT / path).read_text(encoding="utf-8")
-            self.assertIn("go-version: '1.26.12'", workflow)
+            self.assertIn("go-version: '1.27.5'", workflow)
+
+    def test_govulncheck_is_pinned_to_a_go_1_27_compatible_upstream_revision(self):
+        workflow = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
+        self.assertIn("govulncheck@039e9e7ff8de846d324f0c5d818718b35cb10194", workflow)
+        self.assertNotIn("govulncheck@v1.1.4", workflow)
 
 
 if __name__ == "__main__":

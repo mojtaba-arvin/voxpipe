@@ -20,7 +20,7 @@ This is a control-plane contract plus a separate byte-transfer step. It is not a
 | 4. Observe | `GET /v1/ingestions/{session_id}` (`getIngestion`) | `ingestion:read` | Poll with bounded backoff until a terminal state; persist the session ID across orchestrator restarts. |
 | 5. Retrieve | `GET /v1/ingestions/{session_id}/result` (`getIngestionResult`) | `transcript:result:read` | Retrieve only after completion; pin the returned transcript ID and revision across result pages. |
 | Optional cancel | `DELETE /v1/ingestions/{session_id}` (`cancelIngestion`) | `ingestion:write` | Cancel only when business policy permits; handle conflict if work is already terminal. |
-| Optional erase | `POST /v1/ingestions/{session_id}/erasure` (`requestIngestionErasure`) then `GET /v1/erasures/{erasure_id}` (`getIngestionErasure`) | `ingestion:erase` | Use only for an authorized deletion request; poll the erasure lifecycle separately. |
+| Optional erase | `POST /v1/ingestions/{session_id}/erasure` (`requestIngestionErasure`) then `GET /v1/erasures/{erasure_id}` (`getIngestionErasure`) | `ingestion:erase` for POST; `ingestion:read` for GET | Use only for an authorized deletion request; read-only consumers may poll the tenant-scoped erasure lifecycle separately. |
 
 The operation IDs and request/response schemas in [the Consumer OpenAPI contract](../../contracts/openapi/ingestion.v1.yaml) are authoritative. This table is a consumer-oriented mapping, not a replacement schema.
 
