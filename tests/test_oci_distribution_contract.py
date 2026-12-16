@@ -81,6 +81,13 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("for package in libc-bin libc-l10n libc6 locales", postgres)
         self.assertIn("ge '2.41-12+deb13u6'", postgres)
 
+    def test_api_builder_limits_compiler_gc_only_during_image_build(self) -> None:
+        content = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
+        build_stage, runtime_stage = content.split("FROM debian:", 1)
+        self.assertIn("RUN GOGC=off GOMAXPROCS=1 CGO_ENABLED=0 go build", build_stage)
+        self.assertNotIn("GOGC=", runtime_stage)
+        self.assertNotIn("GOMAXPROCS=", runtime_stage)
+
     def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None:
         api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
         self.assertIn("HEALTHCHECK", api)
