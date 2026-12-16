@@ -54,7 +54,7 @@ def classify_validate_paths(paths: Iterable[str]) -> dict[str, bool]:
 
 
 def classify_runtime_paths(paths: Iterable[str]) -> dict[str, bool]:
-    flags = {"quickstart": False, "s3": False, "retrieval": False}
+    flags = {"quickstart": False, "s3": False, "retrieval": False, "images": False}
     for path in paths:
         if (
             path == "requirements-embedding.txt"
@@ -64,6 +64,8 @@ def classify_runtime_paths(paths: Iterable[str]) -> dict[str, bool]:
             or path.startswith("src/voxpipe/retrieval/")
         ):
             flags["retrieval"] = True
+        if path in {"Dockerfile.api", "Dockerfile.worker", "scripts/verify_debian_runtime_reproducibility.sh"}:
+            flags["images"] = True
         if (
             path.startswith(("src/", "cmd/", "internal/", "contracts/", "migrations/"))
             or path.startswith(("compose", "Dockerfile"))
@@ -100,10 +102,15 @@ def classify_runtime_paths(paths: Iterable[str]) -> dict[str, bool]:
                 "requirements-s3.txt",
                 "compose.s3-e2e.yaml",
                 "tests/test_s3_storage_integration.py",
-                "Dockerfile.api",
                 "Dockerfile.worker",
             }
-            or path.startswith("internal/httpapi/")
+            or path in {
+                "internal/httpapi/s3_staging.go",
+                "internal/httpapi/s3_staging_fault_test.go",
+                "internal/httpapi/s3_staging_integration_test.go",
+                "internal/httpapi/s3_staging_test.go",
+                "internal/httpapi/staging.go",
+            }
         ):
             flags["s3"] = True
     return flags

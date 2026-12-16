@@ -1103,3 +1103,67 @@ func TestIngestionErasureRequiresDedicatedScope(t *testing.T) {
 		t.Fatalf("read-only token must not request erasure: got %d: %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestErasureStatusUsesReadScopeAndRemainsTenantScoped(t *testing.T) {
+	tenantID := "11111111-1111-4111-8111-111111111111"
+	otherTenantID := "44444444-4444-4444-8444-444444444444"
+	sessionID := "22222222-2222-4222-8222-222222222222"
+	eraseToken := "voxpipe-erasure-create-only-token"
+	readToken := "voxpipe-erasure-read-token"
+	otherTenantToken := "voxpipe-other-tenant-read-token"
+	tokenGrants := []string{}
+	for _, grant := range []struct {
+		token  string
+		tenant string
+		scopes string
+	}{
+		{eraseToken, tenantID, "ingestion:erase"},
+		{readToken, tenantID, "ingestion:read"},
+		{otherTenantToken, otherTenantID, "ingestion:read"},
+	} {
+		digest := sha256.Sum256([]byte(grant.token))
+		tokenGrants = append(tokenGrants, fmt.Sprintf("%x:%s:%s", digest, grant.tenant, grant.scopes))
+	}
+	auth, err := NewStaticTokenAuthenticator(tokenGrants)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := newMemoryStore()
+	store.sessions[sessionKey(tenantID, sessionID)] = map[string]any{
+		"session_id": sessionID, "tenant_id": tenantID, "state": "completed",
+	}
+	stager, err := NewLocalStager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := NewServer(store, auth, stager, 1024, time.Hour, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	create := httptest.NewRequest(http.MethodPost, "/v1/ingestions/"+sessionID+"/erasure", nil)
+	create.Header.Set("Authorization", "Bearer "+eraseToken)
+	create.Header.Set("Idempotency-Key", "erasure-read-scope-test-key-0001")
+	created := httptest.NewRecorder()
+	server.Handler().ServeHTTP(created, create)
+	if created.Code != http.StatusAccepted {
+		t.Fatalf("erase-scoped token could not request erasure: got %d: %s", created.Code, created.Body.String())
+	}
+	erasureID, _ := decodeResponse(t, created)["erasure_id"].(string)
+	if !isUUID(erasureID) {
+		t.Fatalf("invalid erasure ID: %q", erasureID)
+	}
+
+	ownStatus := request(server.Handler(), http.MethodGet, "/v1/erasures/"+erasureID, readToken, nil)
+	if ownStatus.Code != http.StatusOK {
+		t.Fatalf("read-only token could not read its tenant's erasure: got %d: %s", ownStatus.Code, ownStatus.Body.String())
+	}
+	otherTenantStatus := request(server.Handler(), http.MethodGet, "/v1/erasures/"+erasureID, otherTenantToken, nil)
+	if otherTenantStatus.Code != http.StatusNotFound {
+		t.Fatalf("another tenant learned about the erasure: got %d: %s", otherTenantStatus.Code, otherTenantStatus.Body.String())
+	}
+	eraseOnlyStatus := request(server.Handler(), http.MethodGet, "/v1/erasures/"+erasureID, eraseToken, nil)
+	if eraseOnlyStatus.Code != http.StatusForbidden {
+		t.Fatalf("erase-only token unexpectedly gained status-read access: got %d: %s", eraseOnlyStatus.Code, eraseOnlyStatus.Body.String())
+	}
+}
