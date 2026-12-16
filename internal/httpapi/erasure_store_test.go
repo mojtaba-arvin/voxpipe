@@ -1,6 +1,9 @@
 package httpapi
 
-import "testing"
+import (
+    "testing"
+    "time"
+)
 
 func TestAggregateProviderRetentionStatePreservesDeletionOutcomes(t *testing.T) {
     requestA := "provider-request-a"
@@ -71,5 +74,24 @@ func TestErasureResponseNeverClaimsEndToEndCompletionWhileBackupRetentionIsUnkno
                 t.Fatalf("backup_retention.reason_code = %v", backup["reason_code"])
             }
         })
+    }
+}
+
+
+func TestFormatErasureTimestampUsesRFC3339UTC(t *testing.T) {
+    value := time.Date(2026, 12, 16, 12, 34, 56, 123456789, time.FixedZone("UTC+02", 2*60*60))
+    formatted := formatErasureTimestamp(&value)
+    if formatted == nil {
+        t.Fatal("timestamp unexpectedly nil")
+    }
+    parsed, err := time.Parse(time.RFC3339Nano, *formatted)
+    if err != nil {
+        t.Fatalf("erasure timestamp is not RFC3339: %q: %v", *formatted, err)
+    }
+    if !parsed.Equal(value.UTC()) {
+        t.Fatalf("timestamp changed instant: got %s want %s", parsed, value.UTC())
+    }
+    if formatErasureTimestamp(nil) != nil {
+        t.Fatal("nil completion timestamp must remain nil")
     }
 }
