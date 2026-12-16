@@ -116,7 +116,7 @@ class OCIDistributionContractTests(unittest.TestCase):
             pgbackrest_stage,
         )
 
-    def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None
+    def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None:
         api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
         self.assertIn("HEALTHCHECK", api)
         self.assertIn("/usr/local/bin/voxpipe-api", api)
