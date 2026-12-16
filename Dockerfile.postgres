@@ -34,7 +34,7 @@ RUN set -eux; \
     git clone --depth 1 --branch release/2.59.3 https://github.com/pgbackrest/pgbackrest.git /src; \
     test "$(git -C /src rev-parse HEAD)" = "$PG_BACKREST_COMMIT"; \
     meson setup /build/pgbackrest /src --prefix=/usr --buildtype=release; \
-    ninja -C /build/pgbackrest; \
+    ninja -C /build/pgbackrest -j 1; \
     ninja -C /build/pgbackrest install
 
 FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS runtime

@@ -104,7 +104,19 @@ class OCIDistributionContractTests(unittest.TestCase):
         )
         self.assertNotIn("GOGC=", content.split("FROM pgvector/", 1)[1])
 
-    def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None:
+    def test_postgres_pgbackrest_builder_serializes_native_compilation(self) -> None:
+        content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
+        pgbackrest_stage = content.split("AS pgbackrest-build", 1)[1].split(
+            "FROM pgvector/", 1
+        )[0]
+        self.assertIn("ninja -C /build/pgbackrest -j 1;", pgbackrest_stage)
+        self.assertNotIn("ninja -C /build/pgbackrest;", pgbackrest_stage)
+        self.assertIn(
+            'test "$(git -C /src rev-parse HEAD)" = "$PG_BACKREST_COMMIT"',
+            pgbackrest_stage,
+        )
+
+    def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None
         api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
         self.assertIn("HEALTHCHECK", api)
         self.assertIn("/usr/local/bin/voxpipe-api", api)
