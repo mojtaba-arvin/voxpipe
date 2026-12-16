@@ -53,7 +53,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: '1.26.12'
+          go-version: '1.27.5'
           cache: true
       - name: Cache Go build artifacts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -63,6 +63,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-voxpipe-audit-go-build-
       - name: Install pinned govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+        # Pin the reviewed upstream commit with x/tools v0.54.0; v1.1.4 panics on Go 1.27 AST.
+        run: go install golang.org/x/vuln/cmd/govulncheck@039e9e7ff8de846d324f0c5d818718b35cb10194
       - name: Audit Go packages
         run: govulncheck ./...
