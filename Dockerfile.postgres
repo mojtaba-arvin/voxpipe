@@ -8,7 +8,8 @@ RUN set -eux; \
     go mod download; \
     go mod verify; \
     mkdir -p /out; \
-    CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /out/gosu .; \
+    # Keep this small utility build serial and GC-off: Intel Docker Desktop exposed a Go compiler split-stack crash with unconstrained compilation. \
+    GOGC=off GOMAXPROCS=1 CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -p 1 -trimpath -ldflags="-s -w" -o /out/gosu .; \
     go version -m /out/gosu
 
 FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS pgbackrest-build
