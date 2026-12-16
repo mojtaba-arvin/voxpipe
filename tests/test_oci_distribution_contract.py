@@ -88,6 +88,19 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertNotIn("GOGC=", runtime_stage)
         self.assertNotIn("GOMAXPROCS=", runtime_stage)
 
+    def test_postgres_gosu_builder_limits_compiler_concurrency(self) -> None:
+        content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
+        build_stage = content.split("FROM pgvector/", 1)[0]
+        self.assertIn(
+            'GOGC=off GOMAXPROCS=1 CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -p 1',
+            build_stage,
+        )
+        self.assertIn(
+            "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
+            build_stage,
+        )
+        self.assertNotIn("GOGC=", content.split("FROM pgvector/", 1)[1])
+
     def test_api_healthcheck_is_preserved_and_no_model_weights_are_copied(self) -> None:
         api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
         self.assertIn("HEALTHCHECK", api)
