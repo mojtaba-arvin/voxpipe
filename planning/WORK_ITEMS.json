@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-16T03:13:31Z",
+  "updated_at": "2026-12-16T07:16:31Z",
   "items": [
     {
       "id": "VP-0001",
@@ -2054,22 +2054,26 @@
     },
     {
       "id": "VP-0083",
-      "title": "Resolve Go API builder compiler crash on macOS Docker hosts (issue #481)",
+      "title": "Resolve Go compiler crashes in API and PostgreSQL image builders on macOS Docker hosts (issues #481, #500)",
       "phase": 11,
       "priority": 83,
       "status": "review",
       "depends_on": [],
       "acceptance_criteria": [
         "Pin Go 1.27.5 consistently in go.mod, API/PostgreSQL builder images, CI workflows, and OCI release metadata using the verified official multi-platform image digest.",
-        "Remove the temporary serial-compilation workaround and validate the normal parallel API build with the upgraded compiler.",
+        "Remove the temporary serial-compilation workaround from the product API build and validate the normal parallel API build; keep any compiler workaround scoped to the small upstream gosu utility build where Intel macOS evidence requires it.",
         "Keep dependency security auditing and release/distribution contract checks aligned with the selected Go toolchain.",
         "Run exact-head repository, Go/PostgreSQL, runtime, S3 interoperability, and Debian reproducibility checks without weakening required CI.",
-        "After merge, update downstream iOS PR #290 to the merged VoxPipe main SHA and rerun its macOS Docker Desktop build; record the exact run and outcome."
+        "After merge, update downstream iOS PR #290 to the latest merged VoxPipe main SHA and rerun its Intel macOS Docker Desktop build through the native simulator assertions; record the exact run and outcome."
       ],
       "evidence": [
         "Issue #481 records the macOS 15 Intel Docker Desktop compiler SIGSEGV on the Go 1.26.12 builder.",
         "PR #482 implements the Go 1.27.5 upgrade with a verified official builder-image digest, synchronized go.mod/Dockerfile/CI/OCI metadata, removal of the serial-build workaround, and path-scoped image reproducibility validation.",
-        "PR #482 merged by squash as `f52a59a9e25d1c6b3c9fedbcdf287928cfa3efd4`; its exact-head required checks passed. Post-merge Validate #49707604520, Runtime integration #49707604543, and OCI security preflight #49707604541 were triggered on the merge SHA. Downstream iOS PR #290 was updated to pin this exact merged VoxPipe main commit; its macOS product E2E run #49707831383 is in progress, Release Preflight #49707840197 is pending, and archive run #49707831360 is queued. VP-0083 remains in review until the downstream simulator E2E and required checks complete; no downstream macOS result is claimed yet."
+        "PR #482 merged by squash as `f52a59a9e25d1c6b3c9fedbcdf287928cfa3efd4`; its exact-head required checks passed. Post-merge Validate #49707604520, Runtime integration #49707604543, and OCI security preflight #49707604541 were triggered on the merge SHA. Downstream iOS PR #290 was updated to pin this exact merged VoxPipe main commit; its macOS product E2E run #49707831383 is in progress, Release Preflight #49707840197 is pending, and archive run #49707831360 is queued. VP-0083 remains in review until the downstream simulator E2E and required checks complete; no downstream macOS result is claimed yet.",
+        "2026-12-16: The first downstream iOS PR #290 run #49735953964 checked out VoxPipe SHA f52a59a9e25d1c6b3c9fedbcdf287928cfa3efd4 and failed before the iOS build/UI assertions. Dockerfile.postgres' gosu-build stage hit `fatal error: runtime: split stack overflow` in Go 1.27.5 `cmd/compile/internal/ssa.Compile`.",
+        "Issue #500 and PR #501 addressed the separate gosu utility build: the pinned Go 1.27.5 image/digest remains unchanged, while the gosu-only invocation uses GOGC=off, GOMAXPROCS=1, and go build -p 1; tests/test_oci_distribution_contract.py guards the command.",
+        "PR #501 merged by squash as 644d3b4e735f0fc76cc3ec160d298f861147321f. Exact-head Validate repository run #49741603689 and Runtime integration run #49741603644 both passed on PR head a7ef29ebb5657f88c82ed624e9085016736a63ce; all five required status contexts passed. GitHub automatically deleted the PR branch.",
+        "The downstream iOS PR #290 workflow still pins VoxPipe to f52a59a9e25d1c6b3c9fedbcdf287928cfa3efd4. It must update the pinned ref to 644d3b4e735f0fc76cc3ec160d298f861147321f and rerun the Intel macOS product E2E before VP-0083 can be marked done. The failed prior run is not retroactively converted to success."
       ],
       "blocked_reason": null
     }
