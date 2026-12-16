@@ -20,10 +20,14 @@ verify_image() {
     local first_inventory="$tmp_dir/${inventory_name}.${arch}.a.txt"
     local second_inventory="$tmp_dir/${inventory_name}.${arch}.b.txt"
 
-    docker buildx build --platform "$platform" --no-cache --load "$@" -f "$dockerfile" -t "$first_image" .
+    local build_started=$SECONDS
+    docker buildx build --progress=plain --platform "$platform" --no-cache --load "$@" -f "$dockerfile" -t "$first_image" .
+    printf 'Built %s (%s, pass 1) in %ss\\n' "$dockerfile" "$platform" "$((SECONDS - build_started))"
     docker run --rm --platform "$platform" --entrypoint /bin/sh "$first_image" -ec "dpkg-query -W -f='\${binary:Package}=\${Version}\n' | LC_ALL=C sort" > "$first_inventory"
 
-    docker buildx build --platform "$platform" --no-cache --load "$@" -f "$dockerfile" -t "$second_image" .
+    build_started=$SECONDS
+    docker buildx build --progress=plain --platform "$platform" --no-cache --load "$@" -f "$dockerfile" -t "$second_image" .
+    printf 'Built %s (%s, pass 2) in %ss\\n' "$dockerfile" "$platform" "$((SECONDS - build_started))"
     docker run --rm --platform "$platform" --entrypoint /bin/sh "$second_image" -ec "dpkg-query -W -f='\${binary:Package}=\${Version}\n' | LC_ALL=C sort" > "$second_inventory"
 
     if ! cmp -s "$first_inventory" "$second_inventory"; then
@@ -36,6 +40,7 @@ verify_image() {
   done
 }
 
+printf 'Starting clean no-cache Debian runtime package audit (8 builds across 2 images and 2 architectures).\\n'
 verify_image Dockerfile.api voxpipe-api debian-api
 verify_image Dockerfile.worker voxpipe-worker debian-worker --build-arg VOXPIPE_INSTALL_S3=1
 
