@@ -75,7 +75,7 @@ The Dockerfiles and Compose infrastructure images use multi-platform manifest-li
 
 | Build/runtime stage | Image | Pinned manifest digest |
 |---|---|---|
-| API builder | `golang:1.26.12-bookworm` | `sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff` |
+| API builder | `golang:1.27.5-bookworm` | `sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f` |
 | API runtime | `debian:bookworm-slim` | `sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171` |
 | Worker/retrieval runtime | `python:3.12-slim-bookworm` | `sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64` |
 | Compose source-build PostgreSQL + pgvector | `pgvector/pgvector:0.8.7-pg16-bookworm` | `sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f` |

@@ -17,6 +17,10 @@ class RuntimeIntegrationWorkflowTriggerTests(unittest.TestCase):
         self.assertIn("ready_for_review", pull_request)
         self.assertNotRegex(pull_request, r"(?m)^\s+paths:")
 
+    def test_weekly_schedule_is_removed(self) -> None:
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertNotIn("  schedule:\\n", workflow)
+
     def test_main_push_runtime_checks_remain_path_scoped(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
         push_start = workflow.index("  push:\n")

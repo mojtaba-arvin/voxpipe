@@ -66,6 +66,7 @@ jobs:
       quickstart: ${{ steps.detect.outputs.quickstart }}
       s3: ${{ steps.detect.outputs.s3 }}
       retrieval: ${{ steps.detect.outputs.retrieval }}
+      images: ${{ steps.detect.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -75,16 +76,25 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" != "pull_request" ]]; then
-            { echo "quickstart=true"; echo "s3=true"; echo "retrieval=true"; } >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            git fetch --no-tags origin "$BASE_REF"
+            comparison_base="origin/$BASE_REF"
+          elif [[ "$EVENT_NAME" == "push" ]]; then
+            if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" =~ ^0+$ ]]; then
+              { echo "quickstart=true"; echo "s3=true"; echo "retrieval=true"; echo "images=true"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            comparison_base="$BEFORE_SHA"
+          else
+            { echo "quickstart=true"; echo "s3=true"; echo "retrieval=true"; echo "images=true"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git fetch --no-tags origin "$BASE_REF"
-          git diff --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed-files.txt"
+          git diff --name-only "$comparison_base...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
           python scripts/classify_ci_paths.py runtime --paths-file "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
-
   quickstart-e2e:
     needs: [changes]
     if: ${{ needs.changes.outputs.quickstart == 'true' }}
@@ -137,7 +147,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.12"
+          go-version: "1.27.5"
           cache: true
       - name: Cache Go build artifacts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -454,13 +464,23 @@ jobs:
 
 
   debian-runtime-reproducibility:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_reproducibility }}
-    name: Debian runtime package reproducibility audit
+    needs: [changes]
+    if: ${{ needs.changes.outputs.images == 'true' || (github.event_name == 'workflow_dispatch' && inputs.run_reproducibility) }}
+    name: Debian runtime package reproducibility
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Four clean multi-architecture no-cache builds run under QEMU.
+    timeout-minutes: 45
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up QEMU for arm64 reproducibility builds
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+        with:
+          platforms: arm64
+      - name: Prepare BuildKit builder
+        run: |
+          docker buildx create --name voxpipe-repro-ci --driver docker-container --use
+          docker buildx inspect --bootstrap
       - name: Verify reproducible Debian runtime package inventories
         run: bash scripts/verify_debian_runtime_reproducibility.sh
       - name: Upload Debian runtime package inventories
@@ -470,3 +490,4 @@ jobs:
           path: eval/artifacts/ci/debian-runtime-packages/
           if-no-files-found: error
           retention-days: 30
+
