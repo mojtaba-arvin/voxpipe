@@ -135,11 +135,12 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
     }
     defer tx.Rollback(ctx)
     var id, sessionID, state string
-    var requestedAt string
-    var completedAt, lastError, assetID *string
+    var requestedAt time.Time
+    var completedAt *time.Time
+    var lastError, assetID *string
     var attempts int
     err = tx.QueryRow(ctx, `SELECT erasure_id::text, session_id::text, state,
-        requested_at::text, completed_at::text, last_error_code, attempts, asset_id::text
+        requested_at, completed_at, last_error_code, attempts, asset_id::text
         FROM ingestion_erasures WHERE tenant_id=$1::uuid AND erasure_id=$2::uuid`,
         tenantID, erasureID).Scan(&id, &sessionID, &state, &requestedAt, &completedAt, &lastError, &attempts, &assetID)
     if errors.Is(err, pgx.ErrNoRows) {
@@ -215,7 +216,18 @@ func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID stri
     if lastError != nil {
         errorCode = *lastError
     }
-    return erasureResponse(id, sessionID, state, &requestedAt, completedAt, attempts, errorCode, providerRetention, providerState, legalHold, providerLegalHold), nil
+    return erasureResponse(id, sessionID, state, formatErasureTimestamp(&requestedAt), formatErasureTimestamp(completedAt), attempts, errorCode, providerRetention, providerState, legalHold, providerLegalHold), nil
+}
+
+// formatErasureTimestamp emits RFC3339 timestamps required by the public
+// Consumer API date-time schema. PostgreSQL's default ::text representation
+// is not RFC3339 and cannot be decoded by strict API clients.
+func formatErasureTimestamp(value *time.Time) *string {
+    if value == nil {
+        return nil
+    }
+    formatted := value.UTC().Format(time.RFC3339Nano)
+    return &formatted
 }
 
 func aggregateProviderRetentionState(events []map[string]any) string {
