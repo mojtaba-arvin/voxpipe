@@ -30,7 +30,7 @@ def main() -> int:
     for path in DOCKERFILES:
         content = path.read_text(encoding="utf-8")
         name = path.name
-        from_lines = re.findall(r"^FROM\\s+.+$", content, re.MULTILINE)
+        from_lines = re.findall(r"^FROM[ ]+.+$", content, re.MULTILINE)
         assert from_lines and all("@sha256:" in line for line in from_lines), (
             f"{name}: every base image must be digest-pinned"
         )
