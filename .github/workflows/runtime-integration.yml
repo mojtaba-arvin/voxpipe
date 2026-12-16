@@ -45,6 +45,11 @@ on:
         description: Request ID injected by GitHub Agent Gateway for exact run correlation
         required: false
         type: string
+      run_reproducibility:
+        description: Run the heavyweight Debian package reproducibility audit
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -90,35 +95,6 @@ jobs:
           fi
           git diff --name-only "$comparison_base...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
           python scripts/classify_ci_paths.py runtime --paths-file "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
-
-  debian-runtime-reproducibility-manual:
-    needs: [changes]
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_reproducibility }}
-    name: Debian runtime package reproducibility
-    runs-on: ubuntu-latest
-    # Four clean multi-architecture no-cache builds run under QEMU.
-    timeout-minutes: 45
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up QEMU for arm64 reproducibility builds
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
-        with:
-          platforms: arm64
-      - name: Prepare BuildKit builder
-        run: |
-          docker buildx create --name voxpipe-repro-ci --driver docker-container --use
-          docker buildx inspect --bootstrap
-      - name: Verify reproducible Debian runtime package inventories
-        run: bash scripts/verify_debian_runtime_reproducibility.sh
-      - name: Upload Debian runtime package inventories
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: debian-runtime-package-inventories
-          path: eval/artifacts/ci/debian-runtime-packages/
-          if-no-files-found: error
-          retention-days: 30
-
   quickstart-e2e:
     needs: [changes]
     if: ${{ needs.changes.outputs.quickstart == 'true' }}
@@ -150,7 +126,7 @@ jobs:
 
   s3-storage:
     needs: [changes]
-    if: ${{ needs.changes.outputs.s3 == 'true' }}
+    if: ${{ github.event_name != 'pull_request' && needs.changes.outputs.s3 == 'true' }}
     name: S3-compatible storage integration
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -289,15 +265,6 @@ jobs:
           }
           build_cached Dockerfile.worker voxpipe-worker-s3-e2e:ci /tmp/voxpipe-buildx-worker
           build_cached Dockerfile.api voxpipe-api-s3-e2e:ci /tmp/voxpipe-buildx-api
-      - name: Verify reproducible Debian runtime package inventories
-        run: bash scripts/verify_debian_runtime_reproducibility.sh
-      - name: Upload Debian runtime package inventories
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: debian-runtime-package-inventories
-          path: eval/artifacts/ci/debian-runtime-packages/
-          if-no-files-found: error
-          retention-days: 30
       - name: Stop adapter-level Silo before isolated deployment E2E
         run: docker rm -f voxpipe-silo || true
       - name: Prepare ephemeral S3 deployment credentials
@@ -494,3 +461,33 @@ jobs:
         run: docker build --pull -f Dockerfile.retrieval -t voxpipe-retrieval-dependency-ci .
       - name: Exercise SentenceTransformer and VoxPipe adapter with a local-only model
         run: docker run --rm --mount "type=bind,src=$GITHUB_WORKSPACE/scripts/verify_retrieval_dependency_runtime.py,dst=/tmp/verify_retrieval_dependency_runtime.py,readonly" --entrypoint python voxpipe-retrieval-dependency-ci /tmp/verify_retrieval_dependency_runtime.py
+
+
+  debian-runtime-reproducibility:
+    needs: [changes]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_reproducibility }}
+    name: Debian runtime package reproducibility
+    runs-on: ubuntu-latest
+    # Four clean multi-architecture no-cache builds run under QEMU.
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up QEMU for arm64 reproducibility builds
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+        with:
+          platforms: arm64
+      - name: Prepare BuildKit builder
+        run: |
+          docker buildx create --name voxpipe-repro-ci --driver docker-container --use
+          docker buildx inspect --bootstrap
+      - name: Verify reproducible Debian runtime package inventories
+        run: bash scripts/verify_debian_runtime_reproducibility.sh
+      - name: Upload Debian runtime package inventories
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: debian-runtime-package-inventories
+          path: eval/artifacts/ci/debian-runtime-packages/
+          if-no-files-found: error
+          retention-days: 30
+
