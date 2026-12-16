@@ -87,7 +87,7 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             ("/v1/ingestions/{session_id}/content", "put"): "ingestion:write",
             ("/v1/ingestions/{session_id}/finalize", "post"): "ingestion:write",
             ("/v1/ingestions/{session_id}/erasure", "post"): "ingestion:erase",
-            ("/v1/erasures/{erasure_id}", "get"): "ingestion:erase",
+            ("/v1/erasures/{erasure_id}", "get"): "ingestion:read",
             ("/v1/legal-holds", "post"): "operations:admin",
             ("/v1/legal-holds/{hold_id}", "get"): "operations:admin",
             ("/v1/legal-holds/{hold_id}/review", "post"): "operations:admin",
