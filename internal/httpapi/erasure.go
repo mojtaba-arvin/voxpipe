@@ -38,7 +38,7 @@ func (s *Server) requestIngestionErasure(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) getIngestionErasure(w http.ResponseWriter, r *http.Request) {
-	principal, ok := s.principal(w, r, scopeIngestionErase)
+	principal, ok := s.principal(w, r, scopeIngestionRead)
 	if !ok {
 		return
 	}

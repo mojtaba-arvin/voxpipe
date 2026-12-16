@@ -87,7 +87,7 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             ("/v1/ingestions/{session_id}/content", "put"): "ingestion:write",
             ("/v1/ingestions/{session_id}/finalize", "post"): "ingestion:write",
             ("/v1/ingestions/{session_id}/erasure", "post"): "ingestion:erase",
-            ("/v1/erasures/{erasure_id}", "get"): "ingestion:erase",
+            ("/v1/erasures/{erasure_id}", "get"): "ingestion:read",
             ("/v1/legal-holds", "post"): "operations:admin",
             ("/v1/legal-holds/{hold_id}", "get"): "operations:admin",
             ("/v1/legal-holds/{hold_id}/review", "post"): "operations:admin",
@@ -193,7 +193,7 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             ("GET", "/v1/ingestions/{session_id}/result"): ("getIngestionResult", "transcript:result:read"),
             ("DELETE", "/v1/ingestions/{session_id}"): ("cancelIngestion", "ingestion:write"),
             ("POST", "/v1/ingestions/{session_id}/erasure"): ("requestIngestionErasure", "ingestion:erase"),
-            ("GET", "/v1/erasures/{erasure_id}"): ("getIngestionErasure", "ingestion:erase"),
+            ("GET", "/v1/erasures/{erasure_id}"): ("getIngestionErasure", "ingestion:read"),
         }
         for (method, path), (operation_id, scope) in expected_operations.items():
             with self.subTest(method=method, path=path):
