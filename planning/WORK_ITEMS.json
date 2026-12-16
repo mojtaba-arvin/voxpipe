@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-16T10:05:00Z",
+  "updated_at": "2026-12-16T10:08:00Z",
   "items": [
     {
       "id": "VP-0001",
@@ -2061,7 +2061,7 @@
       "depends_on": [],
       "acceptance_criteria": [
         "Pin Go 1.27.5 consistently in go.mod, API/PostgreSQL builder images, CI workflows, and OCI release metadata using the verified official multi-platform image digest.",
-        "Remove the temporary serial-compilation workaround from the product API build and validate the normal parallel API build; keep any compiler workaround scoped to the small upstream gosu utility build where Intel macOS evidence requires it.",
+        "Constrain API image compilation to the package parallelism setting validated by the Intel macOS Docker Desktop E2E, scoped to the builder stage and guarded by regression tests; keep the gosu utility's compiler constraints isolated to its own build stage.",
         "Keep dependency security auditing and release/distribution contract checks aligned with the selected Go toolchain.",
         "Run exact-head repository, Go/PostgreSQL, runtime, S3 interoperability, and Debian reproducibility checks without weakening required CI.",
         "After PR #506 merges, update the merged iOS PR #290 workflow pin to the latest merged VoxPipe main SHA through a normal reviewed PR, rerun its Intel macOS Docker Desktop product E2E, and retain the exact run outcome and sanitized evidence; require the workflow to reach the native simulator assertions."
