@@ -104,7 +104,13 @@ def classify_runtime_paths(paths: Iterable[str]) -> dict[str, bool]:
                 "tests/test_s3_storage_integration.py",
                 "Dockerfile.worker",
             }
-            or path.startswith("internal/httpapi/")
+            or path in {
+                "internal/httpapi/s3_staging.go",
+                "internal/httpapi/s3_staging_fault_test.go",
+                "internal/httpapi/s3_staging_integration_test.go",
+                "internal/httpapi/s3_staging_test.go",
+                "internal/httpapi/staging.go",
+            }
         ):
             flags["s3"] = True
     return flags
