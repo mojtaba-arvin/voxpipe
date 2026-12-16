@@ -91,7 +91,7 @@ jobs:
           git diff --name-only "$comparison_base...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
           python scripts/classify_ci_paths.py runtime --paths-file "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
 
-  debian-runtime-reproducibility:
+  debian-runtime-reproducibility-manual:
     needs: [changes]
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_reproducibility }}
     name: Debian runtime package reproducibility
