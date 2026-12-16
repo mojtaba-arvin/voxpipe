@@ -36,8 +36,31 @@ class CIPathClassificationTests(unittest.TestCase):
         self.assertFalse(runtime["quickstart"])
         self.assertFalse(runtime["s3"])
 
+    def test_api_builder_change_runs_quickstart_and_image_reproducibility_without_s3(self):
+        runtime = classify_runtime_paths(["Dockerfile.api"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertFalse(runtime["s3"])
+        self.assertTrue(runtime["images"])
+
+    def test_worker_image_change_selects_s3_integration(self):
+        runtime = classify_runtime_paths(["Dockerfile.worker"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertTrue(runtime["s3"])
+        self.assertTrue(runtime["images"])
+
     def test_s3_storage_change_selects_s3_integration(self):
         runtime = classify_runtime_paths(["src/voxpipe/storage/s3.py"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertTrue(runtime["s3"])
+        self.assertFalse(runtime["images"])
+
+    def test_api_authorization_change_does_not_run_full_s3_deployment_audit(self):
+        runtime = classify_runtime_paths(["internal/httpapi/erasure.go"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertFalse(runtime["s3"])
+
+    def test_s3_staging_handler_change_selects_full_s3_deployment_audit(self):
+        runtime = classify_runtime_paths(["internal/httpapi/s3_staging.go"])
         self.assertTrue(runtime["quickstart"])
         self.assertTrue(runtime["s3"])
 
