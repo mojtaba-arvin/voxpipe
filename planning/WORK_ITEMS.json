@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-16T01:06:00Z",
+  "updated_at": "2026-12-16T03:13:31Z",
   "items": [
     {
       "id": "VP-0001",
@@ -2069,7 +2069,7 @@
       "evidence": [
         "Issue #481 records the macOS 15 Intel Docker Desktop compiler SIGSEGV on the Go 1.26.12 builder.",
         "PR #482 implements the Go 1.27.5 upgrade with a verified official builder-image digest, synchronized go.mod/Dockerfile/CI/OCI metadata, removal of the serial-build workaround, and path-scoped image reproducibility validation.",
-        "PR #482 remains in review until all required checks pass on its exact current head and downstream iOS PR #290 is rerun against the merged VoxPipe main SHA. No downstream macOS result is claimed yet."
+        "PR #482 merged by squash as `f52a59a9e25d1c6b3c9fedbcdf287928cfa3efd4`; its exact-head required checks passed. Post-merge Validate #49707604520, Runtime integration #49707604543, and OCI security preflight #49707604541 were triggered on the merge SHA. Downstream iOS PR #290 was updated to pin this exact merged VoxPipe main commit; its macOS product E2E run #49707831383 is in progress, Release Preflight #49707840197 is pending, and archive run #49707831360 is queued. VP-0083 remains in review until the downstream simulator E2E and required checks complete; no downstream macOS result is claimed yet."
       ],
       "blocked_reason": null
     }
