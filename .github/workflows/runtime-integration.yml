@@ -93,7 +93,7 @@ jobs:
 
   debian-runtime-reproducibility:
     needs: [changes]
-    if: ${{ needs.changes.outputs.images == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_reproducibility }}
     name: Debian runtime package reproducibility
     runs-on: ubuntu-latest
     # Four clean multi-architecture no-cache builds run under QEMU.
