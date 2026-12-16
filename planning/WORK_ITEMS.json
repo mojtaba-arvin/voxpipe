@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-16T07:28:51Z",
+  "updated_at": "2026-12-16T10:08:00Z",
   "items": [
     {
       "id": "VP-0001",
@@ -2054,17 +2054,17 @@
     },
     {
       "id": "VP-0083",
-      "title": "Resolve Go compiler crashes in API and PostgreSQL image builders on macOS Docker hosts (issues #481, #500)",
+      "title": "Resolve Go compiler crashes in API and PostgreSQL image builders on macOS Docker hosts (issues #481, #500, #505)",
       "phase": 11,
       "priority": 83,
       "status": "review",
       "depends_on": [],
       "acceptance_criteria": [
         "Pin Go 1.27.5 consistently in go.mod, API/PostgreSQL builder images, CI workflows, and OCI release metadata using the verified official multi-platform image digest.",
-        "Remove the temporary serial-compilation workaround from the product API build and validate the normal parallel API build; keep any compiler workaround scoped to the small upstream gosu utility build where Intel macOS evidence requires it.",
+        "Constrain API image compilation to the package parallelism setting validated by the Intel macOS Docker Desktop E2E, scoped to the builder stage and guarded by regression tests; keep the gosu utility's compiler constraints isolated to its own build stage.",
         "Keep dependency security auditing and release/distribution contract checks aligned with the selected Go toolchain.",
         "Run exact-head repository, Go/PostgreSQL, runtime, S3 interoperability, and Debian reproducibility checks without weakening required CI.",
-        "After merge, update downstream iOS PR #290 to the latest merged VoxPipe main SHA and rerun its Intel macOS Docker Desktop build through the native simulator assertions; record the exact run and outcome."
+        "After PR #506 merges, update the merged iOS PR #290 workflow pin to the latest merged VoxPipe main SHA through a normal reviewed PR, rerun its Intel macOS Docker Desktop product E2E, and retain the exact run outcome and sanitized evidence; require the workflow to reach the native simulator assertions."
       ],
       "evidence": [
         "Issue #481 records the macOS 15 Intel Docker Desktop compiler SIGSEGV on the Go 1.26.12 builder.",
@@ -2073,8 +2073,9 @@
         "2026-12-16: The first downstream iOS PR #290 run #49735953964 checked out VoxPipe SHA f52a59a9e25d1c6b3c9fedbcdf287928cfa3efd4 and failed before the iOS build/UI assertions. Dockerfile.postgres' gosu-build stage hit `fatal error: runtime: split stack overflow` in Go 1.27.5 `cmd/compile/internal/ssa.Compile`.",
         "Issue #500 and PR #501 addressed the separate gosu utility build: the pinned Go 1.27.5 image/digest remains unchanged, while the gosu-only invocation uses GOGC=off, GOMAXPROCS=1, and go build -p 1; tests/test_oci_distribution_contract.py guards the command.",
         "PR #501 merged by squash as 644d3b4e735f0fc76cc3ec160d298f861147321f. Exact-head Validate repository run #49741603689 and Runtime integration run #49741603644 both passed on PR head a7ef29ebb5657f88c82ed624e9085016736a63ce; all five required status contexts passed. GitHub automatically deleted the PR branch.",
-        "The downstream iOS PR #290 workflow pin was updated in commit 26b27646b023c4d3aa88833f65cd61d22c7dce0e to merged VoxPipe main 644d3b4e735f0fc76cc3ec160d298f861147321f. New Intel macOS product E2E run #49742793827 is in progress on that exact PR head; archive run #49742793904 passed. Keep VP-0083 in review until the E2E reaches terminal success and sanitized evidence is uploaded. The prior failure run #49735953964 remains a failure and is not retroactively converted to success.",
-        "Post-merge OCI security preflight run #49742241190 passed on merge SHA 644d3b4e735f0fc76cc3ec160d298f861147321f: API, S3-capable worker, and PostgreSQL/pgvector candidate indexes built; PostgreSQL/pgvector smoke tests passed on both architectures; all eight strict HIGH/CRITICAL image-platform scans passed and Trivy JSON reports uploaded."
+        "The downstream iOS PR #290 workflow pin was updated in commit 26b27646b023c4d3aa88833f65cd61d22c7dce0e to merged VoxPipe main 644d3b4e735f0fc76cc3ec160d298f861147321f. The first retest #49742793827 was cancelled; archive run #49742793904 passed. A later exact-head Intel macOS product E2E run #49745578915 failed during integrated backend startup in the VoxPipe API image: the Go 1.27.5 compiler segfaulted while compiling standard-library fmt. Docker Desktop initialized, but native simulator build and UI assertions were skipped. The failure is separate from the PostgreSQL gosu fix and is not an acceptance pass.",
+        "Post-merge OCI security preflight run #49742241190 passed on merge SHA 644d3b4e735f0fc76cc3ec160d298f861147321f: API, S3-capable worker, and PostgreSQL/pgvector candidate indexes built; PostgreSQL/pgvector smoke tests passed on both architectures; all eight strict HIGH/CRITICAL image-platform scans passed and Trivy JSON reports uploaded.",
+        "Issue #505 tracks the new API builder compiler crash observed in downstream run #49745578915. PR #506 adds go build -p 1 to Dockerfile.api and a regression assertion in tests/test_oci_distribution_contract.py while preserving the immutable Go 1.27.5 builder digest and existing GC/CPU settings. PR #506 is open on exact head 9a765d8d6ed7a8d2a46744659b30bfc8630a4b18; required checks and a post-merge downstream rerun remain pending."
       ],
       "blocked_reason": null
     }
