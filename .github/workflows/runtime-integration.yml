@@ -22,6 +22,7 @@ on:
       - "scripts/validate_s3_lifecycle_policy.py"
       - "scripts/verify_s3*.py"
       - "scripts/verify_debian_runtime_reproducibility.sh"
+      - "scripts/validate_debian_runtime_contracts.py"
       - "scripts/reconcile_ingestion.py"
       - "deploy/s3/**"
       - "requirements-s3.txt"
