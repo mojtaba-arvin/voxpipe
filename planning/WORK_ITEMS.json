@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-16T07:16:31Z",
+  "updated_at": "2026-12-16T07:28:51Z",
   "items": [
     {
       "id": "VP-0001",
@@ -2073,7 +2073,8 @@
         "2026-12-16: The first downstream iOS PR #290 run #49735953964 checked out VoxPipe SHA f52a59a9e25d1c6b3c9fedbcdf287928cfa3efd4 and failed before the iOS build/UI assertions. Dockerfile.postgres' gosu-build stage hit `fatal error: runtime: split stack overflow` in Go 1.27.5 `cmd/compile/internal/ssa.Compile`.",
         "Issue #500 and PR #501 addressed the separate gosu utility build: the pinned Go 1.27.5 image/digest remains unchanged, while the gosu-only invocation uses GOGC=off, GOMAXPROCS=1, and go build -p 1; tests/test_oci_distribution_contract.py guards the command.",
         "PR #501 merged by squash as 644d3b4e735f0fc76cc3ec160d298f861147321f. Exact-head Validate repository run #49741603689 and Runtime integration run #49741603644 both passed on PR head a7ef29ebb5657f88c82ed624e9085016736a63ce; all five required status contexts passed. GitHub automatically deleted the PR branch.",
-        "The downstream iOS PR #290 workflow still pins VoxPipe to f52a59a9e25d1c6b3c9fedbcdf287928cfa3efd4. It must update the pinned ref to 644d3b4e735f0fc76cc3ec160d298f861147321f and rerun the Intel macOS product E2E before VP-0083 can be marked done. The failed prior run is not retroactively converted to success."
+        "The downstream iOS PR #290 workflow pin was updated in commit 26b27646b023c4d3aa88833f65cd61d22c7dce0e to merged VoxPipe main 644d3b4e735f0fc76cc3ec160d298f861147321f. New Intel macOS product E2E run #49742793827 is in progress on that exact PR head; archive run #49742793904 passed. Keep VP-0083 in review until the E2E reaches terminal success and sanitized evidence is uploaded. The prior failure run #49735953964 remains a failure and is not retroactively converted to success.",
+        "Post-merge OCI security preflight run #49742241190 passed on merge SHA 644d3b4e735f0fc76cc3ec160d298f861147321f: API, S3-capable worker, and PostgreSQL/pgvector candidate indexes built; PostgreSQL/pgvector smoke tests passed on both architectures; all eight strict HIGH/CRITICAL image-platform scans passed and Trivy JSON reports uploaded."
       ],
       "blocked_reason": null
     }
