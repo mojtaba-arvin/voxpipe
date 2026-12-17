@@ -2065,7 +2065,7 @@
         "Constrain pgBackRest native Ninja compilation to one job in the pgBackRest build stage, preserve the pinned source/toolchain/build flags/runtime image, and guard the exact invocation with a regression test.",
         "Keep dependency security auditing and release/distribution contract checks aligned with the selected Go toolchain.",
         "Run exact-head repository, Go/PostgreSQL, runtime, S3 interoperability, and Debian reproducibility checks without weakening required CI.",
-        "After all VoxPipe build fixes merge, update downstream iOS PR #290 to pin the latest merged VoxPipe main SHA through a normal reviewed PR, rerun its Intel macOS Docker Desktop product E2E, and retain the exact run outcome and sanitized evidence; require the workflow to reach native simulator assertions."
+        "After all VoxPipe build fixes merge, update the GHif + VoxPipe workflow introduced by iOS PR #290 through a new issue-linked PR in ios-sim-call-recorder so it pins the latest merged VoxPipe main SHA; rerun the Intel macOS Docker Desktop product E2E and retain exact run outcome and sanitized evidence, requiring native simulator assertions."
       ],
       "evidence": [
         "Issue #481 records the macOS 15 Intel Docker Desktop compiler SIGSEGV on the Go 1.26.12 builder.",
