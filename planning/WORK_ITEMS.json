@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-16T10:08:00Z",
+  "updated_at": "2026-12-17T05:46:47Z",
   "items": [
     {
       "id": "VP-0001",
@@ -2054,7 +2054,7 @@
     },
     {
       "id": "VP-0083",
-      "title": "Resolve Go compiler crashes in API and PostgreSQL image builders on macOS Docker hosts (issues #481, #500, #505)",
+      "title": "Resolve Go and native compiler crashes in API and PostgreSQL image builders on macOS Docker hosts (issues #481, #500, #505, #511)",
       "phase": 11,
       "priority": 83,
       "status": "review",
@@ -2062,9 +2062,10 @@
       "acceptance_criteria": [
         "Pin Go 1.27.5 consistently in go.mod, API/PostgreSQL builder images, CI workflows, and OCI release metadata using the verified official multi-platform image digest.",
         "Constrain API image compilation to the package parallelism setting validated by the Intel macOS Docker Desktop E2E, scoped to the builder stage and guarded by regression tests; keep the gosu utility's compiler constraints isolated to its own build stage.",
+        "Constrain pgBackRest native Ninja compilation to one job in the pgBackRest build stage, preserve the pinned source/toolchain/build flags/runtime image, and guard the exact invocation with a regression test.",
         "Keep dependency security auditing and release/distribution contract checks aligned with the selected Go toolchain.",
         "Run exact-head repository, Go/PostgreSQL, runtime, S3 interoperability, and Debian reproducibility checks without weakening required CI.",
-        "After PR #506 merges, update the merged iOS PR #290 workflow pin to the latest merged VoxPipe main SHA through a normal reviewed PR, rerun its Intel macOS Docker Desktop product E2E, and retain the exact run outcome and sanitized evidence; require the workflow to reach the native simulator assertions."
+        "After all VoxPipe build fixes merge, update downstream iOS PR #290 to pin the latest merged VoxPipe main SHA through a normal reviewed PR, rerun its Intel macOS Docker Desktop product E2E, and retain the exact run outcome and sanitized evidence; require the workflow to reach native simulator assertions."
       ],
       "evidence": [
         "Issue #481 records the macOS 15 Intel Docker Desktop compiler SIGSEGV on the Go 1.26.12 builder.",
@@ -2075,7 +2076,12 @@
         "PR #501 merged by squash as 644d3b4e735f0fc76cc3ec160d298f861147321f. Exact-head Validate repository run #49741603689 and Runtime integration run #49741603644 both passed on PR head a7ef29ebb5657f88c82ed624e9085016736a63ce; all five required status contexts passed. GitHub automatically deleted the PR branch.",
         "The downstream iOS PR #290 workflow pin was updated in commit 26b27646b023c4d3aa88833f65cd61d22c7dce0e to merged VoxPipe main 644d3b4e735f0fc76cc3ec160d298f861147321f. The first retest #49742793827 was cancelled; archive run #49742793904 passed. A later exact-head Intel macOS product E2E run #49745578915 failed during integrated backend startup in the VoxPipe API image: the Go 1.27.5 compiler segfaulted while compiling standard-library fmt. Docker Desktop initialized, but native simulator build and UI assertions were skipped. The failure is separate from the PostgreSQL gosu fix and is not an acceptance pass.",
         "Post-merge OCI security preflight run #49742241190 passed on merge SHA 644d3b4e735f0fc76cc3ec160d298f861147321f: API, S3-capable worker, and PostgreSQL/pgvector candidate indexes built; PostgreSQL/pgvector smoke tests passed on both architectures; all eight strict HIGH/CRITICAL image-platform scans passed and Trivy JSON reports uploaded.",
-        "Issue #505 tracks the new API builder compiler crash observed in downstream run #49745578915. PR #506 adds go build -p 1 to Dockerfile.api and a regression assertion in tests/test_oci_distribution_contract.py while preserving the immutable Go 1.27.5 builder digest and existing GC/CPU settings. PR #506 is open on exact head 9a765d8d6ed7a8d2a46744659b30bfc8630a4b18; required checks and a post-merge downstream rerun remain pending."
+        "Issue #505 tracks the new API builder compiler crash observed in downstream run #49745578915. PR #506 adds go build -p 1 to Dockerfile.api and a regression assertion in tests/test_oci_distribution_contract.py while preserving the immutable Go 1.27.5 builder digest and existing GC/CPU settings. PR #506 is open on exact head 9a765d8d6ed7a8d2a46744659b30bfc8630a4b18; required checks and a post-merge downstream rerun remain pending.",
+        "PR #506 and its API compiler safeguard are now merged; the old ledger statement that PR #506 is open is stale and superseded.",
+        "Issue #511 records the distinct pgBackRest native C compiler failure on Intel macOS Docker Desktop after the prior Go compiler fixes.",
+        "PR #512 adds `ninja -C /build/pgbackrest -j 1` in the pgBackRest builder stage and a regression test that preserves the pinned pgBackRest source commit; it does not change the runtime stage, base-image digests, Debian snapshot pins, or build flags.",
+        "PR #512 merged by squash to protected main as `c3af69ef70c81506bcb591d4c0ec4368a2e550e7`. Exact-head Validate repository run #49850119530 and Runtime integration run #49850119536 completed successfully; Python/PostgreSQL validation, Go/PostgreSQL integration gate, pgBackRest PITR, and guided local quickstart passed. Optional unrelated suites were correctly skipped by path scope.",
+        "PR #512 source branch `fix/issue-511-pgbackrest-serial-build` was automatically deleted after merge. The downstream Intel macOS product E2E remains outstanding: iOS PR #290 must pin `c3af69ef70c81506bcb591d4c0ec4368a2e550e7` and reach native simulator assertions before VP-0083 can be marked done."
       ],
       "blocked_reason": null
     }
