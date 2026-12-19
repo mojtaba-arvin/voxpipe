@@ -99,6 +99,14 @@ class OCIDistributionContractTests(unittest.TestCase):
             gosu_stage,
         )
         self.assertIn("COPY --from=gosu /gosu /usr/local/bin/gosu", content)
+        self.assertIn(
+            "FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS ca-certificates",
+            gosu_stage,
+        )
+        self.assertEqual(
+            content.count("COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt"),
+            2,
+        )
         self.assertIn("gosu --version | grep -F '1.20';", content)
         self.assertIn("gosu nobody true;", content)
         self.assertNotIn("git clone --depth 1 --branch 1.20 https://github.com/tianon/gosu.git", content)
