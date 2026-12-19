@@ -107,6 +107,12 @@ class OCIDistributionContractTests(unittest.TestCase):
     def test_postgres_gosu_compatibility_uses_setpriv_without_go_build(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
         self.assertIn("AS ca-certificates", content)
+        self.assertIn("AS postgres-base", content)
+        self.assertIn("RUN set -eux; test -f /usr/local/bin/gosu; rm -f /usr/local/bin/gosu /usr/bin/gosu", content)
+        self.assertIn("FROM scratch AS runtime", content)
+        self.assertIn("COPY --from=postgres-base / /", content)
+        self.assertIn('ENTRYPOINT ["docker-entrypoint.sh"]', content)
+        self.assertIn('CMD ["postgres"]', content)
         self.assertIn("COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt", content)
         self.assertNotIn("gosu-build", content)
         self.assertNotIn("go build", content)
