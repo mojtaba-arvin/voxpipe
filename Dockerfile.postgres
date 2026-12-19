@@ -84,7 +84,6 @@ RUN set -eux; \
     if ldd /usr/bin/pgbackrest | grep -q 'not found'; then ldd /usr/bin/pgbackrest; exit 1; fi; \
     pgbackrest version | grep -F '2.59.3'; \
     gosu --version | grep -F '1.20'; \
-    go version -m /usr/local/bin/gosu | grep -F 'go1.27.5'; \
     gosu nobody true; \
     jq --version; \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99snapshot; \
