@@ -24,7 +24,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
     && for package in login passwd; do \
-         dpkg --compare-versions "$(dpkg-query -W -f='\${Version}' "$package")" ge '1:4.13.1+dfsg1-0+deb12u1'; \
+         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '1:4.13.1+dfsg1-0+deb12u1'; \
        done \
     && apt-get install --no-install-recommends -y ffmpeg \
     && for package in libc-bin libc6; do \
