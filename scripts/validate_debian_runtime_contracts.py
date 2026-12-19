@@ -17,7 +17,7 @@ DOCKERFILES = tuple(
     )
 )
 SNAPSHOT_PATTERN = re.compile(
-    r"URIs: https://snapshot[.]debian[.]org/archive/debian(?:-security)?/([0-9]{8}T[0-9]{6}Z)/"
+    r"https://snapshot[.]debian[.]org/archive/debian(?:-security)?/([0-9]{8}T[0-9]{6}Z)"
 )
 VERSION_FLOORS = {
     "Dockerfile.api": (
