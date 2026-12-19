@@ -83,6 +83,8 @@ RUN set -eux; \
     pgbackrest version | grep -F '2.59.3'; \
     gosu --version | grep -F 'setpriv'; \
     gosu nobody true; \
+    gosu nobody:65534 true; \
+    gosu 65534:65534 true; \
     jq --version; \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99snapshot; \
     rm -f /etc/apt/sources.list.d/*.disabled
