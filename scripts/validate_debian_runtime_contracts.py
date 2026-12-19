@@ -7,7 +7,15 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCKERFILES = (ROOT / "Dockerfile.api", ROOT / "Dockerfile.worker")
+DOCKERFILES = tuple(
+    ROOT / name
+    for name in (
+        "Dockerfile.api",
+        "Dockerfile.worker",
+        "Dockerfile.workflow-worker",
+        "Dockerfile.postgres",
+    )
+)
 SNAPSHOT_PATTERN = re.compile(
     r"URIs: https://snapshot[.]debian[.]org/archive/debian(?:-security)?/([0-9]{8}T[0-9]{6}Z)/"
 )
@@ -15,12 +23,23 @@ VERSION_FLOORS = {
     "Dockerfile.api": (
         "2.36-9+deb12u15",
         "1:2.38.1-5+deb12u4",
+        "1:4.13.1+dfsg1-0+deb12u1",
     ),
     "Dockerfile.worker": (
         "2.36-9+deb12u15",
         "1:2.38.1-5+deb12u4",
         "1.14.10-1~deb12u2",
         "4.5.0-6+deb12u5",
+        "1:4.13.1+dfsg1-0+deb12u1",
+    ),
+    "Dockerfile.workflow-worker": (
+        "2.36-9+deb12u15",
+        "1:2.38.1-5+deb12u4",
+        "1:4.13.1+dfsg1-0+deb12u1",
+    ),
+    "Dockerfile.postgres": (
+        "2.41-12+deb13u6",
+        "1:4.17.5-0+deb13u1",
     ),
 }
 
@@ -30,7 +49,7 @@ def main() -> int:
     for path in DOCKERFILES:
         content = path.read_text(encoding="utf-8")
         name = path.name
-        from_lines = re.findall(r"^FROM[ ]+.+$", content, re.MULTILINE)
+        from_lines = re.findall(r"^FROM(?:[ ]+--platform=\S+)?[ ]+.+$", content, re.MULTILINE)
         assert from_lines and all("@sha256:" in line for line in from_lines), (
             f"{name}: every base image must be digest-pinned"
         )
@@ -46,8 +65,12 @@ def main() -> int:
         for floor in VERSION_FLOORS[name]:
             assert floor in content, f"{name}: required Debian security floor {floor!r} is missing"
 
-    assert snapshots["Dockerfile.api"] == snapshots["Dockerfile.worker"], (
-        "API and worker images must use the same immutable Debian snapshot timestamps"
+    bookworm_images = ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.workflow-worker")
+    assert snapshots[bookworm_images[0]] == snapshots[bookworm_images[1]] == snapshots[bookworm_images[2]], (
+        "API, worker and workflow-worker images must use the same immutable Bookworm snapshot timestamps"
+    )
+    assert "20261217T000000Z" in snapshots["Dockerfile.postgres"], (
+        "PostgreSQL image must use a Trixie security snapshot containing DSA-6714-1"
     )
     print("Debian runtime contract validation passed.")
     for name in sorted(snapshots):
