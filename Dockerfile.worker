@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app/src
 ARG VOXPIPE_INSTALL_S3=0
 # Pin Debian main and security archives to immutable snapshots.
 # Keep DLA-4972-1 dbus, DLA-4975-1 glibc, DLA-4976-1 util-linux,
-# and DLA-4964-1 libtiff at their fixed Bookworm security versions.
+# DLA-4964-1 libtiff and DLA-4990-1 shadow-utils at fixed Bookworm versions.
 # Refresh either timestamp only in a reviewed security-update change.
 RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && printf '%s\n' \
@@ -15,7 +15,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        'Check-Valid-Until: no' \
        '' \
        'Types: deb' \
-       'URIs: https://snapshot.debian.org/archive/debian-security/20261209T000000Z/' \
+       'URIs: https://snapshot.debian.org/archive/debian-security/20261217T000000Z/' \
        'Suites: bookworm-security' \
        'Components: main' \
        'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
@@ -23,6 +23,9 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        > /etc/apt/sources.list.d/debian.sources \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
+    && for package in login passwd; do \
+         dpkg --compare-versions "$(dpkg-query -W -f='\${Version}' "$package")" ge '1:4.13.1+dfsg1-0+deb12u1'; \
+       done \
     && apt-get install --no-install-recommends -y ffmpeg \
     && for package in libc-bin libc6; do \
          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.36-9+deb12u15'; \
