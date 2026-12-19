@@ -10,7 +10,7 @@ FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe6
 # Reuse the pinned builder's current CA bundle before contacting the immutable HTTPS snapshot.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # Pin both Debian archive endpoints to immutable snapshots.
-# DLA-4975-1 and DLA-4976-1 require glibc and util-linux security floors below.
+# DLA-4975-1, DLA-4976-1 and DLA-4990-1 require glibc, util-linux and shadow-utils security floors below.
 # Refresh the security timestamp only in a reviewed security-update change.
 RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && printf '%s\n' \
@@ -22,7 +22,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        'Check-Valid-Until: no' \
        '' \
        'Types: deb' \
-       'URIs: https://snapshot.debian.org/archive/debian-security/20261209T000000Z/' \
+       'URIs: https://snapshot.debian.org/archive/debian-security/20261217T000000Z/' \
        'Suites: bookworm-security' \
        'Components: main' \
        'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
@@ -30,6 +30,9 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        > /etc/apt/sources.list.d/debian.sources \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
+    && for package in login passwd; do \
+         dpkg --compare-versions "$(dpkg-query -W -f='\${Version}' "$package")" ge '1:4.13.1+dfsg1-0+deb12u1'; \
+       done \
     && for package in libc-bin libc6; do \
          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.36-9+deb12u15'; \
        done \
