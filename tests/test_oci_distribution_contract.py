@@ -104,22 +104,19 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertNotIn("GOGC=", runtime_stage)
         self.assertNotIn("GOMAXPROCS=", runtime_stage)
 
-    def test_postgres_builds_pinned_gosu_source_with_patched_go_toolchain(self) -> None:
+    def test_postgres_gosu_compatibility_uses_setpriv_without_go_build(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
-        gosu_stage = content.split("FROM pgvector/", 1)[0]
-        self.assertIn(
-            "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS gosu-build",
-            gosu_stage,
-        )
-        self.assertIn('test "$(git -C /src rev-parse HEAD)" = "29b939aa5bd4dc588af765b8248f6e39150d2565"', gosu_stage)
-        self.assertIn('GOARCH="$TARGETARCH" go build -p 1 -trimpath', gosu_stage)
-        self.assertIn("go version -m /out/gosu | grep -F 'go1.27.5'", gosu_stage)
-        self.assertIn("--mount=type=cache,target=/root/.cache/go-build", gosu_stage)
-        self.assertIn("--mount=type=cache,target=/go/pkg/mod", gosu_stage)
-        self.assertIn("COPY --from=gosu-build /out/gosu /usr/local/bin/gosu", content)
-        self.assertIn("gosu --version | grep -F '1.20';", content)
+        self.assertIn("AS ca-certificates", content)
+        self.assertIn("COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt", content)
+        self.assertNotIn("gosu-build", content)
+        self.assertNotIn("go build", content)
+        self.assertNotIn("COPY --from=gosu-build", content)
+        self.assertIn("util-linux;", content)
+        self.assertIn("'gosu-compatible setpriv shim 1.0'", content)
+        self.assertIn('exec setpriv --reuid="$user" --regid="$group" --init-groups -- "$@"', content)
+        self.assertIn("command -v setpriv;", content)
+        self.assertIn("gosu --version | grep -F 'setpriv';", content)
         self.assertIn("gosu nobody true;", content)
-        self.assertNotIn("FROM tianon/gosu:", gosu_stage)
 
     def test_postgres_pgbackrest_builder_serializes_native_compilation(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
@@ -386,7 +383,7 @@ class OCIDistributionContractTests(unittest.TestCase):
                 "api_builder": "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
                 "api_runtime": "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
                 "worker_runtime": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
-                "postgres_gosu_builder": "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
+                "postgres_ca_certificates": "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
                 "postgres_runtime": "pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8",
             },
             "compose_infrastructure": {
