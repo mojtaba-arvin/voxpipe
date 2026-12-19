@@ -91,18 +91,18 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertNotIn("GOGC=", runtime_stage)
         self.assertNotIn("GOMAXPROCS=", runtime_stage)
 
-    def test_postgres_gosu_builder_limits_compiler_concurrency(self) -> None:
+    def test_postgres_uses_official_pinned_gosu_release_without_docker_compilation(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
-        build_stage = content.split("FROM pgvector/", 1)[0]
+        gosu_stage = content.split("FROM pgvector/", 1)[0]
         self.assertIn(
-            'GOGC=off GOMAXPROCS=1 CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -p 1',
-            build_stage,
+            "FROM tianon/gosu:1.20@sha256:e2bba3ccdb5e9fe330a875caf827d0897c682a489b5d3cfea2b64cb55d10d2ad AS gosu",
+            gosu_stage,
         )
-        self.assertIn(
-            "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
-            build_stage,
-        )
-        self.assertNotIn("GOGC=", content.split("FROM pgvector/", 1)[1])
+        self.assertIn("COPY --from=gosu /gosu /usr/local/bin/gosu", content)
+        self.assertIn("gosu --version | grep -F '1.20';", content)
+        self.assertIn("gosu nobody true;", content)
+        self.assertNotIn("git clone --depth 1 --branch 1.20 https://github.com/tianon/gosu.git", content)
+        self.assertNotIn("go build", gosu_stage)
 
     def test_postgres_pgbackrest_builder_serializes_native_compilation(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
