@@ -86,6 +86,14 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("ge '2.41-12+deb13u6'", postgres)
         self.assertIn("1:4.17.5-0+deb13u1", postgres)
 
+    def test_fast_debian_runtime_contract_covers_all_images_and_shadow_floors(self) -> None:
+        content = (ROOT / "scripts" / "validate_debian_runtime_contracts.py").read_text(encoding="utf-8")
+        for dockerfile in ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.workflow-worker", "Dockerfile.postgres"):
+            self.assertIn(dockerfile, content)
+        self.assertIn("1:4.13.1+dfsg1-0+deb12u1", content)
+        self.assertIn("1:4.17.5-0+deb13u1", content)
+        self.assertIn("20261217T000000Z", content)
+
     def test_api_builder_serializes_compilation_and_limits_gc_to_build_stage(self) -> None:
         content = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
         build_stage, runtime_stage = content.split("FROM debian:", 1)
