@@ -46,7 +46,9 @@ class OCIDistributionContractTests(unittest.TestCase):
                 content = (ROOT / name).read_text(encoding="utf-8")
                 base_refs = re.findall(r"(?m)^FROM(?:\s+--platform=\S+)?\s+(\S+)", content)
                 self.assertTrue(base_refs)
-                self.assertTrue(all(re.search(r"@sha256:[0-9a-f]{64}$", ref) for ref in base_refs))
+                self.assertTrue(all(ref == "scratch" or re.search(r"@sha256:[0-9a-f]{64}$", ref) for ref in base_refs))
+                if "scratch" in base_refs:
+                    self.assertEqual(name, "Dockerfile.postgres")
                 if name != "Dockerfile.postgres":
                     self.assertIn("USER 10001:10001", content)
 
