@@ -92,6 +92,7 @@ RUN set -eux; \
       'case "$user" in *[!0-9]*) exec setpriv --reuid="$user" --regid="$group" --init-groups -- "$@" ;; *) exec setpriv --reuid="$user" --regid="$group" --clear-groups -- "$@" ;; esac' \
       > /usr/local/bin/gosu; \
     chmod 0755 /usr/local/bin/gosu; \
+    test "$(head -n 1 /usr/local/bin/gosu)" = '#!/bin/sh'; \
     command -v setpriv; \
     for package in $held_pg_packages; do apt-mark unhold "$package"; done; \
     if ldd /usr/bin/pgbackrest | grep -q 'not found'; then ldd /usr/bin/pgbackrest; exit 1; fi; \
