@@ -14,7 +14,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        'Check-Valid-Until: no' \
        '' \
        'Types: deb' \
-       'URIs: https://snapshot.debian.org/archive/debian-security/20261209T000000Z/' \
+       'URIs: https://snapshot.debian.org/archive/debian-security/20261217T000000Z/' \
        'Suites: bookworm-security' \
        'Components: main' \
        'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
@@ -34,6 +34,9 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && if dpkg-query -W -f='${Status}' libtiff6 2>/dev/null | grep -q '^install ok installed$'; then \
          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libtiff6)" ge '4.5.0-6+deb12u5'; \
        fi \
+    && for package in login passwd; do \
+         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '1:4.13.1+dfsg1-0+deb12u1'; \
+       done \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 voxpipe \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin voxpipe \

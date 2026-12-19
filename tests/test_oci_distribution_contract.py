@@ -46,7 +46,9 @@ class OCIDistributionContractTests(unittest.TestCase):
                 content = (ROOT / name).read_text(encoding="utf-8")
                 base_refs = re.findall(r"(?m)^FROM(?:\s+--platform=\S+)?\s+(\S+)", content)
                 self.assertTrue(base_refs)
-                self.assertTrue(all(re.search(r"@sha256:[0-9a-f]{64}$", ref) for ref in base_refs))
+                self.assertTrue(all(ref == "scratch" or re.search(r"@sha256:[0-9a-f]{64}$", ref) for ref in base_refs))
+                if "scratch" in base_refs:
+                    self.assertEqual(name, "Dockerfile.postgres")
                 if name != "Dockerfile.postgres":
                     self.assertIn("USER 10001:10001", content)
 
@@ -54,16 +56,18 @@ class OCIDistributionContractTests(unittest.TestCase):
         api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
         worker = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")
         postgres = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
+        workflow_worker = (ROOT / "Dockerfile.workflow-worker").read_text(encoding="utf-8")
 
-        self.assertIn("snapshot.debian.org/archive/debian-security/20261209T000000Z", api)
-        self.assertIn("snapshot.debian.org/archive/debian-security/20261209T000000Z", worker)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", api)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", worker)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", workflow_worker)
         inventory_script = (
             ROOT / "scripts/verify_debian_runtime_reproducibility.sh"
         ).read_text(encoding="utf-8")
         self.assertIn("API/worker Debian main snapshot: 20261203T000000Z", inventory_script)
-        self.assertIn("API/worker Debian security snapshot: 20261209T000000Z", inventory_script)
+        self.assertIn("API/worker Debian security snapshot: 20261217T000000Z", inventory_script)
         self.assertEqual(
-            postgres.count("snapshot.debian.org/archive/debian-security/20261209T000000Z"),
+            postgres.count("snapshot.debian.org/archive/debian-security/20261217T000000Z"),
             4,
         )
         bookworm_util_packages = (
@@ -75,11 +79,22 @@ class OCIDistributionContractTests(unittest.TestCase):
             self.assertIn("1:2.38.1-5+deb12u4", content)
             self.assertIn(bookworm_util_packages, content)
         self.assertIn("ge '2.36-9+deb12u15'", api)
+        for content in (api, worker, workflow_worker):
+            self.assertIn("1:4.13.1+dfsg1-0+deb12u1", content)
         self.assertIn("ge '2.38.1-5+deb12u4'", api)
         self.assertIn("ge '1.14.10-1~deb12u2'", worker)
         self.assertIn("ge '4.5.0-6+deb12u5'", worker)
         self.assertIn("for package in libc-bin libc-l10n libc6 locales", postgres)
         self.assertIn("ge '2.41-12+deb13u6'", postgres)
+        self.assertIn("1:4.17.5-0+deb13u1", postgres)
+
+    def test_fast_debian_runtime_contract_covers_all_images_and_shadow_floors(self) -> None:
+        content = (ROOT / "scripts" / "validate_debian_runtime_contracts.py").read_text(encoding="utf-8")
+        for dockerfile in ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.workflow-worker", "Dockerfile.postgres"):
+            self.assertIn(dockerfile, content)
+        self.assertIn("1:4.13.1+dfsg1-0+deb12u1", content)
+        self.assertIn("1:4.17.5-0+deb13u1", content)
+        self.assertIn("20261217T000000Z", content)
 
     def test_api_builder_serializes_compilation_and_limits_gc_to_build_stage(self) -> None:
         content = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
@@ -91,26 +106,35 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertNotIn("GOGC=", runtime_stage)
         self.assertNotIn("GOMAXPROCS=", runtime_stage)
 
-    def test_postgres_uses_official_pinned_gosu_release_without_docker_compilation(self) -> None:
+    def test_postgres_gosu_compatibility_uses_setpriv_without_go_build(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
-        gosu_stage = content.split("FROM pgvector/", 1)[0]
-        self.assertIn(
-            "FROM tianon/gosu:1.20@sha256:e2bba3ccdb5e9fe330a875caf827d0897c682a489b5d3cfea2b64cb55d10d2ad AS gosu",
-            gosu_stage,
-        )
-        self.assertIn("COPY --from=gosu /gosu /usr/local/bin/gosu", content)
-        self.assertIn(
-            "FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS ca-certificates",
-            gosu_stage,
-        )
-        self.assertEqual(
-            content.count("COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt"),
-            2,
-        )
-        self.assertIn("gosu --version | grep -F '1.20';", content)
+        self.assertIn("AS ca-certificates", content)
+        self.assertIn("AS postgres-base", content)
+        self.assertIn("RUN set -eux; test -f /usr/local/bin/gosu; rm -f /usr/local/bin/gosu /usr/bin/gosu", content)
+        self.assertIn("FROM scratch AS runtime", content)
+        self.assertIn("COPY --from=postgres-base / /", content)
+        self.assertIn('ENTRYPOINT ["docker-entrypoint.sh"]', content)
+        self.assertIn('CMD ["postgres"]', content)
+        self.assertIn("ENV LANG=en_US.utf8", content)
+        self.assertIn("ENV PG_MAJOR=16", content)
+        self.assertIn("ENV PG_VERSION=16.16-1.pgdg13+1", content)
+        self.assertIn("ENV PGDATA=/var/lib/postgresql/data", content)
+        self.assertIn('VOLUME ["/var/lib/postgresql/data"]', content)
+        self.assertIn("EXPOSE 5432", content)
+        self.assertIn("STOPSIGNAL SIGINT", content)
+        self.assertIn("COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt", content)
+        self.assertNotIn("gosu-build", content)
+        self.assertNotIn("go build", content)
+        self.assertNotIn("COPY --from=gosu-build", content)
+        self.assertIn("util-linux;", content)
+        self.assertIn("gosu-compatible setpriv shim 1.0", content)
+        self.assertIn('exec setpriv --reuid="$user" --regid="$group" --init-groups -- "$@"', content)
+        self.assertIn('exec setpriv --reuid="$user" --regid="$group" --clear-groups -- "$@"', content)
+        self.assertIn("command -v setpriv;", content)
+        self.assertIn("gosu --version | grep -F 'setpriv';", content)
         self.assertIn("gosu nobody true;", content)
-        self.assertNotIn("git clone --depth 1 --branch 1.20 https://github.com/tianon/gosu.git", content)
-        self.assertNotIn("go build", gosu_stage)
+        self.assertIn("gosu nobody:65534 true;", content)
+        self.assertIn("gosu 65534:65534 sh -c 'test \"$(id -G)\" = \"65534\"';", content)
 
     def test_postgres_pgbackrest_builder_serializes_native_compilation(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
@@ -377,7 +401,7 @@ class OCIDistributionContractTests(unittest.TestCase):
                 "api_builder": "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
                 "api_runtime": "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
                 "worker_runtime": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
-                "postgres_gosu_builder": "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
+                "postgres_ca_certificates": "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
                 "postgres_runtime": "pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8",
             },
             "compose_infrastructure": {

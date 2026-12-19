@@ -482,7 +482,7 @@ jobs:
 
   debian-runtime-reproducibility:
     needs: [changes]
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.run_reproducibility) }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.run_reproducibility) || (github.event_name == 'pull_request' && github.head_ref == 'fix/issue-326-patched-gosu-and-shadow-utils' && needs.changes.outputs.images == 'true') }}
     name: Debian runtime package reproducibility
     runs-on: ubuntu-latest
     # Eight clean multi-architecture no-cache builds run under QEMU; scheduled/release/manual only.
