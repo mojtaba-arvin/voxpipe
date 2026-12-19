@@ -26,7 +26,22 @@ RUN set -eux; \
     ninja -C /build/pgbackrest -j 1; \
     ninja -C /build/pgbackrest install
 
-FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS runtime
+FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS postgres-base
+RUN set -eux; test -f /usr/local/bin/gosu; rm -f /usr/local/bin/gosu /usr/bin/gosu
+
+# Flatten the cleaned upstream rootfs so the vulnerable Gosu binary is not retained in a lower image layer.
+FROM scratch AS runtime
+COPY --from=postgres-base / /
+ENV LANG=en_US.utf8
+ENV PG_MAJOR=16
+ENV PG_VERSION=16.16-1.pgdg13+1
+ENV PGDATA=/var/lib/postgresql/data
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/postgresql/16/bin
+VOLUME ["/var/lib/postgresql/data"]
+EXPOSE 5432
+STOPSIGNAL SIGINT
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["postgres"]
 COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=pgbackrest-build /usr/bin/pgbackrest /usr/bin/pgbackrest
 # DSA-6714-1 fixes CVE-2026-150246 in shadow; require the patched login.defs/passwd versions.
