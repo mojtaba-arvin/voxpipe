@@ -115,6 +115,7 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("'gosu-compatible setpriv shim 1.0'", content)
         self.assertIn('exec setpriv --reuid="$user" --regid="$group" --init-groups -- "$@"', content)
         self.assertIn('exec setpriv --reuid="$user" --regid="$group" --clear-groups -- "$@"', content)
+        self.assertIn('exec setpriv --reuid="$user" --regid="$group" --clear-groups -- "$@"', content)
         self.assertIn("command -v setpriv;", content)
         self.assertIn("gosu --version | grep -F 'setpriv';", content)
         self.assertIn("gosu nobody true;", content)
