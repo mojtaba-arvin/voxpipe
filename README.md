@@ -267,3 +267,8 @@ The current evidence-based product boundary, M1/M2 roadmap, Persian ASR status, 
 ## Data enablement roadmap
 
 This repository's BYOD, self-hosted data intake, qualification, provenance, and evaluation decisions are recorded in the [data enablement adoption roadmap](docs/data-enablement-roadmap.md). The shared architecture principles are maintained in [commands](https://github.com/mojtaba-arvin/commands/blob/main/docs/data-enablement-architecture.md); implementation remains repository-owned.
+
+
+## Downstream acceptance status — 2026-12-19
+
+The active native iOS consumer integration is [PR #315](https://github.com/mojtaba-arvin/ios-sim-call-recorder/pull/315), not the superseded PR #292. Its current exact head is `be2a29fb760952ca941956951df12f2789aa1ab5`; exact-head Release Preflight [#50435134332](https://github.com/mojtaba-arvin/ios-sim-call-recorder/actions/runs/50435134332) and product E2E [#50435134350](https://github.com/mojtaba-arvin/ios-sim-call-recorder/actions/runs/50435134350) are pending in the latest observed snapshot. VP-0083 remains in review until the native Simulator, OTP, GHif-only upload, transcript projection, restart restoration and sanitized-evidence assertions pass. See [the detailed product-direction status](docs/PRODUCT_DIRECTION_2026-12.md).
