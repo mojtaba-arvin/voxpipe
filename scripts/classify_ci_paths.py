@@ -64,7 +64,7 @@ def classify_runtime_paths(paths: Iterable[str]) -> dict[str, bool]:
             or path.startswith("src/voxpipe/retrieval/")
         ):
             flags["retrieval"] = True
-        if path in {"Dockerfile.api", "Dockerfile.worker", "scripts/verify_debian_runtime_reproducibility.sh", "scripts/validate_debian_runtime_contracts.py"}:
+        if path in {"Dockerfile.api", "Dockerfile.worker", "Dockerfile.postgres", "scripts/verify_debian_runtime_reproducibility.sh", "scripts/validate_debian_runtime_contracts.py"}:
             flags["images"] = True
         if (
             path.startswith(("src/", "cmd/", "internal/", "contracts/", "migrations/"))
