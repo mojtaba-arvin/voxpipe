@@ -74,7 +74,7 @@ RUN set -eux; \
       'if [ "$#" -lt 2 ]; then echo "usage: gosu USER[:GROUP] COMMAND [ARG...]" >&2; exit 2; fi' \
       'identity=$1; shift' \
       'case "$identity" in *:*) user=${identity%%:*}; group=${identity#*:} ;; *) user=$identity; group=$(id -g "$user") ;; esac' \
-      'case "$user" in *[!0-9]*) exec setpriv --reuid="$user" --regid="$group" --init-groups -- "$@" ;; *) exec setpriv --reuid="$user" --regid="$group" -- "$@" ;; esac' \
+      'case "$user" in *[!0-9]*) exec setpriv --reuid="$user" --regid="$group" --init-groups -- "$@" ;; *) exec setpriv --reuid="$user" --regid="$group" --clear-groups -- "$@" ;; esac' \
       > /usr/local/bin/gosu; \
     chmod 0755 /usr/local/bin/gosu; \
     command -v setpriv; \
@@ -84,7 +84,7 @@ RUN set -eux; \
     gosu --version | grep -F 'setpriv'; \
     gosu nobody true; \
     gosu nobody:65534 true; \
-    gosu 65534:65534 true; \
+    gosu 65534:65534 sh -c 'test "$(id -G)" = "65534"'; \
     jq --version; \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99snapshot; \
     rm -f /etc/apt/sources.list.d/*.disabled
