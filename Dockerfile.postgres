@@ -43,6 +43,8 @@ FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c
 COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
 COPY --from=pgbackrest-build /usr/bin/pgbackrest /usr/bin/pgbackrest
+# DSA-6714-1 fixes CVE-2026-150246 in shadow; require the patched login.defs/passwd versions.
+# The immutable 2026-12-17 security snapshot contains the Debian 13 fix.
 # Upgrade only the Debian base packages from a fixed snapshot. DSA-6693-1
 # requires glibc 2.41-12+deb13u6. Keep PGDG PostgreSQL/pgvector unchanged.
 RUN set -eux; \
