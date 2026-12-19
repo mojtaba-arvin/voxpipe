@@ -55,15 +55,15 @@ class OCIDistributionContractTests(unittest.TestCase):
         worker = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")
         postgres = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
 
-        self.assertIn("snapshot.debian.org/archive/debian-security/20261209T000000Z", api)
-        self.assertIn("snapshot.debian.org/archive/debian-security/20261209T000000Z", worker)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", api)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", worker)
         inventory_script = (
             ROOT / "scripts/verify_debian_runtime_reproducibility.sh"
         ).read_text(encoding="utf-8")
         self.assertIn("API/worker Debian main snapshot: 20261203T000000Z", inventory_script)
-        self.assertIn("API/worker Debian security snapshot: 20261209T000000Z", inventory_script)
+        self.assertIn("API/worker Debian security snapshot: 20261217T000000Z", inventory_script)
         self.assertEqual(
-            postgres.count("snapshot.debian.org/archive/debian-security/20261209T000000Z"),
+            postgres.count("snapshot.debian.org/archive/debian-security/20261217T000000Z"),
             4,
         )
         bookworm_util_packages = (
@@ -75,11 +75,14 @@ class OCIDistributionContractTests(unittest.TestCase):
             self.assertIn("1:2.38.1-5+deb12u4", content)
             self.assertIn(bookworm_util_packages, content)
         self.assertIn("ge '2.36-9+deb12u15'", api)
+        for content in (api, worker):
+            self.assertIn("1:4.13.1+dfsg1-0+deb12u1", content)
         self.assertIn("ge '2.38.1-5+deb12u4'", api)
         self.assertIn("ge '1.14.10-1~deb12u2'", worker)
         self.assertIn("ge '4.5.0-6+deb12u5'", worker)
         self.assertIn("for package in libc-bin libc-l10n libc6 locales", postgres)
         self.assertIn("ge '2.41-12+deb13u6'", postgres)
+        self.assertIn("1:4.17.5-0+deb13u1", postgres)
 
     def test_api_builder_serializes_compilation_and_limits_gc_to_build_stage(self) -> None:
         content = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
@@ -91,26 +94,23 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertNotIn("GOGC=", runtime_stage)
         self.assertNotIn("GOMAXPROCS=", runtime_stage)
 
-    def test_postgres_uses_official_pinned_gosu_release_without_docker_compilation(self) -> None:
+    def test_postgres_builds_pinned_gosu_source_with_patched_go_toolchain(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
         gosu_stage = content.split("FROM pgvector/", 1)[0]
         self.assertIn(
-            "FROM tianon/gosu:1.20@sha256:e2bba3ccdb5e9fe330a875caf827d0897c682a489b5d3cfea2b64cb55d10d2ad AS gosu",
+            "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS gosu-build",
             gosu_stage,
         )
-        self.assertIn("COPY --from=gosu /gosu /usr/local/bin/gosu", content)
-        self.assertIn(
-            "FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS ca-certificates",
-            gosu_stage,
-        )
-        self.assertEqual(
-            content.count("COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt"),
-            2,
-        )
+        self.assertIn('test "$(git -C /src rev-parse HEAD)" = "29b939aa5bd4dc588af765b8248f6e39150d2565"', gosu_stage)
+        self.assertIn('GOARCH="$TARGETARCH" go build -p 1 -trimpath', gosu_stage)
+        self.assertIn("go version -m /out/gosu | grep -F 'go1.27.5'", gosu_stage)
+        self.assertIn("--mount=type=cache,target=/root/.cache/go-build", gosu_stage)
+        self.assertIn("--mount=type=cache,target=/go/pkg/mod", gosu_stage)
+        self.assertIn("COPY --from=gosu-build /out/gosu /usr/local/bin/gosu", content)
+        self.assertIn("go version -m /usr/local/bin/gosu | grep -F 'go1.27.5';", content)
         self.assertIn("gosu --version | grep -F '1.20';", content)
         self.assertIn("gosu nobody true;", content)
-        self.assertNotIn("git clone --depth 1 --branch 1.20 https://github.com/tianon/gosu.git", content)
-        self.assertNotIn("go build", gosu_stage)
+        self.assertNotIn("FROM tianon/gosu:", gosu_stage)
 
     def test_postgres_pgbackrest_builder_serializes_native_compilation(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
