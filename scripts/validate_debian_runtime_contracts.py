@@ -50,8 +50,11 @@ def main() -> int:
         content = path.read_text(encoding="utf-8")
         name = path.name
         from_lines = re.findall(r"^FROM(?:[ ]+--platform=\S+)?[ ]+.+$", content, re.MULTILINE)
-        assert from_lines and all("@sha256:" in line for line in from_lines), (
-            f"{name}: every base image must be digest-pinned"
+        assert from_lines and all(
+            "@sha256:" in line or re.fullmatch(r"FROM\\s+scratch(?:\\s+AS\\s+\\S+)?", line, re.IGNORECASE)
+            for line in from_lines
+        ), (
+            f"{name}: every external base image must be digest-pinned; scratch is intrinsically immutable"
         )
         assert "apt-get update -o APT::Update::Error-Mode=any" in content, (
             f"{name}: apt metadata refresh must fail on repository errors"
