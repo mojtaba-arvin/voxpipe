@@ -1,19 +1,11 @@
-# Rebuild the upstream gosu 1.20 source with the repository's pinned, patched Go toolchain.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS gosu-build
-ARG TARGETARCH
-# Keep this small utility build serial and GC-off: Intel Docker Desktop exposed a Go compiler split-stack crash with unconstrained compilation.
-RUN set -eux; \
-    git clone --depth 1 --branch 1.20 https://github.com/tianon/gosu.git /src; \
-    test "$(git -C /src rev-parse HEAD)" = "29b939aa5bd4dc588af765b8248f6e39150d2565"; \
-    cd /src; \
-    go mod download; \
-    go mod verify; \
-    mkdir -p /out; \
-    GOGC=off GOMAXPROCS=1 CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -p 1 -trimpath -ldflags="-s -w" -o /out/gosu .; \
-    go version -m /out/gosu
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS ca-certificates
+
+# Use the official upstream Gosu 1.20 multi-platform image. Its release binary is
+# signature-verified by the upstream image build; pin the index digest, not a tag alone.
+FROM tianon/gosu:1.20@sha256:e2bba3ccdb5e9fe330a875caf827d0897c682a489b5d3cfea2b64cb55d10d2ad AS gosu
 
 FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS pgbackrest-build
-COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 ARG PG_BACKREST_COMMIT=46cdca625a73403cad4774d97354a1fac1e91e51
 RUN set -eux; \
     printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
@@ -38,9 +30,9 @@ RUN set -eux; \
     ninja -C /build/pgbackrest install
 
 FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS runtime
-COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
+COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=gosu /gosu /usr/local/bin/gosu
 COPY --from=pgbackrest-build /usr/bin/pgbackrest /usr/bin/pgbackrest
-COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # Upgrade only the Debian base packages from a fixed snapshot. DSA-6693-1
 # requires glibc 2.41-12+deb13u6. Keep PGDG PostgreSQL/pgvector unchanged.
 RUN set -eux; \
@@ -78,6 +70,8 @@ RUN set -eux; \
     for package in $held_pg_packages; do apt-mark unhold "$package"; done; \
     if ldd /usr/bin/pgbackrest | grep -q 'not found'; then ldd /usr/bin/pgbackrest; exit 1; fi; \
     pgbackrest version | grep -F '2.59.3'; \
+    gosu --version | grep -F '1.20'; \
+    gosu nobody true; \
     jq --version; \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99snapshot; \
     rm -f /etc/apt/sources.list.d/*.disabled

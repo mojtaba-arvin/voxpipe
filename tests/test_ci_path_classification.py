@@ -42,6 +42,12 @@ class CIPathClassificationTests(unittest.TestCase):
         self.assertFalse(runtime["s3"])
         self.assertTrue(runtime["images"])
 
+    def test_postgres_image_change_selects_quickstart_and_image_reproducibility(self):
+        runtime = classify_runtime_paths(["Dockerfile.postgres"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertFalse(runtime["s3"])
+        self.assertTrue(runtime["images"])
+
     def test_worker_image_change_selects_s3_integration(self):
         runtime = classify_runtime_paths(["Dockerfile.worker"])
         self.assertTrue(runtime["quickstart"])
