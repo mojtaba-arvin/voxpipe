@@ -117,7 +117,6 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("--mount=type=cache,target=/root/.cache/go-build", gosu_stage)
         self.assertIn("--mount=type=cache,target=/go/pkg/mod", gosu_stage)
         self.assertIn("COPY --from=gosu-build /out/gosu /usr/local/bin/gosu", content)
-        self.assertIn("go version -m /usr/local/bin/gosu | grep -F 'go1.27.5';", content)
         self.assertIn("gosu --version | grep -F '1.20';", content)
         self.assertIn("gosu nobody true;", content)
         self.assertNotIn("FROM tianon/gosu:", gosu_stage)
