@@ -1,6 +1,7 @@
 # Build the pinned upstream Gosu 1.20 source with the repository's patched Go toolchain.
 # This stage runs on the Linux Buildx builder (including downstream iOS E2E), not Intel Docker Desktop.
 FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS gosu-build
+# Exact-head VP-0083 OCI preflight marker; no runtime behavior change.
 ARG TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
     --mount=type=cache,target=/go/pkg/mod,sharing=locked \
