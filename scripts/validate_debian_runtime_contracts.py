@@ -51,7 +51,7 @@ def main() -> int:
         name = path.name
         from_lines = re.findall(r"^FROM(?:[ ]+--platform=\S+)?[ ]+.+$", content, re.MULTILINE)
         assert from_lines and all(
-            "@sha256:" in line or re.fullmatch(r"FROM\\s+scratch(?:\\s+AS\\s+\\S+)?", line, re.IGNORECASE)
+            "@sha256:" in line or re.fullmatch(r"FROM\s+scratch(?:\s+AS\s+\S+)?", line, re.IGNORECASE)
             for line in from_lines
         ), (
             f"{name}: every external base image must be digest-pinned; scratch is intrinsically immutable"
