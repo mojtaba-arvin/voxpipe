@@ -54,9 +54,11 @@ class OCIDistributionContractTests(unittest.TestCase):
         api = (ROOT / "Dockerfile.api").read_text(encoding="utf-8")
         worker = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")
         postgres = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
+        workflow_worker = (ROOT / "Dockerfile.workflow-worker").read_text(encoding="utf-8")
 
         self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", api)
         self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", worker)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", workflow_worker)
         inventory_script = (
             ROOT / "scripts/verify_debian_runtime_reproducibility.sh"
         ).read_text(encoding="utf-8")
@@ -75,7 +77,7 @@ class OCIDistributionContractTests(unittest.TestCase):
             self.assertIn("1:2.38.1-5+deb12u4", content)
             self.assertIn(bookworm_util_packages, content)
         self.assertIn("ge '2.36-9+deb12u15'", api)
-        for content in (api, worker):
+        for content in (api, worker, workflow_worker):
             self.assertIn("1:4.13.1+dfsg1-0+deb12u1", content)
         self.assertIn("ge '2.38.1-5+deb12u4'", api)
         self.assertIn("ge '1.14.10-1~deb12u2'", worker)
