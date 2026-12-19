@@ -4,7 +4,7 @@ run-name: OCI security preflight / ${{ inputs.request_id }} / ${{ github.run_id 
 
 on:
   push:
-    branches: [main, ci/issue-326-security-fix]
+    branches: [main, ci/issue-326-security-fix, fix/issue-326-patched-gosu-and-shadow-utils]
     paths:
       - "Dockerfile.api"
       - "Dockerfile.worker"
@@ -13,6 +13,7 @@ on:
       - "compose.yaml"
       - "compose.images.yaml"
       - ".github/workflows/oci-security-preflight.yml"
+      - ".github/workflows/runtime-integration.yml"
   workflow_dispatch:
     inputs:
       request_id:
@@ -26,11 +27,11 @@ permissions:
 
 concurrency:
   group: oci-security-preflight-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   scan:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/issue-326-security-fix'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/issue-326-security-fix' || github.ref == 'refs/heads/fix/issue-326-patched-gosu-and-shadow-utils'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
