@@ -1,19 +1,27 @@
-FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS ca-certificates
-
-# Use the official upstream Gosu 1.20 multi-platform image. Its release binary is
-# signature-verified by the upstream image build; pin the index digest, not a tag alone.
-FROM tianon/gosu:1.20@sha256:e2bba3ccdb5e9fe330a875caf827d0897c682a489b5d3cfea2b64cb55d10d2ad AS gosu
+# Rebuild the pinned upstream Gosu 1.20 source with the patched Go 1.27.5 toolchain.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS gosu-build
+ARG TARGETARCH
+# Keep the tiny utility build serial and GC-off; Linux CI builds it off the Intel macOS product-E2E runner.
+RUN set -eux; \
+    git clone --depth 1 --branch 1.20 https://github.com/tianon/gosu.git /src; \
+    test "$(git -C /src rev-parse HEAD)" = "29b939aa5bd4dc588af765b8248f6e39150d2565"; \
+    cd /src; \
+    go mod download; \
+    go mod verify; \
+    mkdir -p /out; \
+    GOGC=off GOMAXPROCS=1 CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -p 1 -trimpath -ldflags="-s -w" -o /out/gosu .; \
+    go version -m /out/gosu | grep -F 'go1.27.5'
 
 FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS pgbackrest-build
-COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 ARG PG_BACKREST_COMMIT=46cdca625a73403cad4774d97354a1fac1e91e51
 RUN set -eux; \
     printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
     for source in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list; do \
       [ -f "$source" ] || continue; \
       sed -i \
-        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261209T000000Z#g' \
-        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261209T000000Z#g' \
+        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261217T000000Z#g' \
+        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261217T000000Z#g' \
         -e 's#https\?://deb.debian.org/debian#https://snapshot.debian.org/archive/debian/20261204T080000Z#g' \
         "$source"; \
     done; \
@@ -30,11 +38,12 @@ RUN set -eux; \
     ninja -C /build/pgbackrest install
 
 FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS runtime
-COPY --from=ca-certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=gosu /gosu /usr/local/bin/gosu
+COPY --from=gosu-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
 COPY --from=pgbackrest-build /usr/bin/pgbackrest /usr/bin/pgbackrest
-# Upgrade only the Debian base packages from a fixed snapshot. DSA-6693-1
-# requires glibc 2.41-12+deb13u6. Keep PGDG PostgreSQL/pgvector unchanged.
+# Upgrade only Debian base packages from the fixed snapshot. DSA-6693-1
+# requires glibc 2.41-12+deb13u6; DSA-6714-1 requires fixed shadow-utils.
+# Keep PGDG PostgreSQL/pgvector packages unchanged.
 RUN set -eux; \
     printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99snapshot; \
     for source in /etc/apt/sources.list.d/*pgdg*; do \
@@ -43,8 +52,8 @@ RUN set -eux; \
     for source in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list; do \
       [ -f "$source" ] || continue; \
       sed -i \
-        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261209T000000Z#g' \
-        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261209T000000Z#g' \
+        -e 's#https\?://deb.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261217T000000Z#g' \
+        -e 's#https\?://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20261217T000000Z#g' \
         -e 's#https\?://deb.debian.org/debian#https://snapshot.debian.org/archive/debian/20261204T080000Z#g' \
         "$source"; \
     done; \
@@ -64,6 +73,7 @@ RUN set -eux; \
       fi; \
     done; \
     apt-get upgrade -y --no-install-recommends; \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge '1:4.17.5-0+deb13u1'; \
     for package in libc-bin libc-l10n libc6 locales; do \
       dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.41-12+deb13u6'; \
     done; \
