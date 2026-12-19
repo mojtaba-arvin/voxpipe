@@ -114,11 +114,12 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("util-linux;", content)
         self.assertIn("'gosu-compatible setpriv shim 1.0'", content)
         self.assertIn('exec setpriv --reuid="$user" --regid="$group" --init-groups -- "$@"', content)
+        self.assertIn('exec setpriv --reuid="$user" --regid="$group" --clear-groups -- "$@"', content)
         self.assertIn("command -v setpriv;", content)
         self.assertIn("gosu --version | grep -F 'setpriv';", content)
         self.assertIn("gosu nobody true;", content)
         self.assertIn("gosu nobody:65534 true;", content)
-        self.assertIn("gosu 65534:65534 true;", content)
+        self.assertIn("gosu 65534:65534 sh -c 'test \"$(id -G)\" = \"65534\"';", content)
 
     def test_postgres_pgbackrest_builder_serializes_native_compilation(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
