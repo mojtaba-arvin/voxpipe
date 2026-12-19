@@ -117,6 +117,8 @@ class OCIDistributionContractTests(unittest.TestCase):
         self.assertIn("command -v setpriv;", content)
         self.assertIn("gosu --version | grep -F 'setpriv';", content)
         self.assertIn("gosu nobody true;", content)
+        self.assertIn("gosu nobody:65534 true;", content)
+        self.assertIn("gosu 65534:65534 true;", content)
 
     def test_postgres_pgbackrest_builder_serializes_native_compilation(self) -> None:
         content = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
