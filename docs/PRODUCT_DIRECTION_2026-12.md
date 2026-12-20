@@ -12,7 +12,13 @@ It owns audio processing, model/provider adapters, evaluation, transcript/segmen
 
 It does **not** own end-user accounts, mobile device registration, recording-library UX, product billing, or the end-user recording lifecycle. It must not import Ghif code, use Ghif database models, or require Ghif to run. A future product backend may call VoxPipe through a stable provider-neutral execution API/adapter.
 
-## Cross-repository ownership and acceptance boundary\n\nVoxPipe owns the audio-intelligence engine and its provider-side contracts, implementation, tests, deployment/runtime and OCI release evidence. GHif owns end-user identity/OTP, application/backend orchestration, tenant/product state and recording-library lifecycle. iOS and Android repositories own their native application code, UI, app lifecycle, Simulator/Emulator tests and physical-device acceptance. The detailed accepted contract is [ADR-0049](decisions/ADR-0049-repository-ownership-boundaries.md).\n\nVoxPipe may verify immutable consumer pins against its public API and processing contracts, but it does not own consumer UI, OTP, Simulator/Emulator, app restart, push-token, human-review or physical-device gates. Consumer E2E results remain mandatory where required by the consumer product; they do not block VoxPipe software completion or OCI release qualification. Downstream failures are attributed to VoxPipe only when exact-source provider-side evidence isolates a VoxPipe defect.\n\n## Public OSS promise and boundaries
+## Cross-repository ownership and acceptance boundary
+
+VoxPipe owns the audio-intelligence engine and its provider-side contracts, implementation, tests, deployment/runtime and OCI release evidence. GHif owns end-user identity/OTP, application/backend orchestration, tenant/product state and recording-library lifecycle. iOS and Android repositories own their native application code, UI, app lifecycle, Simulator/Emulator tests and physical-device acceptance. The detailed accepted contract is [ADR-0049](decisions/ADR-0049-repository-ownership-boundaries.md).
+
+VoxPipe may verify immutable consumer pins against its public API and processing contracts, but it does not own consumer UI, OTP, Simulator/Emulator, app restart, push-token, human-review or physical-device gates. Consumer E2E results remain mandatory where required by the consumer product; they do not block VoxPipe software completion or OCI release qualification. Downstream failures are attributed to VoxPipe only when exact-source provider-side evidence isolates a VoxPipe defect.
+
+## Public OSS promise and boundaries
 
 - Preserve local/self-hosted operation as a first-class path.
 - Keep provider integrations replaceable; paid providers remain opt-in and disabled unless explicitly configured.
