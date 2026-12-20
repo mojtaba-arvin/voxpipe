@@ -369,3 +369,14 @@ Post-merge VoxPipe Repository Validate [#50624092306](https://github.com/mojtaba
 - VP-0083 is complete on VoxPipe-owned acceptance. Security issue #544 is closed on its own exact merge-SHA checks. Deferred VoxPipe operator evidence #327/#339/#361/#362 remains separate and unchanged.
 
 This is an ownership/lifecycle correction only. It does not remove, bypass or weaken any GHif, iOS or Android product acceptance test.
+
+
+## Current VoxPipe completion boundary — 2026-12-20
+
+This section is the current decision summary and takes precedence over older dated snapshots above. Historical downstream iOS E2E and independent-review status is retained as audit history, not as a VoxPipe completion gate.
+
+- ADR-0049 is authoritative for repository ownership. VoxPipe completion and OCI release qualification are determined by VoxPipe-owned implementation, provider contracts, runtime/storage, image security/provenance, and provider-side validation. iOS/Android Simulator or Emulator tests, OTP, GHif product orchestration, consumer UI behavior, physical-device acceptance, and consumer-side human review belong to their owning repositories and do not gate VoxPipe completion.
+- VP-0083's VoxPipe-owned compiler, image-build, and OCI security remediation is complete based on merged PR #546 and its exact-head and post-merge evidence. Do not retain the historical iOS Product E2E or independent iOS human-review prerequisites as VP-0083 acceptance criteria. Any remaining consumer integration work stays in the consumer repository.
+- The current protected-main validation for `dd83ba6ac98a29c4a37549a958b51d1f7df6bac3` passed in Validate run [#50661624082](https://github.com/mojtaba-arvin/voxpipe/actions/runs/50661624082). This was a documentation-only change; the release-candidate workflow was skipped, so no release or image promotion is implied.
+- The only remaining open VoxPipe work items are production/operator-evidence gates: #327 cross-class retention/erasure consistency, #339 object backup retention/expiry, #361 representative-volume RPO/RTO, and #362 off-host PITR/recovery-key handling. They remain deferred until the specified authoritative deployment/operator evidence exists. Disposable CI, GitHub artifact expiry timestamps, and consumer E2E results must not be substituted for that evidence.
+- The live branch inventory at this checkpoint contains only protected `main`; no VoxPipe pull requests are open. Keep that state clean and use the normal PR path for future changes.
