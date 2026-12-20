@@ -6,7 +6,7 @@ VoxPipe is a platform that converts audio into structured, searchable, provenanc
 
 The platform must support batch ingestion first and real-time streaming as a later capability. This ordering reduces the number of concurrent unknowns while establishing reusable media, job, transcript, and provenance contracts.
 
-## Logical components
+## Cross-repository product ownership\n\nVoxPipe is the provider-side audio-intelligence engine; application and mobile consumers remain independently owned products. The accepted ownership and verification contract is defined in [ADR-0049](../decisions/ADR-0049-repository-ownership-boundaries.md). VoxPipe owns its processing APIs, contracts, adapters, runtime, storage, OCI distribution and provider-side verification. GHif owns application identity/OTP, product state and backend orchestration. iOS and Android repositories own their native UI, app lifecycle, Simulator/Emulator suites and device acceptance.\n\nConsumer workflows may pin and exercise an immutable VoxPipe source/image, but their UI, OTP, app lifecycle, platform test or human-review results do not gate VoxPipe software completion or release qualification. VoxPipe tests the provider contract; consumers test their product behavior. Attribute failures to the narrowest boundary proven by exact-source evidence.\n\n## Logical components
 
 | Component | Responsibility | Primary boundary |
 |---|---|---|
