@@ -140,10 +140,32 @@ Use the image digest, not a tag, as the external run input. Preserve the lock fi
 
 The user should not need to create a file, copy a script over SSH, clone the repository, install a language runtime, or install dependencies. A typical interface is:
 
+### Dedicated-host source-delivery invariant — mandatory
+
+A dedicated or other external execution host is an execution boundary, **not a repository workspace**. The host MUST NOT clone the source repository, check out a branch/commit, run `git pull`, create a Git worktree, or retain a source checkout. This applies even when the host is owned by the project maintainer.
+
+Deliver only the minimum immutable execution inputs:
+- a self-contained launcher fetched from a reviewed full commit-SHA URL; or
+- a versioned, checksum-verified bundle/artifact containing the complete required helper payload; or
+- the already-published digest-pinned OCI image containing the complete runtime and experiment.
+
+If execution needs multiple helper files, package them into one immutable, checksum-verified artifact or bake them into the OCI image. Do not resolve helper dependencies by cloning/checking out the repository or by downloading an unpinned branch. Bind every downloaded input to the same reviewed source SHA and verify its checksum before execution.
+
+The host command and launcher MUST NOT invoke Git or create a repository working tree. Downloaded launchers, bundles, and staging files belong in a private temporary directory and MUST be removed by success and failure cleanup paths once no longer needed. After successful evidence publication and read-back verification, no source tree, repository checkout, build cache, or evidence workspace may remain. Only explicitly documented protected runtime state required by a later stage may persist, outside the temporary workspace and with restrictive permissions.
+
+CI must test the actual generated host invocation with a mocked `git` executable that fails if called, assert that no `.git` directory/worktree is created, verify that all required execution inputs come from immutable pinned artifacts, and verify temporary-input cleanup on success and failure. A source checkout on the host is a contract failure, not an acceptable convenience.
+
+
 ```bash
-IMAGE_REF='ghcr.io/OWNER/IMAGE@sha256:FULL_DIGEST'
-curl -fsSL 'https://raw.githubusercontent.com/OWNER/REPO/REVIEWED_COMMIT/path/to/launcher.sh' |
-  bash -s -- "$IMAGE_REF"
+(
+  set -euo pipefail
+  umask 077
+  IMAGE_REF='ghcr.io/OWNER/IMAGE@sha256:FULL_DIGEST'
+  launcher_file="$(mktemp)"
+  trap 'rm -f "$launcher_file"' EXIT
+  curl -fsSL 'https://raw.githubusercontent.com/OWNER/REPO/REVIEWED_COMMIT/path/to/launcher.sh' -o "$launcher_file"
+  bash "$launcher_file" "$IMAGE_REF"
+)
 ```
 
 This is an interface example, not a command to copy with placeholders. Generate the final command from verified repository, commit, launcher path, image digest, and target host requirements.
@@ -156,8 +178,7 @@ Before handing a command to the user:
 
 1. Inspect the launcher's actual argument parser and derive its exact invocation contract (required positional arguments, flags, and environment variables). Do not infer the interface from its filename, README prose, or a previous version.
 2. Choose one supported delivery form and make the command match it exactly:
-   - **Piped execution:** `curl ... | bash -s -- "$IMAGE_REF"` (the `--` separates Bash options from script arguments).
-   - **Downloaded script:** `curl ... -o launcher.sh`, then `chmod +x launcher.sh`, then `./launcher.sh "$IMAGE_REF"`.
+   - **Downloaded script (preferred):** use `curl -fsSL ... -o "$launcher_file"`; execute it only after `curl` exits successfully, with `bash "$launcher_file" "$IMAGE_REF"`. Use a private temporary file and remove it in an EXIT trap. Do not pipe a potentially partial download directly into Bash.
    Never show `./launcher.sh` without the required digest argument when the script expects `$1`.
 3. Define `IMAGE_REF` in the same copy/paste block before using it, or pass the complete verified digest literal directly. Do not rely on an earlier assistant message, terminal session, shell tab, or unstated environment variable.
 4. Generate the command only after verifying the exact published digest and the reviewed launcher commit/path. Do not substitute a tag, a digest from another build, or an example placeholder.
@@ -180,17 +201,41 @@ The launcher must:
 4. check Docker CLI and daemon readiness before prompting for credentials;
 5. read hidden credentials from `/dev/tty` when needed, check read status and reject empty input;
 6. never use `exit` in a fragment intended to be sourced into an interactive user's shell. Prefer a standalone script process so failures cannot terminate the user's SSH shell;
-7. use `docker login --password-stdin`, then pull the exact digest and run it;
-8. pass only documented runtime variables and the exact image reference;
-9. install an EXIT trap that logs out and removes local secret variables even when pull/run fails;
-10. preserve the container's exit status and display a clear final result;
-11. avoid writing credentials to temporary files unless the file is private, short-lived, reliably removed, and required by the interface;
-12. support non-interactive execution only when credentials are securely injected; do not attempt an interactive Docker login when stdin is not a terminal;
-13. avoid shell features or control flow that leave SSH sessions stuck, backgrounded, or unexpectedly closed.
+7. create a private, empty temporary Docker configuration directory (for example with `mktemp -d` and restrictive permissions) and set `DOCKER_CONFIG` to it before authentication; do not reuse, modify, or inherit the user's default Docker credential store;
+8. use `docker login --password-stdin` against that isolated configuration, then pull the exact digest and run it;
+9. pass only documented runtime variables and the exact image reference;
+10. install an EXIT trap that logs out using the isolated `DOCKER_CONFIG`, removes that temporary directory and local secret variables even when pull/run fails; never log out of or delete credentials from the host's default Docker configuration;
+11. preserve the container's exit status and display a clear final result;
+12. avoid writing credentials to temporary files unless the file is private, short-lived, reliably removed, and required by the interface;
+13. support non-interactive execution only when credentials are securely injected; do not attempt an interactive Docker login when stdin is not a terminal;
+14. avoid shell features or control flow that leave SSH sessions stuck, backgrounded, or unexpectedly closed.
 
-Test the launcher with a mocked Docker executable. Verify success and failure paths: empty token, no TTY, login failure, pull failure, run failure, logout, cleanup, exact digest propagation, token absent from CLI arguments/logs, mutable tag rejection, and correct exit status. Test the actual script with `bash -n` and the target's shell compatibility checks. A mock test does not replace a real image run.
+Test the launcher with a mocked Docker executable. Verify success and failure paths: empty token, no TTY, login failure, pull failure, run failure, logout, cleanup of only the isolated Docker configuration, preservation of a pre-existing host Docker login, exact digest propagation, token absent from CLI arguments/logs, mutable tag rejection, and correct exit status. Test that a failed or partial launcher download exits nonzero and the script is never executed. Test the actual script with `bash -n` and the target's shell compatibility checks. A mock test does not replace a real image run.
 
 A `curl | bash` command executes remote code. Pin the URL to a reviewed commit SHA; do not use a moving branch URL for reproducible instructions. For higher-assurance environments, download to a temporary file, verify a published checksum/signature, then execute it. Explain this trade-off plainly.
+
+### Standalone release-bundle execution — one complete run
+
+Use this path when the accepted deliverable is a standalone host bundle rather than an OCI image. Do not force OCI where it is not the actual deliverable. This path does not weaken OCI requirements when an OCI image is the deliverable.
+
+The external host performs one complete acceptance run. Download, release discovery, checksum verification, safe extraction, and payload validation are internal safeguards in that run; none is a separately reported readiness or acceptance stage. The same invocation MUST continue into the actual measured workload after those safeguards pass.
+
+The launcher MUST:
+
+1. Discover the newest **complete, published, non-draft, non-prerelease** release through the repository Releases API.
+2. Select only a release whose tag identifies the full source commit and whose required archive and checksum assets are both present. Fail closed if no complete release exists; do not silently fall back to a mutable branch artifact.
+3. Download the archive and checksum sidecar into a private temporary directory; verify SHA-256 before extraction or execution.
+4. Extract safely (reject absolute paths and traversal entries), then verify every required payload file exists and is non-empty before invoking the runner.
+5. In the same invocation, execute the actual measured experiment/cohort using its documented command and parameters. Do not stop after preparation, readiness checks, service startup, or a smoke test when the acceptance contract requires a measured workload.
+6. Start required services, wait for bounded readiness probes, run the defined workload, collect raw outputs and failure evidence, and publish the evidence bundle to the agreed durable location.
+7. Verify the published evidence asset is retrievable and its reported size/digest matches the uploaded bytes. A run is not accepted until this read-back succeeds.
+8. Avoid git, gh, source checkout, worktree creation, compilation, package installation, or branch/tag downloads on the host. Runtime inputs come only from the verified release bundle; do not reconstruct missing files from the repository.
+9. Remove downloaded archive, checksum, extraction tree, and other temporary staging on both success and failure. Preserve only explicitly documented protected runtime state required by the accepted workload.
+10. Return nonzero for discovery, download, checksum, archive-safety, payload-completeness, workload, evidence-publication, read-back, or cleanup failures. Preserve the actual workload exit status and never print success if any required stage failed.
+
+The one-command interface MUST invoke the complete run, not a preparation-only entrypoint. A single curl of a commit-pinned launcher piped to Bash is allowed only when the launcher is intentionally tiny and performs all subsequent validation, workload execution, evidence publication, and cleanup. Otherwise download it to a private temporary file, verify it, and execute it. Integration-test the exact user-facing command.
+
+CI must test the actual one-command runner with a local/mock Releases API and mocked downloads. Cover newest complete release selection (skipping drafts/prereleases/incomplete releases), missing archive/sidecar, checksum mismatch, truncated/corrupt archive, path traversal, each missing required file, successful measured workload, workload failure, exact workload arguments, evidence upload success/failure/read-back mismatch, no-Git/no-checkout behavior, and cleanup on success and failure. Assert that no separate preparation-only command or manual second dispatch is required. A mock test does not replace the separately recorded real external-host run.
 
 ## Phase 7 — Design external-host evidence publication
 
@@ -223,6 +268,15 @@ For GitHub Release publication:
 
 Do not upload only a green badge or summary if raw logs/traces are needed to reproduce or investigate the result. Preserve failure evidence too. Do not label an external run successful until upload and verification succeed. If tests pass but publication fails, report that distinction and return nonzero or a clearly separate publication-failure state.
 
+For a standalone release-bundle run, the same external invocation covers artifact validation, workload execution, and evidence publication. Do not define or emit a preparation-only host state, a separate measured-cohort dispatch state, or a manual second-stage gate. A checksum/payload check is an internal prerequisite only.
+
+Use these acceptance states:
+- `EXTERNAL_HOST_RUN_PASS`: the exact source-bound artifact was validated and the actual required workload completed with every acceptance assertion passing on the external host.
+- `EVIDENCE_PUBLICATION_PASS`: the run's complete evidence bundle was uploaded, retrievable, and verified by read-back.
+- `EXTERNAL_ACCEPTANCE_PASS`: both the workload and evidence-publication requirements passed in the same run.
+
+A successful download, checksum, extraction, service startup, readiness probe, or smoke test alone MUST NOT be reported as external acceptance. The launcher proceeds automatically from internal validation to the actual workload; it must not require a separate operator dispatch after a preparation result.
+
 ## Phase 8 — Separate CI validation from external-host acceptance
 
 Track these as separate states:
@@ -237,6 +291,9 @@ Track these as separate states:
 Overall physical/external acceptance requires all states that the target contract marks mandatory. A successful CI run is never proof of external-host acceptance. A successful experiment with failed evidence upload is not a complete evidence-published acceptance.
 
 ## Phase 9 — Operational verification and failure analysis
+
+For the standalone release-bundle path, verify release selection excluded drafts/prereleases/incomplete assets, the full source SHA is bound to the release, archive checksum passed before extraction, archive paths are safe, every required file is present, the actual measured workload ran in the same invocation, evidence publication/read-back passed, and all temporary staging was removed.
+
 
 Before declaring completion, verify:
 
