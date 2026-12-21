@@ -329,23 +329,13 @@
         "source_path": ".github/agent-tasks/test.sh"
       },
       ".github/workflows/agent-task.yml": {
-        "owner": "bootstrap-managed",
-        "sha256": "9e5e0d9371cf7ea91662839766f96d41daccf0db13ce2b81b6e0b1250129d091",
-        "source_path": ".github/workflows/agent-task.yml",
-        "reconciliation": {
-          "version": 1,
-          "migration_id": "legacy-agent-workflow-v1",
-          "base_source_path": "migration-bases/legacy-agent-workflow-v1.yml",
-          "base_sha256": "c6948ac484684c8432382709bad376621454b1c071578ac594342e0b1877ff2c"
-        }
+        "owner": "owner-managed"
       },
       ".github/workflows/initialize-template.yml": {
         "owner": "repository-owned"
       },
       ".github/workflows/template-update.yml": {
-        "owner": "bootstrap-managed",
-        "sha256": "d7665fc26f9f10b0e6eedd0d50b66499bfb64d50df051d7bc4a93a1657452d4c",
-        "source_path": ".github/workflows/template-update.yml"
+        "owner": "owner-managed"
       },
       "AGENTS.md": {
         "owner": "repository-owned"
