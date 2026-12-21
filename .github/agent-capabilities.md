@@ -107,7 +107,7 @@ The Gateway mints a short-lived, least-privilege App installation token for the 
 - Qualification and approval must bind the exact current protected default-branch SHA; never move or overwrite an existing tag.
 - A template, preview, or successful qualification alone does not prove a published release.
 
-
+<!-- github-agent-gateway:required-operation-routing:start -->
 ## Required operation routing — do not stop at Connector capability gaps
 
 ### Canonical Gateway lifecycle Skill
@@ -150,3 +150,4 @@ The Gateway Issue Inbox is not a native ChatGPT tool or MCP endpoint. ChatGPT us
 - **Result:** require top-level `status: ok` and `data.qualification.status: GATEWAY_INSTANCE_QUALIFIED`; compare the returned Gateway ID/SHA/Skill version, App ID, target ID, installation ID, and explicit permission map. Every failure or mismatch stops the parent flow.
 - **Safety:** GET-only; no target Issue, ref, commit, PR, workflow run, settings, or merge is created. A public Gateway qualifies public targets only; private/internal/unknown targets require an explicitly configured private Gateway and never fall back to a public Inbox.
 - **Boundary:** qualification is not authorization for a later mutation. The parent still applies its own policy and obtains explicit user intent for high-impact actions.
+<!-- github-agent-gateway:required-operation-routing:end -->
