@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-20",
+  "updated_at": "2026-12-21",
   "items": [
     {
       "id": "VP-0001",
@@ -2122,7 +2122,8 @@
         "2026-12-20: Downstream Product E2E #50591806656 attempt 2 remains in progress on iOS PR #315 exact head cda9c4f70f56751a40c256f03b839d25c01cb5d5. Linux image build, Docker setup, XcodeGen, Docker runtime verification, GHif image attestation checks and VoxPipe image download passed. Current step is VoxPipe image attestation verification/load; MinIO, backend, real WAV, native Simulator, OTP and product assertions have not run. Independent human review #313 remains outstanding.",
         "2026-12-20 downstream correction: iOS Product E2E #50591806656 attempt 2 is terminal failure, not in progress. Attestation verification, source/checksum/image validation, all four VoxPipe image loads, MinIO readiness, integrated backend readiness, real VoxPipe WAV generation and native Simulator app/UI-test bundle build all passed. The later POST /v1/auth/otp/challenges failed with TimeoutError; OTP fixture staging and native product assertions were skipped. Sanitized artifact #17365564387 shows Compose service-snapshot and Docker storage-summary timeouts with missing container logs, so root cause remains unclassified. GHif investigation #433 owns endpoint/database/runtime diagnosis; iOS #319 remains the separate bounded attestation-step reliability follow-up. No VoxPipe defect or downstream product acceptance is inferred. VoxPipe post-merge Validate #50623765119 and current-main Validate #50624092306 both succeeded on their recorded exact SHAs; branch inventory after PR #553 contains only protected main at d5a03b12380869684927c9252304990f7819b73c. Independent iOS human review #313 remains outstanding; VP-0083 stays review.",
         "2026-12-20 — ADR-0049 / VoxPipe issue #556 establishes provider/consumer ownership. Downstream iOS Product E2E, iOS independent human review, GHif OTP/backend and mobile platform acceptance are consumer-owned and are not VoxPipe completion criteria. Earlier downstream observations in this evidence list are historical diagnostics only; they do not reopen this item.",
-        "2026-12-20 — Final protected-main source `a09d3bb4057e37a967f9daa88f57e1738799418c`: exact PR-head Validate #50475079708, Runtime Integration #50475079699, S3 smoke #50475079751, and strict OCI security preflight #50475076388 passed; post-merge Validate #50515114140, Runtime Integration #50515114176 and eight-platform OCI security preflight #50515114236 all completed successfully. VP-0083 repository-owned compiler/build/security acceptance is complete."
+        "2026-12-20 — Final protected-main source `a09d3bb4057e37a967f9daa88f57e1738799418c`: exact PR-head Validate #50475079708, Runtime Integration #50475079699, S3 smoke #50475079751, and strict OCI security preflight #50475076388 passed; post-merge Validate #50515114140, Runtime Integration #50515114176 and eight-platform OCI security preflight #50515114236 all completed successfully. VP-0083 repository-owned compiler/build/security acceptance is complete.",
+        "2026-12-21: ADR-0049 ownership boundary reaffirmed in roadmap PR #559, merged to protected main as 641cf30e3b7b3b1af3079ddbd46eabbfdc5198d9. VoxPipe-owned compiler, image-build and OCI security acceptance remains done; consumer-side iOS/Android E2E and review are not VoxPipe gates. Production/operator evidence issues #327/#339/#361/#362 remain deferred and are not represented as completed."
       ],
       "blocked_reason": null
     }
