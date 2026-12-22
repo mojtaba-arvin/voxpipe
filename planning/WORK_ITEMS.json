@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-21",
+  "updated_at": "2026-12-22",
   "items": [
     {
       "id": "VP-0001",
@@ -2124,6 +2124,27 @@
         "2026-12-20 — ADR-0049 / VoxPipe issue #556 establishes provider/consumer ownership. Downstream iOS Product E2E, iOS independent human review, GHif OTP/backend and mobile platform acceptance are consumer-owned and are not VoxPipe completion criteria. Earlier downstream observations in this evidence list are historical diagnostics only; they do not reopen this item.",
         "2026-12-20 — Final protected-main source `a09d3bb4057e37a967f9daa88f57e1738799418c`: exact PR-head Validate #50475079708, Runtime Integration #50475079699, S3 smoke #50475079751, and strict OCI security preflight #50475076388 passed; post-merge Validate #50515114140, Runtime Integration #50515114176 and eight-platform OCI security preflight #50515114236 all completed successfully. VP-0083 repository-owned compiler/build/security acceptance is complete.",
         "2026-12-21: ADR-0049 ownership boundary reaffirmed in roadmap PR #559, merged to protected main as 641cf30e3b7b3b1af3079ddbd46eabbfdc5198d9. VoxPipe-owned compiler, image-build and OCI security acceptance remains done; consumer-side iOS/Android E2E and review are not VoxPipe gates. Production/operator evidence issues #327/#339/#361/#362 remain deferred and are not represented as completed."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0084",
+      "title": "Remove unused Pillow from ASR evaluation requirements (issue #580)",
+      "phase": 11,
+      "priority": 84,
+      "status": "in_progress",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "The ASR evaluation and alignment scripts do not import or require Pillow for their audio-only workload.",
+        "The direct Pillow pin is removed consistently from requirements-eval-asr.txt and requirements-eval-asr-audit.txt only if runtime verification confirms it is unnecessary.",
+        "The exact-head speech runtime dependency workflow installs the remaining ASR dependencies and verifies the native Qwen3-ASR CPU API contract.",
+        "The strict Python dependency audit reports no Pillow advisory in the resolved requirement sets; no ignore, prerelease, or weakened audit policy is introduced.",
+        "If Pillow remains transitively installed or the runtime contract requires it, preserve the finding and do not mark this item complete."
+      ],
+      "evidence": [
+        "2026-12-22: Issue #580 was created after exact-head Python dependency-audit logs identified Pillow 13.0.0 (GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940) in the ASR evaluation requirement set. Repository code search found no direct PIL/Pillow imports or image-processing calls in the ASR evaluation scripts.",
+        "Branch build/issue-580-remove-unused-pillow was created from protected main 677045ac65659750af9d23ff7ce045dd9cd79fd0. The direct Pillow pin was removed from requirements-eval-asr.txt and its audit mirror, and a regression test was added. Exact-head dependency/runtime and repository validation are pending.",
+        "2026-12-22: PR #581 exact head 8c85e56a77f1a43eb52a6ebe76b7291cece8243c passed the strict Python dependency audit (run #50975831192); the native Qwen3-ASR CPU dependency/runtime contract and repository integration checks remain in progress. Do not mark the item done until those exact-head checks pass."
       ],
       "blocked_reason": null
     }
