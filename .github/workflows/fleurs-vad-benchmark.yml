@@ -8,6 +8,12 @@ on:
       - "src/voxpipe/speech/vad.py"
       - "requirements-vad.txt"
       - ".github/workflows/fleurs-vad-benchmark.yml"
+  pull_request:
+    paths:
+      - "scripts/run_fleurs_vad_benchmark.py"
+      - "src/voxpipe/speech/vad.py"
+      - "requirements-vad.txt"
+      - ".github/workflows/fleurs-vad-benchmark.yml"
   workflow_dispatch:
 
 concurrency:
