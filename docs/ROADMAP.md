@@ -406,6 +406,26 @@ The dependency and benchmark fixes are now merged and verified on protected `mai
 VP-0084 and VP-0085 are recorded as done in `planning/WORK_ITEMS.json`. This does not change the separate operator-evidence deferrals #327, #339, #361 and #362.
 
 
-## 2026-12-22 — isolated Hugging Face Hub maintenance
+## 2026-12-22 — Hugging Face Hub 2.8 maintenance completed
 
-Issue [#586](https://github.com/mojtaba-arvin/voxpipe/issues/586) / VP-0086 isolates the `huggingface_hub` 2.8.0 update that was bundled with PyTorch 2.16.0 in the closed grouped Dependabot change #573. Only six Hugging Face Hub requirement pins/ranges are changed; the verified PyTorch 2.15.0 and torchaudio 2.11.1 pins remain unchanged. Exact-head CI and strict dependency audit are required before merge. The preserved grouped Dependabot branch is not merged or deleted until its remaining distinct change has been safely isolated and validated.
+Issue [#586](https://github.com/mojtaba-arvin/voxpipe/issues/586) / VP-0086 is complete. The useful Hugging Face Hub 2.8.0 update was isolated from the rejected grouped Dependabot changes, merged, regression-tested, verified on `main`, and the obsolete source branch was retired.
+
+### Dependency change and verification
+
+- [PR #587](https://github.com/mojtaba-arvin/voxpipe/pull/587) merged at `401dcab755677727b43e22e9e94f971ae6624dad`. It updates only the six relevant requirement sets: `requirements-benchmark.txt`, `requirements-eval-align.txt`, `requirements-eval-asr-audit.txt`, `requirements-eval-asr.txt`, `requirements-lid-benchmark.txt`, and `requirements-lid.txt`.
+- The verified `torch==2.15.0` / `torchaudio==2.11.1` runtime pins were preserved. No PyTorch 2.16.0 update was merged.
+- Exact PR-head checks passed: [Validate repository #51142231128](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51142231128), [Runtime integration #51142231229](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51142231229), [Speech runtime dependency contract #51142231269](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51142231269), [Persian alignment runtime smoke #51142231166](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51142231166), [Dependency security audit #51142231299](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51142231299), and [Evaluation baseline #51142231154](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51142231154). The strict FLEURS LID calibration/evaluation step in [run #51142231230](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51142231230) passed; its separate optional Whisper-small research step is non-blocking and configured with `continue-on-error`.
+- Post-merge main SHA `401dcab755677727b43e22e9e94f971ae6624dad` passed [Validate repository #51143222364](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51143222364), [Dependency security audit #51143222267](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51143222267), [Speech runtime dependency contract #51143222283](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51143222283), and [alignment smoke #51143222204](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51143222204).
+
+### Regression coverage
+
+- [PR #588](https://github.com/mojtaba-arvin/voxpipe/pull/588) added tests for all six Hub 2.8.0 requirement pins/ranges and asserts the three Torch-backed sets remain on `torch==2.15.0`, reject `torch==2.16.0`, and preserve `torchaudio==2.11.1`.
+- PR #588 merged at `b0b032acb6665ddc811e9f1d0b0b11eda7f41632`. Exact-head [Validate repository #51144029683](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51144029683) and [Runtime integration #51144029704](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51144029704) passed; post-merge main [Validate repository #51144954107](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51144954107) passed.
+
+### Obsolete Dependabot branch retirement
+
+- The closed grouped PR #573 branch `dependabot/pip/python-minor-and-patch-7eaf20bed3` at `c0eefe1897d4e6011e460ecedcb6a262561c4b7f` contained the useful Hub update plus incompatible `torch==2.16.0` changes and vulnerable `Pillow==13.0.0` additions. Its old CI failed the Torch 2.15 regression tests and the strict audit reported `GHSA-rr9w-vmjp-9cg9`.
+- The branch was retired through qualified Gateway [request #12367](https://github.com/mojtaba-arvin/github-agent-gateway/issues/12367), [Apply run #51146866561](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/51146866561). Gateway verified the expected branch SHA and expected default SHA `b0b032acb6665ddc811e9f1d0b0b11eda7f41632`, accepted DELETE with HTTP 204, and verified the ref absent with HTTP 404. It reported four discarded unique paths: `requirements-eval-align.txt`, `requirements-eval-asr-audit.txt`, `requirements-eval-asr.txt`, and `requirements-lid-benchmark.txt`.
+- GitHub ref deletion is not atomic (`atomic_sha_guard=false)); the pre-delete expected-SHA guard passed and post-delete absence was verified. Gateway did not claim full-file replacement equality (`merged_pr_content_preserved=false)); manual review separately verified that the useful Hub 2.8.0 lines from all six requirement sets are present on main, while the remaining unique Torch/Pillow lines were explicitly discarded.
+
+VP-0086 is recorded as done in `planning/WORK_ITEMS.json`. The separate operator-evidence deferrals [#327](https://github.com/mojtaba-arvin/voxpipe/issues/327), [#339](https://github.com/mojtaba-arvin/voxpipe/issues/339), [#361](https://github.com/mojtaba-arvin/voxpipe/issues/361), and [#362](https://github.com/mojtaba-arvin/voxpipe/issues/362) remain deferred and do not block repository-owned software completion.
