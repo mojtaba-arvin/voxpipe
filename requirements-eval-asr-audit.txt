@@ -1,4 +1,4 @@
-# Audio-only ASR evaluation: image/Pillow dependencies are not part of this workload.
+# Audio-only ASR evaluation: no PIL/Pillow image-processing dependency is required.
 # Upstream release versions corresponding to the runtime CPU wheels.
 torch==2.15.0
 transformers==5.27.1
