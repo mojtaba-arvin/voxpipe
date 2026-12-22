@@ -404,3 +404,8 @@ The dependency and benchmark fixes are now merged and verified on protected `mai
 - The latest protected-main Validate [#51124386887](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51124386887) and Speech runtime contract [#51124387083](https://github.com/mojtaba-arvin/voxpipe/actions/runs/51124387083) both passed on `ce88fd52f2b7de97a305f26a669177de8405b37d`.
 
 VP-0084 and VP-0085 are recorded as done in `planning/WORK_ITEMS.json`. This does not change the separate operator-evidence deferrals #327, #339, #361 and #362.
+
+
+## 2026-12-22 — isolated Hugging Face Hub maintenance
+
+Issue [#586](https://github.com/mojtaba-arvin/voxpipe/issues/586) / VP-0086 isolates the `huggingface_hub` 2.8.0 update that was bundled with PyTorch 2.16.0 in the closed grouped Dependabot change #573. Only six Hugging Face Hub requirement pins/ranges are changed; the verified PyTorch 2.15.0 and torchaudio 2.11.1 pins remain unchanged. Exact-head CI and strict dependency audit are required before merge. The preserved grouped Dependabot branch is not merged or deleted until its remaining distinct change has been safely isolated and validated.

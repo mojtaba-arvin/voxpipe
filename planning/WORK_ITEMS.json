@@ -2175,6 +2175,25 @@
         "Roadmap and ledger synchronization is included in the docs PR for issue #582."
       ],
       "blocked_reason": null
+    },
+    {
+      "id": "VP-0086",
+      "title": "Isolate and verify huggingface-hub 2.8.0 dependency update (issue #586)",
+      "phase": 11,
+      "priority": 86,
+      "status": "in_progress",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "Only Hugging Face Hub pins/ranges are updated across the six relevant benchmark, ASR, alignment and LID requirement sets.",
+        "The verified PyTorch 2.15.0 / torchaudio 2.11.1 runtime pins remain unchanged; no PyTorch 2.16.0 update is included.",
+        "Exact-head repository validation, runtime integration and strict dependency audit pass.",
+        "The dependency update is merged only after exact-head evidence exists and the Roadmap/ledger record the outcome."
+      ],
+      "evidence": [
+        "Isolated candidate from preserved grouped Dependabot branch dependabot/pip/python-minor-and-patch-7eaf20bed3 (source commit c0eefe1897d4e6011e460ecedcb6a262561c4b7f); the incompatible PyTorch 2.16.0 changes were deliberately excluded.",
+        "Six requirement files now target Hugging Face Hub 2.8.0; exact-head CI and dependency audit are pending."
+      ],
+      "blocked_reason": null
     }
   ]
 }
