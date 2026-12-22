@@ -19,10 +19,10 @@ class DependencySecurityPolicyTests(unittest.TestCase):
     def test_python_benchmark_and_optional_speech_sets_exclude_vulnerable_floors(self):
         for path in ("requirements-benchmark.txt", "requirements-vad.txt", "requirements-lid.txt"):
             requirements = (ROOT / path).read_text(encoding="utf-8")
-            self.assertRegex(requirements, r"(?m)^datasets>=5\\.0\\.1,<6$")
-            self.assertRegex(requirements, r"(?m)^fsspec>=2026\\.9\\.0,<2027$")
+            self.assertRegex(requirements, r"(?m)^datasets>=5\.0\.1,<6$")
+            self.assertRegex(requirements, r"(?m)^fsspec>=2026\.9\.0,<2027$")
             if path in ("requirements-benchmark.txt", "requirements-lid.txt"):
-                self.assertRegex(requirements, r"(?m)^huggingface_hub>=2\\.7\\.0,<3$")
+                self.assertRegex(requirements, r"(?m)^huggingface_hub>=2\.7\.0,<3$")
 
     def test_asr_evaluation_does_not_pin_unused_pillow(self):
         for path in ("requirements-eval-asr.txt", "requirements-eval-asr-audit.txt"):
@@ -30,7 +30,7 @@ class DependencySecurityPolicyTests(unittest.TestCase):
             self.assertNotRegex(requirements, r"(?im)^Pillow(?:[<=>!~].*)?$")
         for path in ("eval/issue47/qwen_transcription.py", "eval/issue47/persian_alignment.py"):
             source = (ROOT / path).read_text(encoding="utf-8")
-            self.assertNotRegex(source, r"(?m)^\\s*(?:from|import)\\s+PIL(?:\\.|\\s|$)")
+            self.assertNotRegex(source, r"(?m)^\s*(?:from|import)\s+PIL(?:\.|\s|$)")
 
     def test_all_go_ci_jobs_use_the_patched_toolchain(self):
         for path in (
