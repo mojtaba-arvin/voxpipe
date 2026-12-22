@@ -32,6 +32,15 @@ class DependencySecurityPolicyTests(unittest.TestCase):
             source = (ROOT / path).read_text(encoding="utf-8")
             self.assertNotRegex(source, r"(?m)^\s*(?:from|import)\s+PIL(?:\.|\s|$)")
 
+    def test_speech_runtime_contract_rejects_transitive_pillow_and_runs_on_main(self):
+        workflow = (ROOT / ".github/workflows/speech-runtime-dependency-check.yml").read_text(encoding="utf-8")
+        self.assertRegex(workflow, r"(?m)^  push:$")
+        self.assertIn('"requirements-eval-asr.txt"', workflow)
+        self.assertIn('version("Pillow")', workflow)
+        self.assertIn('find_spec("PIL")', workflow)
+        self.assertIn("pillow_version is None", workflow)
+        self.assertIn("github.event_name == 'pull_request'", workflow)
+
     def test_all_go_ci_jobs_use_the_patched_toolchain(self):
         for path in (
             ".github/workflows/validate.yml",
