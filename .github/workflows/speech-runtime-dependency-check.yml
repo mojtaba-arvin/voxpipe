@@ -11,12 +11,21 @@ on:
       - "requirements-eval-asr-audit.txt"
       - "requirements-eval-align.txt"
       - "requirements-eval-lid.txt"
+      - ".github/workflows/speech-runtime-dependency-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "eval/issue47/qwen_transcription.py"
+      - "eval/issue47/persian_alignment.py"
+      - "requirements-eval-asr.txt"
+      - "requirements-eval-asr-audit.txt"
+      - ".github/workflows/speech-runtime-dependency-check.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: speech-runtime-dependency-contract-${{ github.event.pull_request.number }}
+  group: speech-runtime-dependency-contract-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -42,11 +51,19 @@ jobs:
       - name: Verify the native Qwen3-ASR API contract
         run: |
           python - <<'PY'
+          from importlib.metadata import PackageNotFoundError, version
+          from importlib.util import find_spec
           import torch
           import transformers
           import huggingface_hub
           from transformers import AutoModelForMultimodalLM, AutoProcessor
 
+          try:
+              pillow_version = version("Pillow")
+          except PackageNotFoundError:
+              pillow_version = None
+          assert pillow_version is None, f"Pillow unexpectedly resolved in the ASR environment: {pillow_version}"
+          assert find_spec("PIL") is None, "PIL is importable even though Pillow must be absent"
           assert not torch.cuda.is_available()
           assert callable(AutoModelForMultimodalLM.from_pretrained)
           assert callable(AutoProcessor.from_pretrained)
@@ -54,11 +71,13 @@ jobs:
               "torch": torch.__version__,
               "transformers": transformers.__version__,
               "huggingface_hub": huggingface_hub.__version__,
+              "pillow": "absent",
               "device": "cpu",
           })
           PY
 
   independent-lid-dependencies:
+    if: github.event_name == 'pull_request'
     name: Install and inspect independent SpeechBrain LID dependencies
     runs-on: ubuntu-latest
     timeout-minutes: 20
