@@ -10,6 +10,14 @@ on:
       - "go.sum"
       - "requirements*.txt"
       - ".github/workflows/dependency-audit.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "requirements*.txt"
+      - ".github/workflows/dependency-audit.yml"
   workflow_dispatch:
     inputs:
       gateway_request_id:
