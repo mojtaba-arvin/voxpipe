@@ -24,6 +24,14 @@ class DependencySecurityPolicyTests(unittest.TestCase):
             if path in ("requirements-benchmark.txt", "requirements-lid.txt"):
                 self.assertRegex(requirements, r"(?m)^huggingface_hub>=2\.7\.0,<3$")
 
+    def test_asr_evaluation_does_not_pin_unused_pillow(self):
+        for path in ("requirements-eval-asr.txt", "requirements-eval-asr-audit.txt"):
+            requirements = (ROOT / path).read_text(encoding="utf-8")
+            self.assertNotRegex(requirements, r"(?im)^Pillow(?:[<=>!~].*)?$")
+        for path in ("eval/issue47/qwen_transcription.py", "eval/issue47/persian_alignment.py"):
+            source = (ROOT / path).read_text(encoding="utf-8")
+            self.assertNotRegex(source, r"(?m)^\s*(?:from|import)\s+PIL(?:\.|\s|$)")
+
     def test_all_go_ci_jobs_use_the_patched_toolchain(self):
         for path in (
             ".github/workflows/validate.yml",

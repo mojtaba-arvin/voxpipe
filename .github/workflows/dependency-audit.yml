@@ -1,4 +1,5 @@
 name: Dependency security audit
+run-name: Dependency security audit / ${{ inputs.gateway_request_id || github.sha }}
 
 on:
   schedule:
@@ -9,7 +10,20 @@ on:
       - "go.sum"
       - "requirements*.txt"
       - ".github/workflows/dependency-audit.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "requirements*.txt"
+      - ".github/workflows/dependency-audit.yml"
   workflow_dispatch:
+    inputs:
+      gateway_request_id:
+        description: Optional Gateway request ID for exact run correlation.
+        required: false
+        type: string
 
 permissions:
   contents: read
