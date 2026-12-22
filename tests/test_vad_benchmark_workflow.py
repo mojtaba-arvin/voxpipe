@@ -11,6 +11,7 @@ class VADBenchmarkWorkflowTests(unittest.TestCase):
         )
         self.assertIn("torch==2.15.0+cpu torchaudio==2.11.1+cpu", workflow)
         self.assertIn("Verify TorchScript VAD compatibility", workflow)
+        self.assertIn("  pull_request:", workflow)
         self.assertIn('callable(getattr(torch.jit, "load", None))', workflow)
         self.assertIn("torch.jit.load is available", workflow)
 
