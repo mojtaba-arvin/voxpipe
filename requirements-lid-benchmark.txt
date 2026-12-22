@@ -3,7 +3,7 @@ numpy==2.5.5
 soundfile==0.14.0
 datasets==5.2.0
 fsspec==2026.9.0
-huggingface-hub==2.7.0
+huggingface-hub==2.8.0
 transformers==5.27.1
 speechbrain==1.1.2
-torch==2.15.0
+torch==2.16.0
