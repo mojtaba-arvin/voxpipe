@@ -2181,7 +2181,7 @@
       "title": "Isolate and verify huggingface-hub 2.8.0 dependency update (issue #586)",
       "phase": 11,
       "priority": 86,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [],
       "acceptance_criteria": [
         "Only Hugging Face Hub pins/ranges are updated across the six relevant benchmark, ASR, alignment and LID requirement sets.",
@@ -2190,8 +2190,11 @@
         "The dependency update is merged only after exact-head evidence exists and the Roadmap/ledger record the outcome."
       ],
       "evidence": [
-        "Isolated candidate from preserved grouped Dependabot branch dependabot/pip/python-minor-and-patch-7eaf20bed3 (source commit c0eefe1897d4e6011e460ecedcb6a262561c4b7f); the incompatible PyTorch 2.16.0 changes were deliberately excluded.",
-        "Six requirement files now target Hugging Face Hub 2.8.0; exact-head CI and dependency audit are pending."
+        "PR #587 merged as 401dcab755677727b43e22e9e94f971ae6624dad. The six relevant requirement files now use Hugging Face Hub 2.8.0; the verified torch==2.15.0 and torchaudio==2.11.1 runtime pins remain unchanged.",
+        "Exact PR #587 head 6a3aed027844f6d180cd50336a53932e2f97b665 passed Validate repository (#51142231128), Runtime integration (#51142231229), Speech runtime dependency contract (#51142231269), Persian alignment runtime smoke (#51142231166), and Dependency security audit (#51142231299). Evaluation baseline (#51142231154) passed. The strict FLEURS LID calibration/evaluation step in #51142231230 passed; its separate optional Whisper-small research step is continue-on-error and non-blocking.",
+        "Post-merge main SHA 401dcab755677727b43e22e9e94f971ae6624dad passed Validate repository (#51143222364), Dependency security audit (#51143222267), Speech runtime dependency contract (#51143222283), and alignment smoke (#51143222204).",
+        "PR #588 added regression coverage for all six Hub 2.8.0 requirement sets and the Torch 2.15.0 / torchaudio 2.11.1 compatibility boundary. It merged as b0b032acb6665ddc811e9f1d0b0b11eda7f41632; exact-head Validate repository (#51144029683) and Runtime integration (#51144029704) passed, as did post-merge main Validate repository (#51144954107).",
+        "Obsolete source branch dependabot/pip/python-minor-and-patch-7eaf20bed3 at c0eefe1897d4e6011e460ecedcb6a262561c4b7f was retired through Gateway GH-005 request #12367 / Apply run #51146866561. Expected branch and default SHAs were checked; DELETE returned HTTP 204 and post-delete read-back returned 404. Gateway reported four discarded unique paths: requirements-eval-align.txt, requirements-eval-asr-audit.txt, requirements-eval-asr.txt, and requirements-lid-benchmark.txt. The GitHub ref delete is non-atomic (atomic_sha_guard=false); expected_sha_guard=true. Manual review confirmed the useful Hub 2.8.0 lines were preserved by PR #587, while the remaining Torch 2.16.0 and Pillow 13.0.0 changes were rejected; no whole-file replacement equality is claimed."
       ],
       "blocked_reason": null
     }
