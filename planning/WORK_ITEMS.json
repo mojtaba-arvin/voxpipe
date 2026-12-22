@@ -2132,7 +2132,7 @@
       "title": "Remove unused Pillow from ASR evaluation requirements (issue #580)",
       "phase": 11,
       "priority": 84,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [],
       "acceptance_criteria": [
         "The ASR evaluation and alignment scripts do not import or require Pillow for their audio-only workload.",
@@ -2147,7 +2147,32 @@
         "2026-12-22: PR #581 exact head 8c85e56a77f1a43eb52a6ebe76b7291cece8243c passed the strict Python dependency audit (run #50975831192); the native Qwen3-ASR CPU dependency/runtime contract and repository integration checks remain in progress. Do not mark the item done until those exact-head checks pass.",
         "2026-12-22: PR #581 was advanced with a non-force merge commit that preserves the original PR head and current main ancestry; new exact head is b6ba302c8b245f58a96774dc9feed5eaa43eb945 (main parent f8b980eb7f01a094a1c70c31a3baccf7aedc935b). Runtime Integration passed on this exact head (run #51111693979); Speech runtime dependency contract (#51111694674) and Evaluation baseline (#51111693930) are in progress, Dependency Security Audit (#51111694100) is in progress, and Repository Validate (#51111693928) is queued. Auto-merge remains enabled; do not close Issue #580 until all required checks and post-merge validation pass.",
         "2026-12-22: PR #583 merged as main SHA c91ad44174299799ed803d986509632c2150e480. Post-merge FLEURS VAD benchmark #51115530358 passed on that exact SHA with torch 2.15.0+cpu, torchaudio 2.11.1+cpu, 60 utterances and zero misses; artifact #17572122293 SHA-256 b9055f1ad3dc88e1824355879fa4b759c918a615feaae5d1253ae19227c3cbe7. Main Validate #51115530647 remains in progress.",
-        "2026-12-22: PR #581 is now at exact head 4d4730ccb9c4b5f06bdc151b4a0c46d66cdea292, with main c91ad44174299799ed803d986509632c2150e480 as first parent. Runtime Integration #51117525942 passed. Speech runtime dependency contract #51117525743, strict Dependency Security Audit #51117525798, Validate #51117525789 and Evaluation baseline #51117525860 are pending/queued. Earlier exact head f67614189c1b061b15b17b80f78c19191d6e421e passed strict audit across nine Python requirement sets in #51115151696. Dependency audit now runs on pushes to main when dependency files change; Gateway dispatch correlation and this push trigger are covered by a regression test."
+        "2026-12-22: PR #581 is now at exact head 4d4730ccb9c4b5f06bdc151b4a0c46d66cdea292, with main c91ad44174299799ed803d986509632c2150e480 as first parent. Runtime Integration #51117525942 passed. Speech runtime dependency contract #51117525743, strict Dependency Security Audit #51117525798, Validate #51117525789 and Evaluation baseline #51117525860 are pending/queued. Earlier exact head f67614189c1b061b15b17b80f78c19191d6e421e passed strict audit across nine Python requirement sets in #51115151696. Dependency audit now runs on pushes to main when dependency files change; Gateway dispatch correlation and this push trigger are covered by a regression test.",
+        "PR #581 merged to protected main as e2ade258d8ff33837dec79c3b10b53797d7f0bf7; PR #584 merged as ce88fd52f2b7de97a305f26a669177de8405b37d.",
+        "Exact-main Speech runtime dependency contract run 51124387083 passed on ce88fd52f2b7de97a305f26a669177de8405b37d; installed environment confirmed Pillow distribution and PIL module absent while Qwen3-ASR CPU API imports succeeded.",
+        "Exact-main Validate repository run 51124386887 passed on ce88fd52f2b7de97a305f26a669177de8405b37d; strict dependency audit run 51122430105 passed on prior main 6be676da1d92a4caa506639767ec255195277b5a."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0085",
+      "title": "Pin and verify the Silero VAD benchmark TorchScript runtime (issue #582)",
+      "phase": 2,
+      "priority": 85,
+      "status": "done",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "The FLEURS VAD benchmark pins the verified CPU pair torch==2.15.0+cpu and torchaudio==2.11.1+cpu.",
+        "A preflight assertion confirms torch.jit.load is callable before Silero model loading and regression tests protect the runtime contract.",
+        "The exact-main benchmark processes 60 utterances (20 per language) with zero missed utterances and publishes an artifact with a recorded SHA-256.",
+        "The exact-main repository validation and final ledger/Roadmap synchronization are complete."
+      ],
+      "evidence": [
+        "PR #583 merged to protected main as c91ad44174299799ed803d986509632c2150e480.",
+        "Post-merge FLEURS VAD benchmark run 51115530358 passed on c91ad44174299799ed803d986509632c2150e480 with torch==2.15.0+cpu, torchaudio==2.11.1+cpu, 60 utterances processed, and zero missed utterances.",
+        "Benchmark artifact 17572122293 SHA-256 b9055f1ad3dc88e1824355879fa4b759c918a615feaae5d1253ae19227c3cbe7.",
+        "Post-merge Validate run 51115530647 passed on c91ad44174299799ed803d986509632c2150e480; latest main Validate run 51124386887 also passed on ce88fd52f2b7de97a305f26a669177de8405b37d.",
+        "Roadmap and ledger synchronization is included in the docs PR for issue #582."
       ],
       "blocked_reason": null
     }
