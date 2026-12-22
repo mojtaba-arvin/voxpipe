@@ -24,6 +24,33 @@ class DependencySecurityPolicyTests(unittest.TestCase):
             if path in ("requirements-benchmark.txt", "requirements-lid.txt"):
                 self.assertRegex(requirements, r"(?m)^huggingface_hub>=2\.8\.0,<3$")
 
+    def test_huggingface_hub_280_is_pinned_across_all_six_requirement_sets(self):
+        expected = {
+            "requirements-benchmark.txt": r"(?m)^huggingface_hub>=2\.8\.0,<3$",
+            "requirements-eval-align.txt": r"(?m)^huggingface_hub==2\.8\.0$",
+            "requirements-eval-asr-audit.txt": r"(?m)^huggingface_hub==2\.8\.0$",
+            "requirements-eval-asr.txt": r"(?m)^huggingface_hub==2\.8\.0$",
+            "requirements-lid-benchmark.txt": r"(?m)^huggingface-hub==2\.8\.0$",
+            "requirements-lid.txt": r"(?m)^huggingface_hub>=2\.8\.0,<3$",
+        }
+        for path, pattern in expected.items():
+            with self.subTest(path=path):
+                requirements = (ROOT / path).read_text(encoding="utf-8")
+                self.assertRegex(requirements, pattern)
+
+    def test_huggingface_hub_update_preserves_torch_215_runtime_pins(self):
+        for path in (
+            "requirements-eval-align.txt",
+            "requirements-eval-asr-audit.txt",
+            "requirements-lid-benchmark.txt",
+        ):
+            with self.subTest(path=path):
+                requirements = (ROOT / path).read_text(encoding="utf-8")
+                self.assertRegex(requirements, r"(?m)^torch==2\.15\.0$")
+                self.assertNotRegex(requirements, r"(?m)^torch==2\.16\.0$")
+        alignment = (ROOT / "requirements-eval-align.txt").read_text(encoding="utf-8")
+        self.assertRegex(alignment, r"(?m)^torchaudio==2\.11\.1$")
+
     def test_asr_evaluation_does_not_pin_unused_pillow(self):
         for path in ("requirements-eval-asr.txt", "requirements-eval-asr-audit.txt"):
             requirements = (ROOT / path).read_text(encoding="utf-8")
