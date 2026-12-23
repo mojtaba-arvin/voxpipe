@@ -101,7 +101,7 @@ class TranscriptResultCLITests(unittest.TestCase):
                 original["API_TOKEN_HASHES"].split(":", 2)[0] + ":" +
                 original["TENANT_ID"] + ":ingestion:read,ingestion:write,transcript:read"
             )
-            path.write_text("\\n".join(f"{key}={value}" for key, value in original.items()) + "\\n")
+            path.write_text("\n".join(f"{key}={value}" for key, value in original.items()) + "\n")
             path.chmod(0o600)
             upgraded = ensure_environment_file(path)
         self.assertEqual(upgraded["POSTGRES_PASSWORD"], original["POSTGRES_PASSWORD"])
