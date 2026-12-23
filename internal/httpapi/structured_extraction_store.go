@@ -161,10 +161,10 @@ func (s *PostgresStore) GetStructuredExtraction(
 	}
 	defer tx.Rollback(ctx)
 
-	var state, errorCode, transcriptID string
+	var state, assetID, errorCode, transcriptID string
 	var revision int
 	err = tx.QueryRow(ctx, `
-		SELECT w.state,
+		SELECT w.state, w.asset_id::text,
 		       COALESCE((SELECT step.last_error_code FROM workflow_steps AS step
 		           WHERE step.tenant_id=w.tenant_id AND step.workflow_id=w.workflow_id
 		             AND step.state='failed' ORDER BY step.ordinal DESC LIMIT 1),''),
@@ -176,7 +176,7 @@ func (s *PostgresStore) GetStructuredExtraction(
 		WHERE w.tenant_id=$1::uuid AND w.workflow_id=$2::uuid
 		  AND w.workflow_type='structured.extract'
 		ORDER BY step.ordinal LIMIT 1
-	`, tenantID, extractionID).Scan(&state, &errorCode, &transcriptID, &revision)
+`, tenantID, extractionID).Scan(&state, &assetID, &errorCode, &transcriptID, &revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -186,6 +186,7 @@ func (s *PostgresStore) GetStructuredExtraction(
 
 	response := map[string]any{
 		"extraction_id": extractionID,
+		"asset_id": assetID,
 		"transcript_id": transcriptID,
 		"revision": revision,
 		"state": state,
