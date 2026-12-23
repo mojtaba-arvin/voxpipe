@@ -36,6 +36,46 @@ def valid_ledger() -> dict:
     }
 
 
+
+def valid_gateway_config() -> dict:
+    return {
+        "schema_version": 1,
+        "gateway_repository": "mojtaba-arvin/github-agent-gateway",
+        "gateway_ref": "3a4c433942f0f35d253efb3114a7ec351d3f075b",
+        "gateway_repository_id": 1485549376,
+        "gateway_app_id": 6081322,
+        "gateway_visibility": "public",
+        "gateway_skill_version": "0.2.0",
+    }
+
+
+def valid_gateway_lock() -> dict:
+    return {
+        "schema_version": 1,
+        "document_type": "gateway_agent_skill_lock",
+        "skill": "github-agent-gateway",
+        "source": {
+            "repository_config": ".github/agent-gateway.json",
+            "repository_field": "gateway_repository",
+            "ref_field": "gateway_ref",
+            "ref": "3a4c433942f0f35d253efb3114a7ec351d3f075b",
+            "path": "skills/github-agent-gateway/SKILL.md",
+            "version_file": "VERSION",
+        },
+        "version": "0.2.0",
+    }
+
+
+def valid_gateway_capabilities() -> str:
+    return """### GH-005 owner-standing authorization and evidence
+
+This exact target is covered by `owner-standing-branch-policy:v1`. Do not create or close a user-authored `gateway-authorization:v1` Issue and do not send `confirm_no_linked_issue_work`. The Apply executor derives linked-work safety from its complete live PR/Issue/workflow preflight and complete open-PR/Issue/workflow inventories.
+
+### Verified target qualification
+
+target repository ID `1463542177`, App ID `6081322`, installation ID `189590100`, Gateway commit `3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill version `0.2.0`. Qualification attestation SHA-256 is `61e60322848fb4e149970dcca5c1438b0a45bc09175830f3bce7cca1a41609a5`. The exact verified permission map is `actions:read`, `administration:read`, `contents:write`, `issues:write`, `metadata:read`, and `pull_requests:read`;
+"""
+
 class ValidateRepoTests(unittest.TestCase):
     def run_validator(
         self, ledger: dict | str, *, skill_content: str | None = None, agent_content: str | None = None,
