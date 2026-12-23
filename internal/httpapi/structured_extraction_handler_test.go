@@ -48,6 +48,9 @@ func structuredTestServer(t *testing.T, scopes string) (*Server, string, string)
 }
 
 func TestStructuredExtractionCreateAndGetRequireDedicatedScopes(t *testing.T) {
+    t.Setenv("VOXPIPE_STRUCTURED_LLM_ENDPOINT", "http://127.0.0.1:11434/v1")
+    t.Setenv("VOXPIPE_STRUCTURED_LLM_MODEL", "qwen2.5:3b")
+    t.Setenv("VOXPIPE_STRUCTURED_LLM_MODEL_VERSION", "sha256:test")
     server, token, _ := structuredTestServer(t, "transcript:extract,structured:read")
     handler := server.Handler()
     transcriptID := "33333333-3333-4333-8333-333333333333"
