@@ -35,6 +35,8 @@ func (s *PostgresStore) CreateStructuredExtraction(
 	if !isUUID(tenantID) || !isUUID(transcriptID) || revision < 1 {
 		return nil, fmt.Errorf("invalid structured extraction source")
 	}
+	tenantID = strings.ToLower(tenantID)
+	transcriptID = strings.ToLower(transcriptID)
 	tx, err := s.beginTenant(ctx, tenantID)
 	if err != nil {
 		return nil, err
