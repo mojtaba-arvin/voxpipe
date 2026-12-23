@@ -193,17 +193,16 @@ For a PostgreSQL deployment, install the optional driver with `pip install -r re
 
 ## First-party CLI
 
-The CLI covers the core developer workflow without a custom API client:
+The CLI covers the core audio workflow without a custom API client:
 
 ```bash
-export VOXPIPE_API_URL=http://127.0.0.1:8080
-export VOXPIPE_API_TOKEN='...'
 PYTHONPATH=src python scripts/voxpipe_cli.py ingest ./meeting.wav --wait
+PYTHONPATH=src python scripts/voxpipe_cli.py result SESSION_UUID --wait
 PYTHONPATH=src python scripts/voxpipe_cli.py status SESSION_UUID
 PYTHONPATH=src python scripts/voxpipe_cli.py search 'جلسه فروش' --language fa
 ```
 
-See [CLI setup, scopes and safety boundaries](docs/architecture/cli.md). The `health` command requires the separate `operations:read` scope and returns aggregate-only tenant queue/processing metrics. The API token must have the capability required by each command; use HTTPS outside loopback.
+`ingest --wait` waits for upload/ingestion processing. The separate `result --wait` command waits for the asynchronous local or configured speech workflow and returns the transcript, segment timings and provenance. Search returns tenant-scoped transcript segments. See [CLI setup, scopes and safety boundaries](docs/architecture/cli.md). The `health` command requires the separate `operations:read` scope and returns aggregate-only tenant queue/processing metrics. Use HTTPS outside loopback.
 
 For operational aggregates, provision a separate least-privilege operator token with `operations:read` and run:
 
@@ -219,7 +218,7 @@ With Docker Compose v2 and Python 3.11+, run:
 python3 scripts/dev_quickstart.py up
 ```
 
-This builds and starts PostgreSQL 16, the Go API and Python worker, applies migrations, creates a random local tenant/token and ingests a generated WAV tone through the CLI. The API binds to loopback only; PostgreSQL is not exposed to the host. The tone verifies ingestion and media validation only—it is not speech and does not produce a transcript. No hosted provider or model download is used.
+This builds and starts PostgreSQL 16, the Go API, ingestion worker and speech workflow worker; provisions the pinned local Faster-Whisper tiny model; creates a random local tenant/token; uploads a generated eSpeak speech sample; waits for actual transcription; and prints the transcript. No hosted STT provider or paid API key is required. The API binds to loopback only; PostgreSQL is not exposed to the host.
 
 Stop containers while preserving local data with `python3 scripts/dev_quickstart.py down`. See [the full quickstart and its security boundaries](docs/architecture/local-quickstart.md).
 
