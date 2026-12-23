@@ -2753,7 +2753,7 @@
       "title": "chore(roadmap): remove aggregate-parent dependency deadlocks (issue #628)",
       "phase": 14,
       "priority": 112,
-      "status": "in_progress",
+      "status": "review",
       "depends_on": [],
       "acceptance_criteria": [
         "No M2–M9 implementation child depends on its own aggregate parent.",
@@ -2764,7 +2764,7 @@
         "Aggregate parents remain incomplete until their children satisfy their acceptance criteria."
       ],
       "evidence": [
-        "Issue #628 records the M2–M9 aggregate-parent dependency deadlock audit; implementation and exact-head verification are in progress."
+        "PR #629 contains the M2–M9 aggregate-parent dependency correction, regression coverage, and execution-protocol clarification; exact-head CI is pending."
       ],
       "blocked_reason": null
     }
