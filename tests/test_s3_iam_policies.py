@@ -40,7 +40,7 @@ class S3RuntimePolicyTests(unittest.TestCase):
         self.assertEqual(statement["Resource"], ["arn:aws:s3:::voxpipe-staging-e2e/tenant/*"])
         self.assertEqual(statement["Effect"], "Allow")
 
-    def test_worker_version_permissions_are_limited_to_staging_and_tenant_prefixes(self) -> None
+    def test_worker_version_permissions_are_limited_to_staging_and_tenant_prefixes(self) -> None:
         policy = _policy("worker-storage.json")
         list_versions = next(
             statement
