@@ -179,6 +179,45 @@ func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t 
 		t.Fatalf("stale revision must not resolve: %v", err)
 	}
 
+	expiredAsset := make(map[string]any, len(asset)+1)
+	for key, value := range asset {
+		expiredAsset[key] = value
+	}
+	expiredAsset["retention_expires_at"] = now.Add(-time.Minute).Format(time.RFC3339Nano)
+	expiredJSON, err := json.Marshal(expiredAsset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiryTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = expiryTx.Exec(ctx, "UPDATE audio_assets SET payload=$3::jsonb, updated_at=$4 WHERE tenant_id=$1::uuid AND asset_id=$2::uuid",
+		tenantID, assetID, expiredJSON, now)
+	if err != nil {
+		expiryTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := expiryTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ResolveEvidence(ctx, tenantID, reference); err != ErrEvidenceUnavailable {
+		t.Fatalf("expired source must be unavailable: %v", err)
+	}
+	restoreTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = restoreTx.Exec(ctx, "UPDATE audio_assets SET payload=$3::jsonb, updated_at=$4 WHERE tenant_id=$1::uuid AND asset_id=$2::uuid",
+		tenantID, assetID, assetJSON, now)
+	if err != nil {
+		restoreTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := restoreTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
 	erasureID, _ := newUUID()
 	erasureTx, err := store.beginTenant(ctx, tenantID)
 	if err != nil {
