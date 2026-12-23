@@ -96,7 +96,7 @@ class ContractSchemaTests(unittest.TestCase):
             "entities": [], "events": [], "topics": [], "relations": [], "action_items": []
         }
         self.structured_validator.validate(structured)
-        structured["events"] = [{"claim_id": "b0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "value": {"name": "سلام", "event_type": "meeting"}, "confidence": 0.9, "evidence": [{"segment_id": "a0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "start_char": 0, "end_char": 5, "quote": "سلام", "evidence_reference": {"schema_version": "1.0.0", "transcript_id": "8e45d7a1-9b7b-4c43-a2b4-4d88efc4c101", "transcript_revision": 1, "segment_id": "a0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "start_char": 0, "end_char": 5, "quote": "سلام"}}]}]
+        structured["events"] = [{"claim_id": "b0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "value": {"name": "سلام", "event_type": "meeting"}, "confidence": 0.9, "evidence": [{"segment_id": "a0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "start_char": 0, "end_char": 5, "quote": "سلام", "evidence_reference": {"schema_version": "1.0.0", "transcript_id": "8e45d7a1-9b7b-4c43-a2b4-4d88efc4c101", "transcript_revision": 1, "segment_id": "a0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "start_char": 0, "end_char": 4, "quote": "سلام"}}]}]
         self.structured_validator.validate(structured)
 
     def test_evidence_reference_and_resolution_contracts_are_versioned_and_bounded(self) -> None:
