@@ -74,7 +74,7 @@ The compose stack is intended for local evaluation and development, not producti
 
 The local quickstart demonstrates real audio upload, local Faster-Whisper transcription, transcript retrieval and lexical search. Structured extraction is an optional additional local inference capability; it is not silently enabled and does not use a hosted provider by default.
 
-To enable it, install Ollama on the host, start it with `OLLAMA_HOST=0.0.0.0:11434 ollama serve` so the Docker worker can reach it (restrict access with the host firewall), pull a model such as `qwen2.5:3b`, and retrieve its immutable digest from `http://127.0.0.1:11434/api/tags`. Add these values to `.env`:
+To enable it, install Ollama on the host. In one terminal, start it with `OLLAMA_HOST=0.0.0.0:11434 ollama serve` so the Docker worker can reach it; restrict inbound access with the host firewall to the local Docker bridge. In a second terminal, pull a model such as `qwen2.5:3b` and retrieve its immutable digest from `http://127.0.0.1:11434/api/tags`. Add these values to `.env`:
 
 ```dotenv
 VOXPIPE_STRUCTURED_LLM_ENDPOINT=http://host.docker.internal:11434/v1
