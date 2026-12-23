@@ -119,4 +119,34 @@ The result contains typed entities, events, topics, relations and action items, 
 
 ## 7. Request a bounded evidence audio excerpt
 
-Use the exact immutable evidence reference returned by a transcript/evidence workflow. Replace every placeholder in the JSON file with values from that reference; the quote must match the exact transcript text. The request never accepts a storage key, object path, tenant ID, host or URL.\n\n```json\n{\n  "evidence_reference": {\n    "schema_version": "1.0.0",\n    "transcript_id": "<transcript-uuid>",\n    "transcript_revision": 1,\n    "segment_id": "<segment-uuid>",\n    "start_char": 0,\n    "end_char": 12,\n    "quote": "<exact transcript text>"\n  },\n  "padding_before_ms": 250,\n  "padding_after_ms": 250,\n  "format": "wav"\n}\n```\n\nSave that body as `excerpt-request.json`, then stream the returned bytes directly to a file:\n\n```bash\ncurl --fail-with-body --silent --show-error \\\n  -X POST "$VOXPIPE_API_URL/v1/evidence/excerpt" \\\n  -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  --data-binary @excerpt-request.json \\\n  --output excerpt.wav\n```\n\nThe token must include `evidence:excerpt:read`. The response is a private, non-cacheable WAV or MP3 byte stream; save it directly rather than expecting a signed URL. Padding is bounded to 5 seconds on each side, and the server applies additional tenant, source-size, duration and concurrency limits. A `404` does not reveal cross-tenant references; expired or erased source media returns `410`. See [evidence resolution and excerpt access](../../docs/architecture/evidence-resolution.md).\n
+Use the exact immutable evidence reference returned by a transcript/evidence workflow. Replace every placeholder in the JSON file with values from that reference; the quote must match the exact transcript text. The request never accepts a storage key, object path, tenant ID, host or URL.
+
+```json
+{
+  "evidence_reference": {
+    "schema_version": "1.0.0",
+    "transcript_id": "<transcript-uuid>",
+    "transcript_revision": 1,
+    "segment_id": "<segment-uuid>",
+    "start_char": 0,
+    "end_char": 12,
+    "quote": "<exact transcript text>"
+  },
+  "padding_before_ms": 250,
+  "padding_after_ms": 250,
+  "format": "wav"
+}
+```
+
+Save that body as `excerpt-request.json`, then stream the returned bytes directly to a file:
+
+```bash
+curl --fail-with-body --silent --show-error \
+  -X POST "$VOXPIPE_API_URL/v1/evidence/excerpt" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data-binary @excerpt-request.json \
+  --output excerpt.wav
+```
+
+The token must include `evidence:excerpt:read`. The response is a private, non-cacheable WAV or MP3 byte stream; save it directly rather than expecting a signed URL. Padding is bounded to 5 seconds on each side, and the server applies additional tenant, source-size, duration and concurrency limits. A `404` does not reveal cross-tenant references; expired or erased source media returns `410`. See [evidence resolution and excerpt access](../../docs/architecture/evidence-resolution.md).
