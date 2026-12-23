@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import unittest
+import hashlib
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
 from scripts.voxpipe_cli import APIError, get_result
+from scripts.dev_quickstart import ensure_environment_file
 
 
 SESSION = "11111111-1111-4111-8111-111111111111"
@@ -53,7 +57,7 @@ class TranscriptResultCLITests(unittest.TestCase):
 
     def test_wait_timeout_does_not_cancel_or_hide_pending_work(self):
         client = FakeClient([{"session_id": SESSION, "state": "pending"}])
-        with patch("scripts.voxpipe_cli.time.monotonic", side_effect=[10.0, 10.0, 12.0]):
+        with patch("scripts.voxpipe_cli.time.monotonic", side_effect=[10.0, 12.0]):
             with self.assertRaises(APIError) as raised:
                 get_result(client, SESSION, wait=True, poll_interval=0.01, timeout=1)
         self.assertEqual(raised.exception.code, "RESULT_WAIT_TIMEOUT")
@@ -80,6 +84,13 @@ class TranscriptResultCLITests(unittest.TestCase):
         with self.assertRaises(ValueError):
             get_result(client, "not-a-uuid")
         self.assertEqual(client.paths, [])
+
+    def test_quickstart_token_includes_only_required_transcript_result_scope(self):
+        with tempfile.TemporaryDirectory() as directory:
+            values = ensure_environment_file(Path(directory) / ".env")
+        scopes = values["API_TOKEN_HASHES"].split(":", 2)[2].split(",")
+        self.assertEqual(scopes, ["ingestion:read", "ingestion:write", "transcript:read", "transcript:result:read"])
+        self.assertEqual(values["API_TOKEN_HASHES"].split(":", 1)[0], hashlib.sha256(values["VOXPIPE_API_TOKEN"].encode()).hexdigest())
 
     def test_completed_response_must_include_result_object(self):
         client = FakeClient([{"session_id": SESSION, "state": "completed"}])
