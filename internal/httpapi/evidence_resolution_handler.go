@@ -143,11 +143,12 @@ func attachStructuredEvidenceReferences(response map[string]any) {
 				if reference == nil || int64(reference["end_char"].(int)) != end64 {
 					continue
 				}
-				if startWord, exists := span["word_start_index"]; exists {
-					endWord, hasEnd := span["word_end_index"]
+				startWord, hasStart := span["word_start_index"]
+				endWord, hasEnd := span["word_end_index"]
+				if (hasStart && startWord != nil) || (hasEnd && endWord != nil) {
 					startIndex, startValid := numberInt64(startWord)
 					endIndex, endValid := numberInt64(endWord)
-					if !hasEnd || !startValid || !endValid || startIndex < 0 || endIndex <= startIndex || endIndex-startIndex > 1000 {
+					if !hasStart || !hasEnd || !startValid || !endValid || startIndex < 0 || endIndex <= startIndex || endIndex-startIndex > 1000 {
 						continue
 					}
 					reference["word_start_index"] = int(startIndex)
