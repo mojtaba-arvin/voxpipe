@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"strings"
 	"encoding/json"
 	"testing"
 )
@@ -113,3 +114,67 @@ func TestResolveEvidenceRequiresTranscriptReadScope(t *testing.T) {
 	}
 }
 
+
+func TestEvidenceReferenceForSegmentUsesUnicodeCodePointOffsets(t *testing.T) {
+	reference := evidenceReferenceForSegment(
+		"22222222-2222-4222-8222-222222222222",
+		1,
+		"33333333-3333-4333-8333-333333333333",
+		"سلام",
+		0,
+	)
+	if reference == nil {
+		t.Fatal("expected a canonical evidence reference")
+	}
+	if reference["end_char"] != 4 || reference["quote"] != "سلام" {
+		t.Fatalf("reference did not use Unicode code-point offsets: %#v", reference)
+	}
+	if evidenceReferenceForSegment(
+		"22222222-2222-4222-8222-222222222222", 1,
+		"33333333-3333-4333-8333-333333333333", strings.Repeat("x", 4097), 0,
+	) != nil {
+		t.Fatal("oversized segment should not produce a bounded public reference")
+	}
+}
+
+func TestStructuredExtractionAndRetrievalExposeCanonicalEvidenceReferences(t *testing.T) {
+	transcriptID := "22222222-2222-4222-8222-222222222222"
+	segmentID := "33333333-3333-4333-8333-333333333333"
+	extraction := map[string]any{
+		"transcript_id": transcriptID,
+		"revision": 2,
+		"result": map[string]any{
+			"events": []any{
+				map[string]any{
+					"evidence": []any{
+						map[string]any{"segment_id": segmentID, "start_char": 0, "end_char": 4, "quote": "سلام"},
+					},
+				},
+			},
+		},
+	}
+	attachStructuredEvidenceReferences(extraction)
+	claims := extraction["result"].(map[string]any)["events"].([]any)
+	span := claims[0].(map[string]any)["evidence"].([]any)[0].(map[string]any)
+	reference := span["evidence_reference"].(map[string]any)
+	if reference["transcript_revision"] != 2 || reference["quote"] != "سلام" {
+		t.Fatalf("structured extraction reference is not revision-bound: %#v", reference)
+	}
+
+	retrieval := map[string]any{
+		"items": []any{
+			map[string]any{
+				"transcript_id": transcriptID,
+				"revision": 2,
+				"segment_id": segmentID,
+				"text": "سلام",
+			},
+		},
+	}
+	attachRetrievalEvidenceReferences(retrieval)
+	hit := retrieval["items"].([]any)[0].(map[string]any)
+	hitReference := hit["evidence_reference"].(map[string]any)
+	if hitReference["transcript_revision"] != 2 || hitReference["end_char"] != 4 {
+		t.Fatalf("retrieval reference is not canonical: %#v", hitReference)
+	}
+}
