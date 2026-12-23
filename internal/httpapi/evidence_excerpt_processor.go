@@ -70,11 +70,12 @@ func (p *FFmpegExcerptProcessor) Extract(ctx context.Context, inputPath, outputP
 	}
 	start := strconv.FormatFloat(float64(startMS)/1000, 'f', 3, 64)
 	duration := strconv.FormatFloat(float64(endMS-startMS)/1000, 'f', 3, 64)
+	// audio_track_index is ffprobe's absolute stream index, not an audio-stream ordinal.
 	args := []string{
 		"-nostdin", "-hide_banner", "-loglevel", "error",
 		"-protocol_whitelist", "file",
 		"-ss", start, "-f", demuxer, "-i", inputPath,
-		"-t", duration, "-map", fmt.Sprintf("0:a:%d", audioTrackIndex),
+		"-t", duration, "-map", fmt.Sprintf("0:%d", audioTrackIndex),
 		"-vn", "-sn", "-dn", "-ac", "1", "-ar", "16000",
 		"-threads", "1", "-map_metadata", "-1", "-map_chapters", "-1",
 		"-fs", strconv.FormatInt(maxOutputBytes+1, 10),
