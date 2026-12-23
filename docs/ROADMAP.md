@@ -61,6 +61,7 @@ This roadmap is an executable sequence of phase gates, not a promise of dates. S
 
 - [x] Define versioned extraction schemas and evidence/provenance contracts (VP-0027; typed v1 schemas, immutable claim contracts, exact Unicode evidence offsets, provenance validation, and regression tests are implemented; see the work ledger and CI evidence).
 - [x] Implement structured extraction pipeline and deterministic safety gates (VP-0028; provider-neutral typed extraction, source-resolved evidence spans, prompt-injection isolation, append-only tenant-RLS persistence and four-fixture Qwen3 smoke are verified. Synthetic exact-match scores are integration evidence only, not human-reviewed Persian quality metrics).
+- [x] Expose structured extraction through tenant-scoped Consumer API and durable workflow, local Ollama-compatible worker, first-party CLI, OpenAPI contract and audit events (VP-0087; PR #596; forced tenant RLS, deterministic transcript-revision idempotency and append-only evidence provenance).
 
 **Repository exit gate (complete):** Structured outputs pass schema, evidence and provenance checks; deterministic synthetic integration tests verify safety. Human-reviewed semantic quality remains a separate, non-gating product-quality follow-up.
 
