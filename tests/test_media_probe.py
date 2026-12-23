@@ -78,6 +78,18 @@ class FFprobeMediaInspectorTests(unittest.TestCase):
 
     @patch("voxpipe.media.probe.shutil.which", return_value="/usr/bin/ffprobe")
     @patch("voxpipe.media.probe.subprocess.run")
+    def test_preserves_absolute_audio_stream_index_when_video_precedes_audio(self, run, _which) -> None:
+        payload = json.loads(probe_payload())
+        payload["streams"][0]["index"] = 1
+        run.side_effect = [
+            completed(json.dumps(payload)),
+            completed(video_payload(format_name="mp4", has_video=True)),
+        ]
+        metadata = self.inspector.inspect(self.path)
+        self.assertEqual(metadata.audio_track_index, 1)
+
+    @patch("voxpipe.media.probe.shutil.which", return_value="/usr/bin/ffprobe")
+    @patch("voxpipe.media.probe.subprocess.run")
     def test_invocation_is_shell_free_local_only_and_stream_limited(self, run, _which) -> None:
         run.side_effect = [completed(probe_payload()), completed(video_payload())]
         self.inspector.inspect(self.path)
