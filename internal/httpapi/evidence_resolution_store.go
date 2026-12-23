@@ -15,7 +15,11 @@ import (
 // the same tenant-scoped transaction before returning a source time range.
 func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, reference EvidenceReference) (map[string]any, error) {
 	if !isUUID(tenantID) || !isUUID(reference.TranscriptID) || !isUUID(reference.SegmentID) ||
-		reference.TranscriptRevision < 1 || reference.StartChar < 0 || reference.EndChar <= reference.StartChar {
+		reference.SchemaVersion != "1.0.0" || reference.TranscriptRevision < 1 ||
+		reference.StartChar < 0 || reference.EndChar <= reference.StartChar ||
+		reference.EndChar-reference.StartChar > 4096 || len([]rune(reference.Quote)) < 1 || len([]rune(reference.Quote)) > 4096 ||
+		(reference.WordStartIndex == nil) != (reference.WordEndIndex == nil) ||
+		(reference.WordStartIndex != nil && (*reference.WordStartIndex < 0 || *reference.WordEndIndex <= *reference.WordStartIndex || *reference.WordEndIndex-*reference.WordStartIndex > 1000)) {
 		return nil, ErrEvidenceInvalid
 	}
 	tenantID = strings.ToLower(tenantID)
