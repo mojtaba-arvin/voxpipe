@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import threading
 from typing import Any
-from uuid import UUID
+from uuid import UUID, NAMESPACE_URL, uuid5
 
 from voxpipe.structuring.llm import LLMAdapterError, OpenAICompatibleStructuredAdapter
 from voxpipe.structuring.postgres import (
@@ -159,6 +159,19 @@ class StructuredExtractionWorkflowHandler:
         heartbeat.start()
         try:
             try:
+                # A previous attempt may have persisted the immutable result but
+                # lost its lease before the journal step was acknowledged. Reuse
+                # it before calling the provider again.
+                extraction_id = str(uuid5(NAMESPACE_URL, tenant_id + ":" + idempotency_key))
+                existing = self._repository.get(tenant_id, extraction_id)
+                if existing is not None:
+                    payload = existing.get("result")
+                    if (not isinstance(payload, dict)
+                            or payload.get("asset_id") != asset_id
+                            or payload.get("transcript_id") != transcript_id
+                            or payload.get("transcript_revision") != revision):
+                        raise WorkflowHandlerError("STRUCTURED_IDEMPOTENCY_CONFLICT", retryable=False)
+                    return self._result_refs(existing, transcript_id, revision)
                 request = self._source.load(tenant_id, asset_id, transcript_id, revision)
                 heartbeat.ensure_owned()
                 result = self._service.extract(request)
@@ -181,18 +194,22 @@ class StructuredExtractionWorkflowHandler:
             except Exception:
                 raise WorkflowHandlerError("STRUCTURED_PERSISTENCE_FAILED", retryable=True, retry_delay_seconds=min(300, 2 ** min(context.attempt, 8))) from None
             heartbeat.ensure_owned()
-            payload = persisted.get("result")
-            if not isinstance(payload, dict):
-                raise WorkflowHandlerError("STRUCTURED_RESULT_INVALID", retryable=False)
-            counts = {
-                name: len(payload.get(name, []))
-                for name in ("entities", "events", "topics", "relations", "action_items")
-            }
-            return {
-                "extraction_id": persisted["extraction_id"],
-                "transcript_id": transcript_id,
-                "revision": revision,
-                "claim_counts": counts,
-            }
+            return self._result_refs(persisted, transcript_id, revision)
         finally:
             heartbeat.close()
+
+    @staticmethod
+    def _result_refs(persisted: dict[str, Any], transcript_id: str, revision: int) -> dict[str, Any]:
+        payload = persisted.get("result")
+        if not isinstance(payload, dict):
+            raise WorkflowHandlerError("STRUCTURED_RESULT_INVALID", retryable=False)
+        counts = {
+            name: len(payload.get(name, []))
+            for name in ("entities", "events", "topics", "relations", "action_items")
+        }
+        return {
+            "extraction_id": persisted["extraction_id"],
+            "transcript_id": transcript_id,
+            "revision": revision,
+            "claim_counts": counts,
+        }
