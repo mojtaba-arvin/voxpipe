@@ -6,14 +6,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"math"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 )
+
+var ErrAudioSourceTooLarge = errors.New("audio source exceeds configured limit")
 
 type EvidenceExcerptLimits struct {
 	MaxSourceBytes          int64
@@ -194,6 +194,10 @@ func (s *Server) excerptEvidence(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 413, "EVIDENCE_SOURCE_SIZE_LIMIT", "Source media exceeds the configured read limit")
 		return
 	}
+	if estimatedExcerptBytes(endMS-startMS, format) > s.evidenceExcerptLimits.MaxOutputBytes {
+		writeError(w, 413, "EVIDENCE_EXCERPT_OUTPUT_LIMIT", "Requested excerpt cannot fit within the configured output limit")
+		return
+	}
 	inputFile, err := os.CreateTemp(s.evidenceExcerptProcessorTempRoot(), "evidence-input-*.media")
 	if err != nil {
 		writeError(w, 500, "INTERNAL_ERROR", "Evidence excerpt could not be prepared")
@@ -213,6 +217,10 @@ func (s *Server) excerptEvidence(w http.ResponseWriter, r *http.Request) {
 	closeErr := objectBody.Close()
 	syncErr := inputFile.Sync()
 	fileCloseErr := inputFile.Close()
+	if errors.Is(copyErr, ErrAudioSourceTooLarge) {
+		writeError(w, 413, "EVIDENCE_SOURCE_SIZE_LIMIT", "Source media exceeds the configured read limit")
+		return
+	}
 	if copyErr != nil || closeErr != nil || syncErr != nil || fileCloseErr != nil || copied != headSize ||
 		!strings.EqualFold(hex.EncodeToString(hasher.Sum(nil)), guard.Object.SHA256) {
 		writeError(w, 410, "EVIDENCE_UNAVAILABLE", "Evidence source is unavailable")
@@ -296,8 +304,19 @@ func copyEvidenceWithContext(ctx context.Context, dst io.Writer, src io.Reader, 
 	limited := io.LimitReader(&contextReader{ctx: ctx, reader: src}, maximum+1)
 	written, err := io.Copy(dst, limited)
 	if err != nil { return written, err }
-	if written > maximum { return written, ErrAudioExcerptOutputTooLarge }
+	if written > maximum { return written, ErrAudioSourceTooLarge }
 	return written, nil
+}
+
+func estimatedExcerptBytes(durationMS int64, format string) int64 {
+	switch format {
+	case "wav":
+		return 44 + durationMS*16000*2/1000
+	case "mp3":
+		return 4096 + durationMS*64000/8000
+	default:
+		return int64(^uint64(0) >> 1)
+	}
 }
 
 type contextReader struct {
