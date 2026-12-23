@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -29,14 +28,14 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 	}
 	defer tx.Rollback(ctx)
 
-	var assetID, language, transcriptText, provider, model, audioSHA256 string
+	var assetID, language, provider, model, audioSHA256 string
 	var modelVersion *string
 	var generatedAt time.Time
 	var segmentText string
 	var segmentStart, segmentEnd int64
 	var assetPayload []byte
 	err = tx.QueryRow(ctx, `
-		SELECT t.asset_id::text, t.language, t.text, t.provider, t.model,
+		SELECT t.asset_id::text, t.language, t.provider, t.model,
 		       t.model_version, t.audio_sha256, t.generated_at,
 		       seg.text, seg.start_ms, seg.end_ms, a.payload
 		FROM transcripts AS t
@@ -50,7 +49,7 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 		  AND t.revision=$3 AND seg.segment_id=$4::uuid
 		LIMIT 1
 	`, tenantID, transcriptID, reference.TranscriptRevision, segmentID).Scan(
-		&assetID, &language, &transcriptText, &provider, &model,
+		&assetID, &language, &provider, &model,
 		&modelVersion, &audioSHA256, &generatedAt,
 		&segmentText, &segmentStart, &segmentEnd, &assetPayload,
 	)
@@ -223,14 +222,3 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 }
 
 var _ EvidenceResolutionStore = (*PostgresStore)(nil)
-
-func evidenceResolutionErrorCode(err error) string {
-	switch {
-	case errors.Is(err, ErrEvidenceUnavailable):
-		return "EVIDENCE_UNAVAILABLE"
-	case errors.Is(err, ErrEvidenceInvalid):
-		return "EVIDENCE_REFERENCE_INVALID"
-	default:
-		return fmt.Sprintf("%T", err)
-	}
-}
