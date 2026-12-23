@@ -85,6 +85,11 @@ def _normalize_action_item_value(value, evidence):
 class LLMAdapterError(RuntimeError): pass
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _sentence_ranges(text: str):
     """Return trimmed sentence/clause ranges while preserving original offsets."""
     cursor = 0
@@ -171,14 +176,23 @@ class OpenAICompatibleStructuredAdapter:
     provider_name = "openai-compatible"
     def __init__(self, *, endpoint: str, model: str, api_key: str|None=None, model_version: str|None=None,
                  prompt_version: str="structured-fa-v17", timeout_seconds: float=45, max_transcript_chars: int=200000, max_output_tokens: int=4096,
-                 transport: Callable|None=None):
+                 transport: Callable|None=None, trusted_http_hosts: tuple[str, ...]=()):
         parsed = urlparse(endpoint)
         hostname = parsed.hostname or ""
         is_loopback = hostname == "localhost"
         try: is_loopback = is_loopback or ipaddress.ip_address(hostname).is_loopback
         except ValueError: pass
-        if parsed.scheme != "https" and not (parsed.scheme == "http" and is_loopback):
-            raise ValueError("LLM endpoint must use HTTPS unless it is an explicit loopback address")
+        trusted_hosts = set()
+        for trusted_host in trusted_http_hosts:
+            if (not isinstance(trusted_host, str) or not re.fullmatch(r"[a-zA-Z0-9.-]{1,253}", trusted_host)
+                    or trusted_host.startswith(".") or trusted_host.endswith(".")):
+                raise ValueError("trusted HTTP host entries must be exact DNS names")
+            trusted_hosts.add(trusted_host.lower())
+        trusted_internal_http = parsed.scheme == "http" and hostname.lower() in trusted_hosts
+        if parsed.scheme != "https" and not (parsed.scheme == "http" and (is_loopback or trusted_internal_http)):
+            raise ValueError("LLM endpoint must use HTTPS unless it is loopback or an explicitly trusted HTTP host")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("LLM endpoint must not contain credentials, query, or fragment")
         if not model or len(model)>256: raise ValueError("model must be bounded and non-empty")
         if not isinstance(model_version,str) or not model_version.strip() or len(model_version)>128:
             raise ValueError("an immutable model_version is required for provenance")
@@ -190,13 +204,14 @@ class OpenAICompatibleStructuredAdapter:
         if not self.api_key and not is_loopback: raise ValueError("VOXPIPE_LLM_API_KEY or explicit api_key is required for remote providers")
         self.model_version,self.prompt_version=model_version,prompt_version
         self.timeout_seconds,self.transport=timeout_seconds,transport
+        self._opener = urllib.request.build_opener(_NoRedirect())
         self.max_transcript_chars=max_transcript_chars
         self.max_output_tokens=max_output_tokens
 
     def _request(self,url,payload,headers,timeout):
         req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers=headers,method="POST")
         try:
-            with urllib.request.urlopen(req,timeout=timeout) as response:
+            with self._opener.open(req,timeout=timeout) as response:
                 raw=response.read(2_000_001)
             if len(raw)>2_000_000: raise LLMAdapterError("LLM response exceeded 2 MB")
             return json.loads(raw)
