@@ -92,6 +92,26 @@ class TranscriptResultCLITests(unittest.TestCase):
         self.assertEqual(scopes, ["ingestion:read", "ingestion:write", "transcript:read", "transcript:result:read"])
         self.assertEqual(values["API_TOKEN_HASHES"].split(":", 1)[0], hashlib.sha256(values["VOXPIPE_API_TOKEN"].encode()).hexdigest())
 
+    def test_existing_quickstart_environment_is_upgraded_without_resetting_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / ".env"
+            original = ensure_environment_file(path)
+            old_token = original["VOXPIPE_API_TOKEN"]
+            original["API_TOKEN_HASHES"] = (
+                original["API_TOKEN_HASHES"].split(":", 2)[0] + ":" +
+                original["TENANT_ID"] + ":ingestion:read,ingestion:write,transcript:read"
+            )
+            path.write_text("\\n".join(f"{key}={value}" for key, value in original.items()) + "\\n")
+            path.chmod(0o600)
+            upgraded = ensure_environment_file(path)
+        self.assertEqual(upgraded["POSTGRES_PASSWORD"], original["POSTGRES_PASSWORD"])
+        self.assertEqual(upgraded["APP_DB_PASSWORD"], original["APP_DB_PASSWORD"])
+        self.assertEqual(upgraded["TENANT_ID"], original["TENANT_ID"])
+        self.assertNotEqual(upgraded["VOXPIPE_API_TOKEN"], old_token)
+        self.assertIn("transcript:result:read", upgraded["API_TOKEN_HASHES"])
+        self.assertEqual(upgraded["API_TOKEN_HASHES"].split(":", 1)[0],
+                         hashlib.sha256(upgraded["VOXPIPE_API_TOKEN"].encode()).hexdigest())
+
     def test_completed_response_must_include_result_object(self):
         client = FakeClient([{"session_id": SESSION, "state": "completed"}])
         with self.assertRaises(APIError) as raised:
