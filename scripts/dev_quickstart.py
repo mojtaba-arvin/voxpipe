@@ -52,7 +52,7 @@ def ensure_environment_file(path: Path = ENV_PATH) -> dict[str, str]:
         "APP_DB_PASSWORD": secrets.token_urlsafe(32),
         "TENANT_ID": tenant_id,
         "VOXPIPE_API_TOKEN": token,
-        "API_TOKEN_HASHES": f"{digest}:{tenant_id}:ingestion:read,ingestion:write,transcript:read,transcript:result:read,transcript:extract,structured:read",
+        "API_TOKEN_HASHES": f"{digest}:{tenant_id}:ingestion:read,ingestion:write,transcript:read,transcript:result:read,transcript:extract,structured:read,evidence:excerpt:read",
     }
     content = "\n".join(f"{key}={value}" for key, value in values.items()) + "\n"
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
