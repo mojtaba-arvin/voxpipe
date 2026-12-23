@@ -217,6 +217,41 @@ Provide measurable features rather than opaque universal scores:
 
 A generic assessment API may aggregate these measurements, but normative scoring, proficiency level, educational judgment or professional interpretation belongs to a separately versioned assessment profile and must be independently validated. Avoid demographic or accent-based judgments.
 
+### 5.7 Transcript normalization, correction and revision lineage
+
+Transcript text must preserve both source fidelity and consumer usability:
+
+- Keep the raw provider hypothesis immutable and distinguish it from normalized, display and search representations.
+- Apply versioned language-aware normalization profiles for punctuation, casing, numerals, whitespace, orthographic variants and script handling.
+- Preserve token-to-source mappings so normalization never breaks word timing or evidence references.
+- Treat transliteration, translation and text correction as separate derived artifacts; none may silently replace the source transcript.
+- A human or automated correction creates a new immutable TranscriptRevision with actor/method provenance, diff metadata and an explicit parent revision.
+- Recompute or invalidate downstream alignment, extraction and index artifacts when their source revision changes.
+- Expose revision comparison and identify which derived artifacts are stale versus current.
+- Never normalize away uncertainty, disfluencies or meaningful spoken forms without an explicit profile.
+
+### 5.8 Audio quality and preprocessing
+
+Provide optional, reproducible preprocessing and diagnostics while preserving the original asset:
+
+- Detect unsupported codecs, clipping, long silence, channel imbalance, sample-rate anomalies and corrupted/truncated media.
+- Report measurable quality indicators with method, units and limitations; do not convert them into unsupported intelligibility claims.
+- Offer resampling, channel selection/mixing, loudness normalization and noise reduction only through explicit, versioned transforms.
+- Store derived media as separate artifacts linked to the source digest and transform configuration.
+- Preserve source time mapping across transforms; if a transform changes duration or alignment, expose the mapping or mark source navigation unavailable.
+- Keep enhancement opt-in and compare output quality against the original; never overwrite the original audio.
+- Bound CPU/GPU, memory, temporary storage and processing time for every transform.
+
+### 5.9 Translation and export adapters
+
+Translation and presentation formats are useful integrations but must remain derived outputs:
+
+- Optional translation adapters declare source/target language coverage, provider, model revision, data-egress behavior and cost.
+- Translation output retains sentence/segment alignment to the source transcript where available and is never represented as verbatim speech.
+- Export adapters may provide JSON, SRT and WebVTT with explicit timebase, speaker-label and escaping rules.
+- Exports must preserve provenance and revision identity; lossy formats must not become the canonical source of truth.
+- Translation and export are independently configurable and are not required for core transcription or extraction.
+
 ## 6. Conversation intelligence
 
 ### 6.1 Conversation structure
