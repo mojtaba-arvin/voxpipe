@@ -37,7 +37,7 @@ def ensure_environment_file(path: Path = ENV_PATH) -> dict[str, str]:
         "APP_DB_PASSWORD": secrets.token_urlsafe(32),
         "TENANT_ID": tenant_id,
         "VOXPIPE_API_TOKEN": token,
-        "API_TOKEN_HASHES": f"{digest}:{tenant_id}:ingestion:read,ingestion:write,transcript:read",
+        "API_TOKEN_HASHES": f"{digest}:{tenant_id}:ingestion:read,ingestion:write,transcript:read,transcript:result:read",
     }
     content = "\n".join(f"{key}={value}" for key, value in values.items()) + "\n"
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -158,12 +158,24 @@ def run_up() -> int:
         "VOXPIPE_API_TOKEN": values["VOXPIPE_API_TOKEN"],
         "PYTHONPATH": str(ROOT / "src"),
     })
-    subprocess.run([
+    ingestion = subprocess.run([
         sys.executable, "scripts/voxpipe_cli.py", "ingest", str(sample),
         "--wait", "--poll-interval", "1", "--wait-timeout", "180", "--upload-timeout", "60",
-    ], cwd=ROOT, env=environment, check=True)
+    ], cwd=ROOT, env=environment, check=True, capture_output=True, text=True)
+    print(ingestion.stdout, end="")
+    try:
+        session_id = json.loads(ingestion.stdout)["session_id"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        raise RuntimeError("quickstart ingestion did not return a valid session ID") from None
+    transcript = subprocess.run([
+        sys.executable, "scripts/voxpipe_cli.py", "result", session_id,
+        "--wait", "--poll-interval", "1", "--wait-timeout", "1800",
+    ], cwd=ROOT, env=environment, check=True, capture_output=True, text=True)
+    print("\nCompleted local speech-to-text result:")
+    print(transcript.stdout, end="")
     print("\nVoxPipe is running at http://127.0.0.1:8080")
-    print("A local eSpeak speech sample was processed by the pinned Faster-Whisper model; no hosted STT provider was used.")
+    print("The transcript above was produced by the pinned local Faster-Whisper model; no hosted STT provider was used.")
+    print("Search transcript text with: PYTHONPATH=src python scripts/voxpipe_cli.py search 'your query'")
     print("Run python scripts/dev_quickstart.py down to stop containers while preserving local data.")
     return 0
 
