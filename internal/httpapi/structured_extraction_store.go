@@ -144,6 +144,7 @@ func (s *PostgresStore) CreateStructuredExtraction(
 	if err != nil {
 		return nil, err
 	}
+	delete(status, "result")
 	status["asset_id"] = assetID
 	status["language"] = language
 	return status, nil
