@@ -79,7 +79,7 @@ Job states: `pending`, `leased`, `completed`, `dead`, `cancelled`.
 | Index an immutable transcript revision | `transcript:index` |
 | Tenant-safe queue/worker aggregates | `operations:read` |
 | Request extraction for an immutable transcript revision | `transcript:extract` |
-| Read structured extraction state and evidence-backed result | `structured:read` |
+| Read structured extraction state and evidence-backed result | `structured:read` |\n| Request a bounded audio excerpt for an authorized evidence reference | `evidence:excerpt:read` |
 
 Asset and transcript responses intentionally omit tenant IDs and private storage references. Hybrid retrieval is optional and fails closed unless a local embedding model is explicitly provisioned and the tenant has an index for that model version.
 
@@ -114,3 +114,4 @@ curl --fail-with-body --silent --show-error \
 ```
 
 The result contains typed entities, events, topics, relations and action items, exact transcript evidence spans and provider/model provenance. A failed workflow returns only a bounded error code. Exact evidence validation binds claims to source text and word timing; it does not prove semantic truth or replace human review for high-impact decisions. See [structured intelligence architecture and local Ollama setup](../../docs/architecture/structured-intelligence.md).
+\n\n## 7. Request a bounded evidence audio excerpt\n\nUse the exact immutable evidence reference returned by a transcript/evidence workflow. Replace every placeholder in the JSON file with values from that reference; the quote must match the exact transcript text. The request never accepts a storage key, object path, tenant ID, host or URL.\n\n```json\n{\n  "evidence_reference": {\n    "schema_version": "1.0.0",\n    "transcript_id": "<transcript-uuid>",\n    "transcript_revision": 1,\n    "segment_id": "<segment-uuid>",\n    "start_char": 0,\n    "end_char": 12,\n    "quote": "<exact transcript text>"\n  },\n  "padding_before_ms": 250,\n  "padding_after_ms": 250,\n  "format": "wav"\n}\n```\n\nThe token must include `evidence:excerpt:read`. The response is a private, non-cacheable WAV or MP3 byte stream; save it directly rather than expecting a signed URL. Padding is bounded to 5 seconds on each side, and the server applies additional tenant, source-size, duration and concurrency limits. A `404` does not reveal cross-tenant references; expired or erased source media returns `410`. See [evidence resolution and excerpt access](../../docs/architecture/evidence-resolution.md).\n
