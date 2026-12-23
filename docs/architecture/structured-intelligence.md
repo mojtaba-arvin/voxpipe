@@ -58,10 +58,10 @@ Both API and worker must receive the same endpoint, model and immutable model-ve
 
 For host-local Ollama, explicitly allow only the Docker host bridge name with `VOXPIPE_STRUCTURED_LLM_TRUSTED_HTTP_HOSTS=host.docker.internal`. Other non-loopback HTTP endpoints are rejected; remote providers must use HTTPS and an explicitly configured API key. Redirects are not followed. No provider is contacted at import time or unless a tenant requests extraction.
 
-Example host setup:
+Example host setup (bind to the Docker-reachable host interface and restrict inbound access with the host firewall):
 
 ```sh
-ollama serve
+OLLAMA_HOST=0.0.0.0:11434 ollama serve
 ollama pull qwen2.5:3b
 curl -fsS http://127.0.0.1:11434/api/tags
 ```
