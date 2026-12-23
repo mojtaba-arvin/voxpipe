@@ -52,7 +52,6 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 		WHERE t.tenant_id=$1::uuid AND t.transcript_id=$2::uuid
 		  AND t.revision=$3 AND seg.segment_id=$4::uuid
 		LIMIT 1
-		FOR SHARE OF t, seg
 	`, tenantID, transcriptID, reference.TranscriptRevision, segmentID).Scan(
 		&assetID, &language, &provider, &model,
 		&modelVersion, &audioSHA256, &generatedAt,
