@@ -201,7 +201,7 @@ class OpenAICompatibleStructuredAdapter:
         if not 128<=max_output_tokens<=16384: raise ValueError("max_output_tokens must be between 128 and 16384")
         self.endpoint,self.model=endpoint.rstrip("/"),model
         self.api_key=api_key if api_key is not None else os.environ.get("VOXPIPE_LLM_API_KEY")
-        if not self.api_key and not is_loopback: raise ValueError("VOXPIPE_LLM_API_KEY or explicit api_key is required for remote providers")
+        if not self.api_key and not (is_loopback or trusted_internal_http): raise ValueError("VOXPIPE_LLM_API_KEY or explicit api_key is required for remote providers")
         self.model_version,self.prompt_version=model_version,prompt_version
         self.timeout_seconds,self.transport=timeout_seconds,transport
         self._opener = urllib.request.build_opener(_NoRedirect())
