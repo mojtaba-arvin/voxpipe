@@ -2705,7 +2705,7 @@
       "title": "Expose revision-bound evidence resolution API (issue #622)",
       "phase": 14,
       "priority": 110,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0087"
@@ -2720,7 +2720,8 @@
         "Cross-tenant and unauthorized references return a non-disclosing outcome; callers cannot distinguish a nonexistent source from a source owned by another tenant."
       ],
       "evidence": [
-        "Issue #622 is the focused implementation child of M2 tracking Issue #621."
+        "Issue #622 is actively being implemented on feat/issue-622-evidence-resolution-api.",
+        "Initial implementation adds the versioned EvidenceReference/EvidenceResolution contracts, tenant-authenticated resolver, exact-revision and source-state checks, and shared references on extraction/search producers; CI and PostgreSQL integration evidence are pending."
       ],
       "blocked_reason": null
     },
@@ -2753,7 +2754,7 @@
       "title": "chore(roadmap): remove aggregate-parent dependency deadlocks (issue #628)",
       "phase": 14,
       "priority": 112,
-      "status": "review",
+      "status": "done",
       "depends_on": [],
       "acceptance_criteria": [
         "No M2–M9 implementation child depends on its own aggregate parent.",
@@ -2764,7 +2765,9 @@
         "Aggregate parents remain incomplete until their children satisfy their acceptance criteria."
       ],
       "evidence": [
-        "PR #629 contains the M2–M9 aggregate-parent dependency correction, regression coverage, and execution-protocol clarification; exact-head CI is pending."
+        "PR #629 merged as 7bab67188a9fe75df37f07c76aecda2163ff7473; M2–M9 dependency edges, regression coverage, and execution-protocol clarification are on main.",
+        "Exact PR-head Repository Validate run 51391762735 succeeded on 0cb3881c16b15059c521ed22fe8598e8dc86d251.",
+        "Exact PR-head Runtime integration validation run 51391762728 succeeded on 0cb3881c16b15059c521ed22fe8598e8dc86d251."
       ],
       "blocked_reason": null
     }
