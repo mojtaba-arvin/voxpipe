@@ -125,6 +125,7 @@
           "maxLength": 64
         },
         "audio_track_index": {
+          "description": "Zero-based absolute stream index reported by ffprobe for the selected audio stream; it is not an ordinal among audio-only streams.",
           "type": "integer",
           "minimum": 0,
           "maximum": 31
