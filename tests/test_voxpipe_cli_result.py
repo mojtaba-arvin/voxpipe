@@ -19,8 +19,8 @@ class FakeClient:
         self.responses = list(responses)
         self.paths = []
 
-    def request(self, method, path):
-        self.paths.append((method, path))
+    def request(self, method, path, **kwargs):
+        self.paths.append((method, path, kwargs))
         value = self.responses.pop(0)
         if isinstance(value, Exception):
             raise value
