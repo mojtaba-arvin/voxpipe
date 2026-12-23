@@ -32,6 +32,7 @@ class StructuredWorkflowTests(unittest.TestCase):
         service = Mock()
         service.extract.return_value = object()
         repository = Mock()
+        repository.get.return_value = None
         repository.create_or_get.return_value = {
             "extraction_id": WORKFLOW,
             "result": {
@@ -55,6 +56,27 @@ class StructuredWorkflowTests(unittest.TestCase):
             },
         })
         self.assertNotIn("transcript_text", result)
+
+
+    def test_handler_reuses_persisted_result_without_duplicate_provider_call(self):
+        source = Mock()
+        service = Mock()
+        repository = Mock()
+        repository.get.return_value = {
+            "extraction_id": WORKFLOW,
+            "result": {
+                "asset_id": ASSET, "transcript_id": TRANSCRIPT, "transcript_revision": 1,
+                "entities": [], "events": [], "topics": [], "relations": [], "action_items": [],
+            },
+        }
+        handler = StructuredExtractionWorkflowHandler(
+            source=source, service=service, repository=repository,
+        )
+        result = handler(self._context())
+        source.load.assert_not_called()
+        service.extract.assert_not_called()
+        repository.create_or_get.assert_not_called()
+        self.assertEqual(result["extraction_id"], WORKFLOW)
 
     def test_handler_rejects_untrusted_or_unexpected_step_references(self):
         handler = StructuredExtractionWorkflowHandler(
