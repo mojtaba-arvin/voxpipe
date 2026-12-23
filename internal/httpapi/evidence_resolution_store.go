@@ -33,9 +33,9 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 	}
 	defer tx.Rollback(ctx)
 
-	// Share the same tenant-wide destructive-boundary lock used by retention,
-	// erasure and legal-hold writers. This keeps source validation stable until
-	// the response has been fully resolved.
+	// Share the tenant-wide destructive-boundary lock first. Once the source
+	// session is known, also acquire the matching session and asset locks before
+	// taking row locks, using the erasure guard's tenant/session/asset order.
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", tenantID+":tenant"); err != nil {
 		return nil, err
 	}
@@ -74,13 +74,39 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 		SELECT session_id::text FROM ingestion_sessions
 		WHERE tenant_id=$1::uuid AND payload->>'asset_id'=$2
 		ORDER BY updated_at DESC LIMIT 1
-		FOR SHARE
 	`, tenantID, assetID).Scan(&sessionID)
 	if errors.Is(err, pgx.ErrNoRows) || sessionID == "" {
 		return nil, ErrEvidenceUnavailable
 	}
 	if err != nil {
 		return nil, err
+	}
+
+	// Match the erasure guard's lock hierarchy. Acquire advisory locks before
+	// row locks so an erasure worker cannot delete the object during resolution.
+	for _, lockKey := range []string{
+		tenantID + ":session:" + sessionID,
+		tenantID + ":asset:" + assetID,
+	} {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", lockKey); err != nil {
+			return nil, err
+		}
+	}
+
+	var sessionAssetID string
+	err = tx.QueryRow(ctx, `
+		SELECT payload->>'asset_id' FROM ingestion_sessions
+		WHERE tenant_id=$1::uuid AND session_id=$2::uuid
+		FOR SHARE
+	`, tenantID, sessionID).Scan(&sessionAssetID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrEvidenceUnavailable
+	}
+	if err != nil {
+		return nil, err
+	}
+	if sessionAssetID != assetID {
+		return nil, ErrEvidenceUnavailable
 	}
 
 	var assetPayload []byte

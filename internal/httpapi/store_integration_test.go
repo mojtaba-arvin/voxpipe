@@ -171,6 +171,79 @@ func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t 
 		t.Fatalf("unexpected word time range: %#v", timeRange)
 	}
 
+	// Simulate the retention/erasure worker's session-level advisory guard.
+	// Resolution must wait for both the session and asset deletion locks.
+	guardConn, err := store.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantLockKey := tenantID + ":tenant"
+	sessionLockKey := tenantID + ":session:" + sessionID
+	assetLockKey := tenantID + ":asset:" + assetID
+	tenantLockHeld, sessionLockHeld, assetLockHeld := false, false, false
+	defer func() {
+		if assetLockHeld {
+			_, _ = guardConn.Exec(context.Background(), "SELECT pg_advisory_unlock(hashtextextended($1, 0))", assetLockKey)
+		}
+		if sessionLockHeld {
+			_, _ = guardConn.Exec(context.Background(), "SELECT pg_advisory_unlock(hashtextextended($1, 0))", sessionLockKey)
+		}
+		if tenantLockHeld {
+			_, _ = guardConn.Exec(context.Background(), "SELECT pg_advisory_unlock_shared(hashtextextended($1, 0))", tenantLockKey)
+		}
+		guardConn.Release()
+	}()
+	if _, err := guardConn.Exec(ctx, "SELECT pg_advisory_lock_shared(hashtextextended($1, 0))", tenantLockKey); err != nil {
+		t.Fatal(err)
+	}
+	tenantLockHeld = true
+	if _, err := guardConn.Exec(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 0))", sessionLockKey); err != nil {
+		t.Fatal(err)
+	}
+	sessionLockHeld = true
+	if _, err := guardConn.Exec(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 0))", assetLockKey); err != nil {
+		t.Fatal(err)
+	}
+	assetLockHeld = true
+
+	guardResolveCtx, guardResolveCancel := context.WithTimeout(ctx, 5*time.Second)
+	defer guardResolveCancel()
+	guardResolveDone := make(chan error, 1)
+	go func() {
+		_, resolveErr := store.ResolveEvidence(guardResolveCtx, tenantID, reference)
+		guardResolveDone <- resolveErr
+	}()
+	select {
+	case resolveErr := <-guardResolveDone:
+		t.Fatalf("evidence resolution completed while the erasure session lock was held: %v", resolveErr)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if _, err := guardConn.Exec(ctx, "SELECT pg_advisory_unlock(hashtextextended($1, 0))", sessionLockKey); err != nil {
+		t.Fatal(err)
+	}
+	sessionLockHeld = false
+	select {
+	case resolveErr := <-guardResolveDone:
+		t.Fatalf("evidence resolution completed while the erasure asset lock was held: %v", resolveErr)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if _, err := guardConn.Exec(ctx, "SELECT pg_advisory_unlock(hashtextextended($1, 0))", assetLockKey); err != nil {
+		t.Fatal(err)
+	}
+	assetLockHeld = false
+	if _, err := guardConn.Exec(ctx, "SELECT pg_advisory_unlock_shared(hashtextextended($1, 0))", tenantLockKey); err != nil {
+		t.Fatal(err)
+	}
+	tenantLockHeld = false
+	select {
+	case resolveErr := <-guardResolveDone:
+		if resolveErr != nil {
+			t.Fatalf("evidence resolution should resume after the erasure guard releases: %v", resolveErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("evidence resolution did not resume after the erasure guard released")
+	}
+
 	fullSegmentReference := EvidenceReference{
 		SchemaVersion: "1.0.0", TranscriptID: transcriptID, TranscriptRevision: 1,
 		SegmentID: segmentID, StartChar: 0, EndChar: 9, Quote: "سلام جلسه",
