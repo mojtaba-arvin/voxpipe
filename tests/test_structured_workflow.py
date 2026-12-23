@@ -78,6 +78,25 @@ class StructuredWorkflowTests(unittest.TestCase):
         repository.create_or_get.assert_not_called()
         self.assertEqual(result["extraction_id"], WORKFLOW)
 
+
+    def test_handler_rejects_reused_key_for_a_different_source(self):
+        repository = Mock()
+        repository.get.return_value = {
+            "extraction_id": WORKFLOW,
+            "result": {
+                "asset_id": ASSET, "transcript_id": TRANSCRIPT,
+                "transcript_revision": 9,
+                "entities": [], "events": [], "topics": [], "relations": [], "action_items": [],
+            },
+        }
+        handler = StructuredExtractionWorkflowHandler(
+            source=Mock(), service=Mock(), repository=repository,
+        )
+        with self.assertRaises(WorkflowHandlerError) as raised:
+            handler(self._context())
+        self.assertEqual(raised.exception.code, "STRUCTURED_IDEMPOTENCY_CONFLICT")
+        self.assertFalse(raised.exception.retryable)
+
     def test_handler_rejects_untrusted_or_unexpected_step_references(self):
         handler = StructuredExtractionWorkflowHandler(
             source=Mock(), service=Mock(), repository=Mock(),
