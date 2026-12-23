@@ -126,7 +126,7 @@ class StructuredExtractionWorkflowHandler:
         adapter = OpenAICompatibleStructuredAdapter(
             endpoint=endpoint,
             model=model,
-            api_key=env.get("VOXPIPE_STRUCTURED_LLM_API_KEY") or None,
+            api_key=env.get("VOXPIPE_STRUCTURED_LLM_API_KEY") or "",
             model_version=model_version,
             prompt_version=env.get("VOXPIPE_STRUCTURED_LLM_PROMPT_VERSION", "structured-fa-v17"),
             timeout_seconds=float(env.get("VOXPIPE_STRUCTURED_LLM_TIMEOUT_SECONDS", "45")),
