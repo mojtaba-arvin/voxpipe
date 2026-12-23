@@ -2223,6 +2223,485 @@
         "2026-12-23: PR #596 merged to protected main at f7f97426ea1bdb40c982184906eb547fe34bf47a; Issue #594 closed as completed. Exact PR-head Repository Validate #51311159750, Runtime Integration #51311159783, S3 smoke #51311159784, and local Ollama structured extraction smoke #51311159782 all passed. Post-merge main validation is running separately."
       ],
       "blocked_reason": null
+    },
+    {
+      "id": "VP-0088",
+      "title": "chore(roadmap): reconcile audio intelligence architecture roadmap and backlog (issue #599)",
+      "phase": 13,
+      "priority": 88,
+      "status": "review",
+      "depends_on": [
+        "VP-0087"
+      ],
+      "acceptance_criteria": [
+        "The architecture document is merged from a branch whose name includes this real issue number and whose exact PR head passes all required repository checks.",
+        "The capability matrix distinguishes implemented, partial, missing, and deferred capabilities using source and test evidence.",
+        "Audio Intelligence M0–M9 milestones exist with descriptions and do not overwrite or repurpose legacy milestones.",
+        "Each active milestone has one tracking issue and focused implementation issues; M1 reuses #594.",
+        "Every new issue has an observable outcome, bounded scope, testable acceptance criteria, verification method, dependency links, and a software/release/optional completion boundary.",
+        "`planning/WORK_ITEMS.json` contains the new actionable work items and exact issue references; existing completed/cancelled items remain unchanged.",
+        "No duplicate or previously rejected human-data/production gates are reintroduced.",
+        "All new milestone, label, and issue records are read back through the central Gateway."
+      ],
+      "evidence": [
+        "Issue #599 is the M0 architecture and executable-backlog baseline; implementation is under PR #600.",
+        "Exact PR-head Repository Validate run #51331234770 and Runtime Integration run #51331234950 passed on 669b0bd57e8a49d59cb56a6eb3e3e7172e02b922. Architecture status reconciliation and exact-head reruns remain required before done."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0089",
+      "title": "feat(evidence): deliver evidence resolution and audio source navigation (issue #621)",
+      "phase": 14,
+      "priority": 89,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0087"
+      ],
+      "acceptance_criteria": [
+        "Every supported evidence reference resolves to the exact immutable source/transcript revision and a documented timebase.",
+        "Segment, word, and time-range references are validated and bounded by the source media duration.",
+        "Audio excerpt access is authenticated, tenant-scoped, bounded by duration/size, and never returns a permanent public object URL.",
+        "Expired, erased, unavailable, malformed, and cross-tenant references return explicit safe outcomes without leaking source existence or content.",
+        "Provenance identifies source asset digest, transcript revision, processing run, and evidence-validation state.",
+        "Retention and hard-erasure lifecycle changes invalidate or deny stale evidence references deterministically.",
+        "Contract, API, authorization, audit, and PostgreSQL/RLS tests cover success and failure paths.",
+        "OpenAPI, client-facing documentation, and examples describe the contract and its limitations."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0090",
+      "title": "feat(conversation): deliver overlap-aware conversation timeline (issue #601)",
+      "phase": 15,
+      "priority": 90,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0089",
+        "VP-0021",
+        "VP-0024"
+      ],
+      "acceptance_criteria": [
+        "Timeline intervals are monotonic within each stream but may overlap across speakers.",
+        "Speaker identity uncertainty and unknown-speaker states are explicit.",
+        "Pause, interruption and response-latency values include units, source interval references and derivation metadata.",
+        "Synthetic fixtures cover overlap, interruption, silence, single-speaker and unknown-speaker cases.",
+        "No emotion, intent or personality inference is implied by temporal annotations."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0091",
+      "title": "feat(speech): expose measurable speech-assessment evidence (issue #602)",
+      "phase": 16,
+      "priority": 91,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0021",
+        "VP-0024"
+      ],
+      "acceptance_criteria": [
+        "Each feature has a versioned schema, unit, interval scope, derivation and confidence/availability semantics.",
+        "Unsupported or low-quality audio produces an explicit unavailable/abstain result rather than fabricated values.",
+        "No universal language-independent fluency/proficiency score is introduced.",
+        "Feature outputs retain transcript/audio revision provenance.",
+        "Tests cover noise, silence, short clips, language limitations and deterministic synthetic signals."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0092",
+      "title": "feat(retrieval): complete reproducible evidence-aware retrieval lifecycle (issue #603)",
+      "phase": 17,
+      "priority": 92,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0089",
+        "VP-0087"
+      ],
+      "acceptance_criteria": [
+        "Every query is attributable to an immutable index generation and model/provider version.",
+        "Generation activation is atomic; failed builds do not replace the active generation.",
+        "Tenant and metadata filters are applied before candidate ranking and cannot leak cross-tenant results.",
+        "Rebuild, rollback, deletion and retention/erasure behavior are deterministic and tested.",
+        "Results preserve source transcript revision and evidence references.",
+        "Human-judged relevance data is optional/non-gating; technical benchmarks use reproducible authorized fixtures."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0093",
+      "title": "chore(sdk): establish typed client generation and integration contract (issue #604)",
+      "phase": 18,
+      "priority": 93,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0089",
+        "VP-0092"
+      ],
+      "acceptance_criteria": [
+        "An ADR records supported client languages and the evidence for each selection.",
+        "Generated/manual client boundaries and regeneration process are documented and reproducible.",
+        "Typed errors, auth, timeout/retry and pagination behavior are specified.",
+        "A conformance suite validates request/response compatibility against the versioned API.",
+        "No speculative language SDK is added without demonstrated demand."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0094",
+      "title": "feat(events): deliver secure asynchronous event notifications (issue #605)",
+      "phase": 19,
+      "priority": 94,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0034"
+      ],
+      "acceptance_criteria": [
+        "Event types, schema versions and compatibility rules are documented.",
+        "Subscription create/update/disable/delete operations are tenant-scoped and auditable.",
+        "Signatures are verifiable, timestamped and replay-resistant.",
+        "Callback URL validation prevents private/link-local/metadata destinations and unsafe redirects.",
+        "Delivery retries are durable, bounded and observable; terminal failures are recoverable.",
+        "Polling remains available when webhook delivery is unavailable."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0095",
+      "title": "feat(streaming): deliver a versioned real-time speech streaming foundation (issue #606)",
+      "phase": 20,
+      "priority": 95,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0034"
+      ],
+      "acceptance_criteria": [
+        "Protocol and event schemas are versioned and documented.",
+        "Duplicate/out-of-order chunks are detected deterministically.",
+        "Client cancellation and session expiry release resources.",
+        "Reconnect behavior defines whether a session resumes or restarts; no silent transcript corruption.",
+        "Backpressure and overload return explicit retryable/non-retryable states.",
+        "Latency benchmarks report percentiles and workload assumptions."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0096",
+      "title": "test(runtime): qualify multi-tenant capacity, fairness and recovery behavior (issue #607)",
+      "phase": 21,
+      "priority": 96,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0092",
+        "VP-0094",
+        "VP-0095"
+      ],
+      "acceptance_criteria": [
+        "Benchmark scenarios and resource assumptions are versioned and reproducible in CI or a documented controlled runner.",
+        "Results report p50/p95/p99 latency, throughput, queue wait, resource use and per-tenant fairness.",
+        "Overload and provider failure return bounded, observable outcomes without unbounded queue growth.",
+        "Recovery tests cover cancellation, retry exhaustion and return to steady state.",
+        "Thresholds distinguish deterministic software regressions from environment-specific capacity claims.",
+        "Operator/deployment evidence is explicitly non-blocking for software completion unless a deployment owner and target are approved."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0097",
+      "title": "feat(conversation): define overlap-aware speaker-turn timeline contract (issue #608)",
+      "phase": 15,
+      "priority": 97,
+      "status": "planned",
+      "depends_on": [
+        "VP-0090",
+        "VP-0021",
+        "VP-0024"
+      ],
+      "acceptance_criteria": [
+        "Intervals are non-negative, bounded by media duration and validated using the documented timebase.",
+        "Overlap is represented explicitly and is not flattened or reordered to remove concurrency.",
+        "Speaker identity remains conversation-local; unknown/unassigned speakers are first-class.",
+        "Every turn links to source segment/word evidence and an immutable transcript revision.",
+        "Invalid, missing or uncertain timestamps produce explicit validation states.",
+        "Schema compatibility and versioning rules are documented."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0098",
+      "title": "feat(speech): expose measurable fluency and pronunciation features (issue #609)",
+      "phase": 16,
+      "priority": 98,
+      "status": "planned",
+      "depends_on": [
+        "VP-0091",
+        "VP-0097"
+      ],
+      "acceptance_criteria": [
+        "Each feature defines unit, interval, derivation, normalization and confidence/availability semantics.",
+        "Unsupported languages, short clips and low-quality audio return explicit unavailable/abstain states.",
+        "No demographic/biometric judgment or universal language-independent proficiency score is introduced.",
+        "Feature outputs link to source intervals and immutable transcript revisions.",
+        "Tests cover silence, noise, short clips, missing alignment and deterministic synthetic signals."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0099",
+      "title": "test(speech): add assessment feature conformance and evidence protocol (issue #610)",
+      "phase": 16,
+      "priority": 99,
+      "status": "planned",
+      "depends_on": [
+        "VP-0091",
+        "VP-0098"
+      ],
+      "acceptance_criteria": [
+        "Protocol records feature version, input profile, language, source revision, sample count and environment.",
+        "Synthetic fixtures validate deterministic calculations but are not described as natural-speech quality evidence.",
+        "Read-speech results are scoped to their dataset and never generalized to natural conversation.",
+        "Unsupported features/languages are reported as unavailable, not scored.",
+        "No human-labelled corpus is a release blocker unless separately approved and available."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0100",
+      "title": "feat(conversation): expose pause interruption and response-latency annotations (issue #611)",
+      "phase": 15,
+      "priority": 100,
+      "status": "planned",
+      "depends_on": [
+        "VP-0090",
+        "VP-0097",
+        "VP-0089"
+      ],
+      "acceptance_criteria": [
+        "Every annotation identifies its algorithm/version, source transcript revision and source interval.",
+        "Pause duration and response latency have explicit time units and documented edge rules.",
+        "Overlap, interruption, silence, missing speaker and short-clip cases are deterministic.",
+        "Ambiguous adjacency returns unavailable/abstain rather than fabricated response latency.",
+        "Tenant authorization and evidence-navigation links are enforced on every query.",
+        "No natural-conversation accuracy claim is made from synthetic fixtures alone."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0101",
+      "title": "feat(retrieval): add immutable index-generation lifecycle and reindexing (issue #612)",
+      "phase": 17,
+      "priority": 101,
+      "status": "planned",
+      "depends_on": [
+        "VP-0092",
+        "VP-0087",
+        "VP-0089"
+      ],
+      "acceptance_criteria": [
+        "Generation identity is immutable and uniquely binds source/model/config versions.",
+        "Build and validation are isolated from the active generation.",
+        "Activation and rollback are atomic and idempotent.",
+        "Failed/partial generations cannot become query-visible.",
+        "Retention/erasure invalidates or rebuilds affected generations deterministically.",
+        "Rebuild and rollback tests prove no cross-generation contamination."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0102",
+      "title": "feat(retrieval): add evidence-aware entity filters and secure hybrid ranking (issue #613)",
+      "phase": 17,
+      "priority": 102,
+      "status": "planned",
+      "depends_on": [
+        "VP-0092",
+        "VP-0087",
+        "VP-0089"
+      ],
+      "acceptance_criteria": [
+        "Tenant scope is derived from verified identity and enforced before candidate exposure.",
+        "Entity filters are typed, validated and versioned; unsupported filters fail explicitly.",
+        "Hybrid ranking preserves deterministic filter semantics across lexical and semantic paths.",
+        "Every returned claim/result preserves source revision and evidence references.",
+        "Cross-tenant negative tests cover query, cache, index and evidence expansion paths.",
+        "Semantic-provider absence does not break lexical fallback."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0103",
+      "title": "test(retrieval): add reproducible latency and ranking conformance benchmarks (issue #614)",
+      "phase": 17,
+      "priority": 103,
+      "status": "planned",
+      "depends_on": [
+        "VP-0092",
+        "VP-0101",
+        "VP-0102"
+      ],
+      "acceptance_criteria": [
+        "Benchmark input manifest and execution environment are versioned.",
+        "Repeated runs produce comparable, machine-readable aggregate output.",
+        "Latency and resource metrics are separated from task-quality metrics.",
+        "Synthetic fixtures are not described as real-world relevance evidence.",
+        "No human assessor or private relevance dataset is required for repository software completion."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0104",
+      "title": "chore(sdk): define demand-based typed client generation and conformance policy (issue #615)",
+      "phase": 18,
+      "priority": 104,
+      "status": "planned",
+      "depends_on": [
+        "VP-0093",
+        "VP-0089",
+        "VP-0092"
+      ],
+      "acceptance_criteria": [
+        "An ADR records selected languages and evidence for each selection.",
+        "Generated artifacts can be recreated deterministically from the pinned contract.",
+        "Typed errors and retry/idempotency behavior are consistent with server semantics.",
+        "Each selected client passes the same request/response conformance suite.",
+        "No speculative language SDK is added without demonstrated consumer demand.",
+        "End-to-end examples cover ingestion, transcript, extraction, evidence and search using local/test configuration."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0105",
+      "title": "feat(events): add signed tenant-scoped webhook subscriptions (issue #616)",
+      "phase": 19,
+      "priority": 105,
+      "status": "planned",
+      "depends_on": [
+        "VP-0094"
+      ],
+      "acceptance_criteria": [
+        "Subscription lifecycle is tenant-scoped and auditable.",
+        "Signature format, canonicalization, key rotation and verification are documented.",
+        "Replay and stale timestamp attempts are rejected deterministically.",
+        "Private, loopback, link-local, metadata and unsafe redirect destinations are blocked.",
+        "Secret material is never returned after creation or logged.",
+        "Event schema versions and backward compatibility are explicit."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0106",
+      "title": "feat(events): add durable delivery retries and dead-letter handling (issue #617)",
+      "phase": 19,
+      "priority": 106,
+      "status": "planned",
+      "depends_on": [
+        "VP-0094",
+        "VP-0105",
+        "VP-0034"
+      ],
+      "acceptance_criteria": [
+        "Delivery intent survives process restart and worker reassignment.",
+        "Retries are bounded and use deterministic idempotency semantics.",
+        "Duplicate callbacks are detectable by event ID and delivery ID.",
+        "Terminal failures enter a recoverable dead-letter state with reason codes.",
+        "Replay requires tenant authorization and produces an auditable new attempt.",
+        "Queue depth, oldest age, retry count and terminal failure metrics are available."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0107",
+      "title": "feat(streaming): define versioned real-time session and chunk protocol (issue #618)",
+      "phase": 20,
+      "priority": 107,
+      "status": "planned",
+      "depends_on": [
+        "VP-0095",
+        "VP-0034"
+      ],
+      "acceptance_criteria": [
+        "Session and chunk schemas are versioned and documented.",
+        "Duplicate and out-of-order chunks are rejected or reconciled deterministically.",
+        "Partial hypotheses are distinguishable from immutable final transcript revisions.",
+        "Session cancellation/expiry releases provider and storage resources.",
+        "Reconnect behavior cannot silently duplicate or lose transcript segments.",
+        "Chunk size, duration and concurrent-session limits are explicit."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0108",
+      "title": "feat(streaming): implement bounded backpressure reconnect and latency conformance (issue #619)",
+      "phase": 20,
+      "priority": 108,
+      "status": "planned",
+      "depends_on": [
+        "VP-0095",
+        "VP-0107",
+        "VP-0034"
+      ],
+      "acceptance_criteria": [
+        "Buffer and session limits are configurable and enforced before unbounded allocation.",
+        "Slow consumers trigger explicit backpressure rather than memory growth.",
+        "Cancellation propagates to provider work and releases resources.",
+        "Reconnect/resume behavior follows the protocol contract and is idempotent.",
+        "Benchmarks report p50/p95/p99 latency, throughput, queue wait and workload profile.",
+        "Performance claims are limited to measured environments and fixtures."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0109",
+      "title": "test(runtime): add multi-tenant capacity and fairness benchmarks (issue #620)",
+      "phase": 21,
+      "priority": 109,
+      "status": "planned",
+      "depends_on": [
+        "VP-0096",
+        "VP-0092",
+        "VP-0094",
+        "VP-0095"
+      ],
+      "acceptance_criteria": [
+        "Workload manifests are versioned and reproducible.",
+        "Measurements distinguish queue wait, provider time and total request latency.",
+        "Per-tenant fairness and noisy-neighbor behavior are measured under mixed workloads.",
+        "Overload returns explicit bounded responses; no unbounded queue or memory growth occurs.",
+        "Failure and cancellation tests prove resource cleanup and return to steady state.",
+        "CI thresholds cover deterministic regressions; environment-specific capacity claims remain separately labelled.",
+        "No private user data or raw audio/transcripts are embedded in benchmark artifacts."
+      ],
+      "evidence": [],
+      "blocked_reason": null
     }
   ]
 }
