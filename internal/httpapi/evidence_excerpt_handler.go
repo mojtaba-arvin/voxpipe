@@ -322,16 +322,6 @@ func estimatedExcerptBytes(durationMS int64, format string) int64 {
 	}
 }
 
-type contextReader struct {
-	ctx context.Context
-	reader io.Reader
-}
-
-func (r *contextReader) Read(buffer []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil { return 0, err }
-	return r.reader.Read(buffer)
-}
-
 func allowedExcerptCodec(codec string) bool {
 	switch strings.ToLower(strings.TrimSpace(codec)) {
 	case "aac", "alac", "amr_nb", "amr_wb", "flac", "mp3", "opus", "pcm_alaw",
