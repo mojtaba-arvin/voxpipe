@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: VoxPipe Consumer API
-  version: 1.5.0
-  description: Versioned, authenticated API for independent audio ingestion, durable processing status, asset metadata, transcript search, and optional local hybrid retrieval. Tenant identity is derived from the verified bearer principal. VoxPipe does not own end-user accounts, devices, billing, or product recording-library workflows.
+  version: 1.6.0
+  description: Versioned, authenticated API for independent audio ingestion, durable processing, transcript retrieval/search, evidence-grounded structured extraction, and optional local hybrid retrieval. Tenant identity is derived from the verified bearer principal. VoxPipe does not own end-user accounts, devices, billing, or product recording-library workflows.
 servers:
   - url: https://api.example.invalid
 security:
@@ -328,6 +328,81 @@ paths:
           $ref: '#/components/responses/InvalidRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/transcripts/{transcript_id}/extractions:
+    post:
+      operationId: createStructuredExtraction
+      x-required-scope: transcript:extract
+      summary: Enqueue evidence-grounded extraction for an immutable transcript revision
+      description: Creates one idempotent PostgreSQL-backed workflow per tenant/transcript/revision. A compatible structured provider must be explicitly configured on the API and worker before requests are accepted. Transcript text is not stored in the workflow journal.
+      parameters:
+        - name: transcript_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision:
+                  type: integer
+                  minimum: 1
+      responses:
+        '202':
+          description: Durable extraction workflow accepted; poll extraction_id for completion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredExtractionStatus'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Structured extraction provider is not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/extractions/{extraction_id}:
+    get:
+      operationId: getStructuredExtraction
+      x-required-scope: structured:read
+      summary: Retrieve structured extraction state and completed result
+      parameters:
+        - name: extraction_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Tenant-scoped workflow state; completed includes claims, evidence and provenance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredExtractionStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
   /v1/transcripts/search:
     get:
       operationId: searchTranscriptSegments
@@ -1367,6 +1442,30 @@ components:
             object_storage:
               type: string
               enum: [ready, not_ready]
+    StructuredExtractionStatus:
+      type: object
+      additionalProperties: false
+      required: [extraction_id, transcript_id, revision, state]
+      properties:
+        extraction_id:
+          type: string
+          format: uuid
+        transcript_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        state:
+          type: string
+          enum: [pending, running, waiting_approval, completed, failed, cancelled]
+        error_code:
+          type: string
+          maxLength: 64
+        result:
+          type: object
+          description: Evidence-grounded structured intelligence v1 result; present only when completed.
+          additionalProperties: true
     Error:
       type: object
       additionalProperties: false
