@@ -106,6 +106,7 @@ class LocalHybridRetrievalRuntime:
                     "revision": hit.candidate.revision,
                     "asset_id": hit.candidate.asset_id,
                     "segment_id": hit.candidate.segment_id,
+                    "evidence_reference": hit.candidate.evidence_reference,
                     "start_ms": hit.candidate.start_ms,
                     "end_ms": hit.candidate.end_ms,
                     "text": hit.candidate.text,
