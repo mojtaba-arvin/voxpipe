@@ -1534,6 +1534,9 @@ components:
       type: object
       additionalProperties: false
       required: [schema_version, transcript_id, transcript_revision, segment_id, start_char, end_char, quote]
+      dependentRequired:
+        word_start_index: [word_end_index]
+        word_end_index: [word_start_index]
       properties:
         schema_version: {type: string, const: "1.0.0"}
         transcript_id: {type: string, format: uuid}
@@ -1573,7 +1576,27 @@ components:
           required: [asset_id, audio_sha256, transcript_id, transcript_revision, language, provider, model, generated_at]
           properties:
             asset_id: {type: string, format: uuid}
-            audio_sha256: {type: string, pattern: '^[a-f0-9]{64}    InvalidRequest:
+            audio_sha256:
+              type: string
+              pattern: '^[a-f0-9]{64}$'
+            transcript_id: {type: string, format: uuid}
+            transcript_revision: {type: integer, minimum: 1}
+            language: {type: string, minLength: 2, maxLength: 35}
+            provider: {type: string, minLength: 1, maxLength: 128}
+            model: {type: string, minLength: 1, maxLength: 256}
+            model_version: {type: string, maxLength: 128}
+            generated_at: {type: string, format: date-time}
+        time_range:
+          type: object
+          additionalProperties: false
+          required: [start_ms, end_ms, interval, timebase]
+          properties:
+            start_ms: {type: integer, minimum: 0}
+            end_ms: {type: integer, minimum: 1}
+            interval: {type: string, const: half_open}
+            timebase: {type: string, const: milliseconds}
+  responses:
+    InvalidRequest:
       description: Request validation failed
       content:
         application/json:
