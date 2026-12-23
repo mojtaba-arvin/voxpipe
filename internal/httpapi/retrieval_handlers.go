@@ -66,6 +66,7 @@ func (s *Server) hybridSearch(w http.ResponseWriter, r *http.Request) {
 		writeRetrievalError(w, err)
 		return
 	}
+	attachRetrievalEvidenceReferences(result)
 	writeJSON(w, http.StatusOK, result)
 }
 
