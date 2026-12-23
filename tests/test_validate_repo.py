@@ -120,7 +120,7 @@ class ValidateRepoTests(unittest.TestCase):
         capabilities = valid_gateway_capabilities().replace("`issues:write`", "`issues:read`")
         result = self.run_validator(valid_ledger(), gateway_capabilities=capabilities)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Gateway capability catalog is stale or incomplete", result.stderr)
+        self.assertIn("Gateway permission map does not match", result.stderr)
 
     def test_rejects_extra_gateway_permission(self) -> None:
         capabilities = valid_gateway_capabilities().replace(
