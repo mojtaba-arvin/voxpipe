@@ -20,7 +20,7 @@ def main() -> int:
         "TENANT_ID": tenant,
         "VOXPIPE_API_TOKEN": token,
         "API_TOKEN_HASHES": hashlib.sha256(token.encode("utf-8")).hexdigest()
-        + f":{tenant}:ingestion:read,ingestion:write,transcript:read",
+        + f":{tenant}:ingestion:read,ingestion:write,transcript:read,evidence:excerpt:read",
         "VOXPIPE_S3_BUCKET": "voxpipe-staging-e2e",
         "VOXPIPE_S3_RECOVERY_BUCKET": "voxpipe-version-recovery-e2e",
         "VOXPIPE_S3_STAGING_LIFECYCLE_DAYS": "90",
@@ -40,6 +40,8 @@ def main() -> int:
         "VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY": secrets.token_hex(20),
         "VOXPIPE_S3_ACCESS_KEY_ID": "voxpipe-worker",
         "VOXPIPE_S3_SECRET_ACCESS_KEY": secrets.token_hex(20),
+        "VOXPIPE_S3_AUDIO_READ_ACCESS_KEY_ID": "voxpipe-api-audio-read",
+        "VOXPIPE_S3_AUDIO_READ_SECRET_ACCESS_KEY": secrets.token_hex(20),
         "VOXPIPE_S3_AUDIT_ACCESS_KEY_ID": "voxpipe-audit",
         "VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY": secrets.token_hex(20),
         "VOXPIPE_S3_SERVER_SIDE_ENCRYPTION": "AES256",
@@ -64,6 +66,7 @@ def main() -> int:
             "SILO_ROOT_SECRET_ACCESS_KEY",
             "VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY",
             "VOXPIPE_S3_SECRET_ACCESS_KEY",
+            "VOXPIPE_S3_AUDIO_READ_SECRET_ACCESS_KEY",
             "VOXPIPE_S3_AUDIT_SECRET_ACCESS_KEY",
         )
         for key in secret_keys:
