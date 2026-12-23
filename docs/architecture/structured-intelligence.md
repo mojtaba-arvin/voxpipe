@@ -55,6 +55,8 @@ Both API and worker must receive the same endpoint, model and immutable model-ve
 - `VOXPIPE_STRUCTURED_LLM_ENDPOINT`: OpenAI-compatible base URL, e.g. `http://host.docker.internal:11434/v1` for Ollama on the Docker host.
 - `VOXPIPE_STRUCTURED_LLM_MODEL`: exact model identifier accepted by the provider.
 - `VOXPIPE_STRUCTURED_LLM_MODEL_VERSION`: immutable model digest/version recorded with every result.
+- `VOXPIPE_STRUCTURED_LLM_API_KEY`: required only for an explicitly configured remote HTTPS provider; it is passed to the worker only and is never required for local Ollama.
+- `VOXPIPE_STRUCTURED_LLM_TIMEOUT_SECONDS`: per-call timeout from 1–120 seconds (default 120); worker leases are heartbeated during inference.
 
 For host-local Ollama, explicitly allow only the Docker host bridge name with `VOXPIPE_STRUCTURED_LLM_TRUSTED_HTTP_HOSTS=host.docker.internal`. Other non-loopback HTTP endpoints are rejected; remote providers must use HTTPS and an explicitly configured API key. Redirects are not followed. No provider is contacted at import time or unless a tenant requests extraction.
 
