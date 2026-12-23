@@ -2244,7 +2244,7 @@
         "All new milestone, label, and issue records are read back through the central Gateway."
       ],
       "evidence": [
-        "Issue #599 M0 architecture and executable-backlog baseline merged to protected main by PR #624 as 5bc34408cc7c1267bfaefcb4f8f53a522a7017e9.",
+        "Issue #599 M0 architecture and executable-backlog baseline merged to protected main by PR #624 from issue-linked branch docs/issue-599-audio-intelligence-roadmap as 5bc34408cc7c1267bfaefcb4f8f53a522a7017e9.",
         "Exact PR-head Repository Validate #51378580573 and Runtime Integration #51378581029 passed on 14491737c54d1123e4caffd2373694efbe17785a.",
         "Gateway GH-022 qualification #13574 returned GATEWAY_INSTANCE_QUALIFIED for Gateway commit 3a4c433942f0f35d253efb3114a7ec351d3f075b, Skill 0.2.0, target repository 1463542177, and installation 189590100.",
         "Gateway read-backs completed successfully for M0-M9 milestones (#13613), repository labels (#13614), and the issue inventory (#13615).",
