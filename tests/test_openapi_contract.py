@@ -73,7 +73,7 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
 
     def test_consumer_contract_version_and_authentication_boundaries(self) -> None:
         self.assertEqual(self.spec["openapi"], "3.1.0")
-        self.assertEqual(self.spec["info"]["version"], "1.5.0")
+        self.assertEqual(self.spec["info"]["version"], "1.6.0")
         self.assertEqual(self.spec["security"], [{"bearerAuth": []}])
         self.assertEqual(
             self.spec["paths"]["/health/live"]["get"]["security"], []
@@ -101,6 +101,8 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             ("/v1/retrieval/hybrid-search", "post"): "transcript:read",
             ("/v1/transcripts/{transcript_id}/index", "post"): "transcript:index",
             ("/v1/operations/ingestion/summary", "get"): "operations:read",
+            ("/v1/transcripts/{transcript_id}/extractions", "post"): "transcript:extract",
+            ("/v1/extractions/{extraction_id}", "get"): "structured:read",
         }
         for (path, method), scope in expected_scopes.items():
             self.assertEqual(self.spec["paths"][path][method]["x-required-scope"], scope)
