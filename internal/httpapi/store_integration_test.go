@@ -1148,3 +1148,113 @@ func TestPostgresStoreCreatesIdempotentTenantScopedStructuredExtractionWorkflow(
 		t.Fatalf("cross-tenant extraction lookup must be hidden, got %v", err)
 	}
 }
+
+func TestPostgresEvidenceExcerptReadGuardBlocksErasureAndEnforcesTenantBudget(t *testing.T) {
+	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	store, err := NewPostgresStore(ctx, dsn)
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+
+	tenantID, _ := newUUID()
+	assetID, _ := newUUID()
+	sessionID, _ := newUUID()
+	transcriptID, _ := newUUID()
+	segmentID, _ := newUUID()
+	now := time.Now().UTC()
+	digest := strings.Repeat("a", 64)
+	asset := map[string]any{
+		"schema_version": "1.0.0",
+		"asset_id": assetID,
+		"tenant_id": tenantID,
+		"media": map[string]any{
+			"mime_type": "audio/wav", "container_format": "wav", "codec": "pcm_s16le",
+			"duration_ms": 1000, "size_bytes": 100, "sample_rate_hz": 16000,
+			"channels": 1, "audio_track_index": 0,
+		},
+		"integrity": map[string]any{"algorithm": "sha256", "digest": digest},
+		"storage": map[string]any{
+			"provider": "local",
+			"object_key": "tenant/" + tenantID + "/assets/" + assetID + "/source",
+		},
+		"state": "accepted",
+		"created_at": now.Format(time.RFC3339Nano),
+		"updated_at": now.Format(time.RFC3339Nano),
+	}
+	assetJSON, err := json.Marshal(asset)
+	if err != nil { t.Fatal(err) }
+	sessionJSON, err := json.Marshal(map[string]any{
+		"session_id": sessionID, "asset_id": assetID, "tenant_id": tenantID, "state": "completed",
+	})
+	if err != nil { t.Fatal(err) }
+
+	tx, err := store.beginTenant(ctx, tenantID)
+	if err != nil { t.Fatal(err) }
+	_, err = tx.Exec(ctx, "INSERT INTO audio_assets (asset_id, tenant_id, payload, updated_at) VALUES ($1,$2,$3::jsonb,$4)", assetID, tenantID, assetJSON, now)
+	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
+	_, err = tx.Exec(ctx, "INSERT INTO ingestion_sessions (session_id, tenant_id, idempotency_key, state, payload, updated_at) VALUES ($1,$2,$3,'completed',$4::jsonb,$5)", sessionID, tenantID, "excerpt-read-session-0001", sessionJSON, now)
+	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
+	_, err = tx.Exec(ctx, `INSERT INTO transcripts
+		(tenant_id, transcript_id, asset_id, revision, language, text, provider, model, audio_sha256, generated_at)
+		VALUES ($1,$2,$3,1,'en','hello','test','test-model',$4,$5)`, tenantID, transcriptID, assetID, digest, now)
+	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_segments
+		(tenant_id, transcript_id, revision, segment_id, segment_index, start_ms, end_ms, text)
+		VALUES ($1,$2,1,$3,0,100,600,'hello')`, tenantID, transcriptID, segmentID)
+	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
+	if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
+
+	if err := store.ReserveEvidenceExcerptBudget(ctx, tenantID, 1); err != nil {
+		t.Fatalf("first tenant excerpt request should be admitted: %v", err)
+	}
+	if err := store.ReserveEvidenceExcerptBudget(ctx, tenantID, 1); !errors.Is(err, ErrEvidenceExcerptRateLimited) {
+		t.Fatalf("second request in the same minute should be rate limited, got %v", err)
+	}
+	otherTenant, _ := newUUID()
+	if err := store.ReserveEvidenceExcerptBudget(ctx, otherTenant, 1); err != nil {
+		t.Fatalf("tenant budget must be isolated: %v", err)
+	}
+
+	reference := EvidenceReference{
+		SchemaVersion: "1.0.0", TranscriptID: transcriptID, TranscriptRevision: 1,
+		SegmentID: segmentID, StartChar: 0, EndChar: 5, Quote: "hello",
+	}
+	readGuard, err := store.AcquireEvidenceReadGuard(ctx, tenantID, reference)
+	if err != nil { t.Fatalf("acquire excerpt read guard: %v", err) }
+	if readGuard.Object.ObjectKey != "tenant/"+tenantID+"/assets/"+assetID+"/source" ||
+		readGuard.Object.SizeBytes != 100 || readGuard.Object.SHA256 != digest {
+		_ = readGuard.Close()
+		t.Fatalf("unexpected guarded audio object metadata: %#v", readGuard.Object)
+	}
+
+	erasureID, _ := newUUID()
+	erasureDone := make(chan error, 1)
+	go func() {
+		_, created, requestErr := store.RequestErasure(ctx, tenantID, sessionID, erasureID, "excerpt-read-erasure-0001")
+		if requestErr == nil && !created {
+			requestErr = errors.New("erasure request unexpectedly reused an existing record")
+		}
+		erasureDone <- requestErr
+	}()
+	select {
+	case requestErr := <-erasureDone:
+		_ = readGuard.Close()
+		t.Fatalf("erasure request completed while excerpt read guard was held: %v", requestErr)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := readGuard.Close(); err != nil { t.Fatalf("release excerpt read guard: %v", err) }
+	select {
+	case requestErr := <-erasureDone:
+		if requestErr != nil { t.Fatalf("erasure request should resume after excerpt read: %v", requestErr) }
+	case <-time.After(5 * time.Second):
+		t.Fatal("erasure request did not resume after excerpt read guard released")
+	}
+	if _, err := store.ResolveEvidence(ctx, tenantID, reference); !errors.Is(err, ErrEvidenceUnavailable) {
+		t.Fatalf("new excerpt resolution must fail closed after erasure acceptance, got %v", err)
+	}
+}
+
