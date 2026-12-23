@@ -2269,7 +2269,9 @@
         "Contract, API, authorization, audit, and PostgreSQL/RLS tests cover success and failure paths.",
         "OpenAPI, client-facing documentation, and examples describe the contract and its limitations."
       ],
-      "evidence": [],
+      "evidence": [
+        "M2 tracking Issue #621 is assigned to milestone #8. Focused implementation Issues #622 (revision-bound evidence resolution API) and #623 (bounded tenant-authorized audio excerpts) are linked to the parent and sequenced so the resolver precedes excerpt delivery."
+      ],
       "blocked_reason": null
     },
     {
@@ -2701,6 +2703,52 @@
         "No private user data or raw audio/transcripts are embedded in benchmark artifacts."
       ],
       "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0110",
+      "title": "Expose revision-bound evidence resolution API (issue #622)",
+      "phase": 14,
+      "priority": 110,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0089",
+        "VP-0087"
+      ],
+      "acceptance_criteria": [
+        "Define a versioned evidence reference and resolution contract bound to an immutable asset digest and exact transcript revision.",
+        "Resolve segment and word spans to deterministic source time ranges with documented half-open interval and millisecond semantics.",
+        "Enforce authenticated tenant scope in PostgreSQL/RLS; invalid, stale, expired, erased and cross-tenant references fail safely.",
+        "Reuse the same canonical evidence reference across structured extraction claims and retrieval results without duplicate schemas.",
+        "Record privacy-minimized audit events and add OpenAPI, Go/Python, schema, authorization, erasure and PostgreSQL integration tests."
+      ],
+      "evidence": [
+        "Issue #622 is the focused implementation child of M2 tracking Issue #621."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0111",
+      "title": "Serve bounded tenant-authorized audio excerpts (issue #623)",
+      "phase": 14,
+      "priority": 111,
+      "status": "planned",
+      "depends_on": [
+        "VP-0088",
+        "VP-0089",
+        "VP-0110"
+      ],
+      "acceptance_criteria": [
+        "Serve excerpts only from an authorized canonical evidence reference and exact source revision.",
+        "Enforce strict duration, byte-size, codec, tenant and request-budget limits before unbounded reads or transcoding.",
+        "Never accept caller-controlled storage paths, object keys, hosts, redirects or provider URLs.",
+        "Recheck retention, legal-hold and erasure state at access time and fail closed during deletion.",
+        "Add storage, range-boundary, concurrent-erasure, unsupported-media, oversized-excerpt and tenant-isolation tests."
+      ],
+      "evidence": [
+        "Issue #623 is the second M2 implementation child and depends on the resolver contract in #622."
+      ],
       "blocked_reason": null
     }
   ]
