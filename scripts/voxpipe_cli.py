@@ -111,9 +111,10 @@ def get_result(client: APIClient, session_id: str, *, wait: bool = False,
         if state not in {"pending", "not_ready"}:
             raise APIError("INVALID_API_RESPONSE", f"Unexpected transcript result state: {state}")
         if not wait: return response
-        if time.monotonic() >= deadline:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
             raise APIError("RESULT_WAIT_TIMEOUT", f"Transcript for ingestion {session_id} is still {state}")
-        time.sleep(poll_interval)
+        time.sleep(min(poll_interval, remaining))
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voxpipe", description="Upload audio and work with VoxPipe.")
