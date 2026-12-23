@@ -4,7 +4,15 @@ import (
     "encoding/json"
     "io"
     "net/http"
+    "os"
+    "strings"
 )
+
+func structuredExtractionConfigured() bool {
+    return strings.TrimSpace(os.Getenv("VOXPIPE_STRUCTURED_LLM_ENDPOINT")) != "" &&
+        strings.TrimSpace(os.Getenv("VOXPIPE_STRUCTURED_LLM_MODEL")) != "" &&
+        strings.TrimSpace(os.Getenv("VOXPIPE_STRUCTURED_LLM_MODEL_VERSION")) != ""
+}
 
 type createStructuredExtractionRequest struct {
     Revision int `json:"revision"`
@@ -35,6 +43,10 @@ func (s *Server) createStructuredExtraction(w http.ResponseWriter, r *http.Reque
     }
     if request.Revision < 1 {
         writeError(w, http.StatusBadRequest, "INVALID_TRANSCRIPT_REVISION", "revision must be a positive integer")
+        return
+    }
+    if !structuredExtractionConfigured() {
+        writeError(w, http.StatusServiceUnavailable, "STRUCTURED_EXTRACTION_NOT_CONFIGURED", "configure an explicit structured extraction provider before requesting extraction")
         return
     }
     store, supported := s.store.(StructuredExtractionStore)
