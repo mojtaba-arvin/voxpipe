@@ -635,14 +635,15 @@ Deliverables:
 - embedding provider/model registry and explicit provisioning;
 - filter-before-ranking tenant security;
 - evidence expansion and source navigation;
-- retrieval evaluation set and human-judged protocol;
-- index migration/rebuild and deletion propagation.
+- a reproducible technical retrieval evaluation harness and index migration/rebuild/deletion tests;
+- optional human-judged relevance evaluation only if approved data and independent assessors are available; this is not a software-completion gate.
 
 Exit:
 - tenant isolation tests pass before candidate exposure;
 - index generation is bound to source/model/config versions;
-- benchmark reports Recall@K/MRR/nDCG where suitable labels exist;
-- lexical fallback works when semantic retrieval is unavailable.
+- benchmark reports Recall@K/MRR/nDCG where suitable labels exist, with silver and human-judged evidence clearly distinguished;
+- lexical fallback works when semantic retrieval is unavailable;
+- lack of human assessors does not block repository-owned retrieval implementation or software completion.
 
 ### M6 — SDKs and integration ergonomics
 
@@ -700,16 +701,15 @@ Exit:
 **Outcome:** a measured, secure and recoverable deployment profile.
 
 Deliverables:
-- representative concurrency and capacity benchmarks;
-- per-tenant quotas/fairness and overload tests;
-- production backup/restore and erasure consistency evidence;
-- off-host recovery, key custody and RPO/RTO drills;
-- alerting, incident and rollback runbooks;
-- deployment-specific SLO report.
+- repository-owned representative concurrency/capacity benchmarks, per-tenant fairness and overload tests;
+- deployment and operator evidence requirements documented separately from repository CI;
+- production backup/restore, off-host recovery, key custody and RPO/RTO evidence only when a real deployment is explicitly in scope and an authorized operator target exists;
+- alerting, incident and rollback runbooks and a deployment-specific SLO report where applicable.
 
 Exit:
-- operator evidence is recorded for the target deployment;
-- capacity limits and failure modes are documented;
+- repository-owned capacity limits and failure modes are documented and reproducibly tested;
+- any explicitly required target-deployment operator evidence is separately recorded with its owner and lifecycle boundary;
+- optional production/operator evidence does not block software completion;
 - no repository CI result is substituted for production evidence.
 
 ## 16. Work-item creation and dependency rules
