@@ -751,6 +751,50 @@ paths:
               schema:
                 $ref: '#/components/schemas/DependencyHealth'
 
+  /v1/evidence/resolve:
+    post:
+      operationId: resolveEvidence
+      x-required-scope: transcript:read
+      summary: Resolve an immutable transcript evidence reference to its source time range
+      description: Tenant identity is derived from the authenticated principal. The operation validates Unicode code-point offsets and optional word indexes against the exact transcript revision, then re-checks source retention, erasure and legal-hold state. It never accepts a tenant ID, storage key, filesystem path or URL and never returns a storage locator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvidenceReference'
+      responses:
+        '200':
+          description: Exact source revision, provenance and bounded half-open audio time range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceResolution'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Evidence reference is not present in the authenticated tenant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Source is expired, erased, under active legal hold or otherwise unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Offsets or quote do not match the immutable transcript source
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1481,6 +1525,120 @@ components:
           type: string
         message:
           type: string
+
+    EvidenceReference:
+      type: object
+      additionalProperties: false
+      required: [schema_version, transcript_id, transcript_revision, segment_id, start_char, end_char, quote]
+      properties:
+        schema_version: {type: string, const: "1.0.0"}
+        transcript_id: {type: string, format: uuid}
+        transcript_revision: {type: integer, minimum: 1}
+        segment_id: {type: string, format: uuid}
+        start_char:
+          type: integer
+          minimum: 0
+          description: Inclusive zero-based Unicode code-point offset within the exact segment text.
+        end_char:
+          type: integer
+          minimum: 1
+          description: Exclusive zero-based Unicode code-point offset within the exact segment text.
+        quote:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        word_start_index:
+          type: integer
+          minimum: 0
+          description: Optional inclusive zero-based word index; must be supplied with word_end_index.
+        word_end_index:
+          type: integer
+          minimum: 1
+          description: Optional exclusive zero-based word index; must be supplied with word_start_index.
+    EvidenceResolution:
+      type: object
+      additionalProperties: false
+      required: [schema_version, reference, source, time_range]
+      properties:
+        schema_version: {type: string, const: "1.0.0"}
+        reference:
+          $ref: '#/components/schemas/EvidenceReference'
+        source:
+          type: object
+          additionalProperties: false
+          required: [asset_id, audio_sha256, transcript_id, transcript_revision, language, provider, model, generated_at]
+          properties:
+            asset_id: {type: string, format: uuid}
+            audio_sha256: {type: string, pattern: '^[a-f0-9]{64}    InvalidRequest:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Authenticated principal lacks the required capability
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource does not exist in the authenticated tenant
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Idempotency, lifecycle, or concurrent update conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PayloadTooLarge:
+      description: Upload exceeds configured or declared byte limit
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    UploadTimeout:
+      description: Upload exceeded the configured inactivity or total duration deadline
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: Tenant upload quota or ingestion rate limit was exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+}
+            transcript_id: {type: string, format: uuid}
+            transcript_revision: {type: integer, minimum: 1}
+            language: {type: string, minLength: 2, maxLength: 35}
+            provider: {type: string, minLength: 1, maxLength: 128}
+            model: {type: string, minLength: 1, maxLength: 256}
+            model_version: {type: string, maxLength: 128}
+            generated_at: {type: string, format: date-time}
+        time_range:
+          type: object
+          additionalProperties: false
+          required: [start_ms, end_ms, interval, timebase]
+          properties:
+            start_ms: {type: integer, minimum: 0}
+            end_ms: {type: integer, minimum: 1}
+            interval: {type: string, const: half_open}
+            timebase: {type: string, const: milliseconds}
 
   responses:
     InvalidRequest:
