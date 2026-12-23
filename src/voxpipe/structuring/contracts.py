@@ -33,6 +33,38 @@ class EvidenceSpan:
     start_ms: int | None = None
     end_ms: int | None = None
 
+    def to_reference(self, *, transcript_id: str, transcript_revision: int) -> dict[str, object]:
+        """Return the canonical v1 reference for this validated immutable source span."""
+        try:
+            normalized_transcript_id = str(UUID(transcript_id))
+            normalized_segment_id = str(UUID(self.segment_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError("evidence reference transcript and segment IDs must be UUIDs") from None
+        if not isinstance(transcript_revision, int) or isinstance(transcript_revision, bool) or transcript_revision < 1:
+            raise ValueError("evidence reference revision must be positive")
+        if (not isinstance(self.start_char, int) or isinstance(self.start_char, bool)
+            or not isinstance(self.end_char, int) or isinstance(self.end_char, bool)
+            or self.start_char < 0 or self.end_char <= self.start_char
+            or self.end_char - self.start_char != len(self.quote)):
+            raise ValueError("evidence reference offsets must match the exact quote")
+        reference: dict[str, object] = {
+            "schema_version": "1.0.0",
+            "transcript_id": normalized_transcript_id,
+            "transcript_revision": transcript_revision,
+            "segment_id": normalized_segment_id,
+            "start_char": self.start_char,
+            "end_char": self.end_char,
+            "quote": self.quote,
+        }
+        if self.word_start_index is not None or self.word_end_index is not None:
+            if (not isinstance(self.word_start_index, int) or isinstance(self.word_start_index, bool)
+                or not isinstance(self.word_end_index, int) or isinstance(self.word_end_index, bool)
+                or self.word_start_index < 0 or self.word_end_index <= self.word_start_index):
+                raise ValueError("word evidence indexes must be a complete half-open range")
+            reference["word_start_index"] = self.word_start_index
+            reference["word_end_index"] = self.word_end_index
+        return reference
+
 
 @dataclass(frozen=True, slots=True)
 class TranscriptWordEvidence:
