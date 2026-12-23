@@ -232,6 +232,7 @@ def validate_gateway_capability_catalog() -> None:
     if stale:
         fail(f"Gateway capability catalog contains stale routing instructions: {stale}")
 
+
 def main() -> None:
     for relative in REQUIRED_FILES:
         if not (ROOT / relative).is_file():

@@ -76,6 +76,7 @@ This exact target is covered by `owner-standing-branch-policy:v1`. Do not create
 target repository ID `1463542177`, App ID `6081322`, installation ID `189590100`, Gateway commit `3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill version `0.2.0`. Qualification attestation SHA-256 is `61e60322848fb4e149970dcca5c1438b0a45bc09175830f3bce7cca1a41609a5`. The exact verified permission map is `actions:read`, `administration:read`, `contents:write`, `issues:write`, `metadata:read`, and `pull_requests:read`;
 """
 
+
 class ValidateRepoTests(unittest.TestCase):
     def run_validator(
         self, ledger: dict | str, *, skill_content: str | None = None, agent_content: str | None = None,
