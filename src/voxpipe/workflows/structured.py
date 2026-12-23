@@ -187,6 +187,8 @@ class StructuredExtractionWorkflowHandler:
                 raise WorkflowHandlerError("STRUCTURED_IDEMPOTENCY_CONFLICT", retryable=False) from None
             except LLMAdapterError:
                 raise WorkflowHandlerError("STRUCTURED_PROVIDER_FAILED", retryable=True, retry_delay_seconds=min(300, 2 ** min(context.attempt, 8))) from None
+            except WorkflowHandlerError:
+                raise
             except WorkflowLeaseLost:
                 raise
             except (ValueError, TypeError, KeyError):
