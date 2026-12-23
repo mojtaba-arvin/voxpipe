@@ -266,7 +266,7 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 // word tokens, but never allows a word to be skipped by a narrower word range.
 func onlyEvidenceSeparators(value string) bool {
 	for _, r := range value {
-		if !unicode.IsSpace(r) && !unicode.IsPunct(r) {
+		if !unicode.IsSpace(r) && !unicode.IsPunct(r) && !unicode.Is(unicode.Cf, r) {
 			return false
 		}
 	}

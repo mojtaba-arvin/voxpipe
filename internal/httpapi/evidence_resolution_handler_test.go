@@ -191,3 +191,12 @@ func TestStructuredExtractionAndRetrievalExposeCanonicalEvidenceReferences(t *te
 		t.Fatalf("retrieval reference is not canonical: %#v", hitReference)
 	}
 }
+
+func TestOnlyEvidenceSeparatorsAcceptsUnicodeFormatSeparators(t *testing.T) {
+	if !onlyEvidenceSeparators(" \u200c،\t") {
+		t.Fatal("Unicode format separators, punctuation and whitespace should be accepted between aligned words")
+	}
+	if onlyEvidenceSeparators("سلام") {
+		t.Fatal("letters must not be treated as separators")
+	}
+}
