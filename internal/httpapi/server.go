@@ -590,6 +590,12 @@ func publicTranscriptSearchResult(item map[string]any) map[string]any {
 	} {
 		if value, exists := item[key]; exists { result[key] = value }
 	}
+	transcriptID, _ := item["transcript_id"].(string)
+	segmentID, _ := item["segment_id"].(string)
+	quote, _ := item["text"].(string)
+	if reference := evidenceReferenceForSegment(transcriptID, item["revision"], segmentID, quote, 0); reference != nil {
+		result["evidence_reference"] = reference
+	}
 	return result
 }
 
