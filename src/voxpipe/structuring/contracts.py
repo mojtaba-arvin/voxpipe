@@ -45,6 +45,7 @@ class EvidenceSpan:
         if (not isinstance(self.start_char, int) or isinstance(self.start_char, bool)
             or not isinstance(self.end_char, int) or isinstance(self.end_char, bool)
             or self.start_char < 0 or self.end_char <= self.start_char
+            or not isinstance(self.quote, str) or not 1 <= len(self.quote) <= 4096
             or self.end_char - self.start_char != len(self.quote)):
             raise ValueError("evidence reference offsets must match the exact quote")
         reference: dict[str, object] = {
