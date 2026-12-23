@@ -8,7 +8,7 @@
   "required": ["schema_version", "reference", "source", "time_range"],
   "properties": {
     "schema_version": {"const": "1.0.0"},
-    "reference": {"$ref": "evidence-reference.v1.schema.json"},
+    "reference": {"$ref": "urn:voxpipe:schema:evidence-reference:1.0.0"},
     "source": {
       "type": "object",
       "additionalProperties": false,
