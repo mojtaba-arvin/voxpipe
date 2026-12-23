@@ -2,6 +2,17 @@
 
 This roadmap is an executable sequence of phase gates, not a promise of dates. Scope may be reordered when evidence justifies it; changes must be recorded.
 
+## Current Audio Intelligence roadmap (2026-12-23)
+
+The Audio Intelligence capability plan is maintained in [the canonical architecture and executable M0–M9 plan](architecture/audio-intelligence-capability-architecture.md). It supplements the historical phase record below; completed phases and prior evidence are not rewritten.
+
+- **M0 — Architecture and contract baseline:** Issue [#599](https://github.com/mojtaba-arvin/voxpipe/issues/599), PR [#600](https://github.com/mojtaba-arvin/voxpipe/pull/600), under review.
+- **M1 — Structured extraction:** complete in [#594](https://github.com/mojtaba-arvin/voxpipe/issues/594) / [PR #596](https://github.com/mojtaba-arvin/voxpipe/pull/596).
+- **M2 — Evidence API and audio source navigation:** [#621](https://github.com/mojtaba-arvin/voxpipe/issues/621).
+- **M3–M9:** dependency-linked milestone and implementation Issues [#601–#620](https://github.com/mojtaba-arvin/voxpipe/issues?q=is%3Aissue+is%3Aopen+milestone%3A%22Audio+Intelligence%22).
+
+The machine-readable execution ledger is `planning/WORK_ITEMS.json`; its new VP-0088–VP-0109 entries mirror the tracking and implementation Issues. Repository-owned software checks remain the completion gate. Human-judged natural-conversation/retrieval data, hosted-provider activation, production deployment, and operator evidence remain separately scoped and non-gating unless explicitly authorized.
+
 ## Phase 0 — Autonomous Engineering Foundation
 
 **Goal:** Make repository work resumable, verifiable, and safe for independent agents.
@@ -61,6 +72,7 @@ This roadmap is an executable sequence of phase gates, not a promise of dates. S
 
 - [x] Define versioned extraction schemas and evidence/provenance contracts (VP-0027; typed v1 schemas, immutable claim contracts, exact Unicode evidence offsets, provenance validation, and regression tests are implemented; see the work ledger and CI evidence).
 - [x] Implement structured extraction pipeline and deterministic safety gates (VP-0028; provider-neutral typed extraction, source-resolved evidence spans, prompt-injection isolation, append-only tenant-RLS persistence and four-fixture Qwen3 smoke are verified. Synthetic exact-match scores are integration evidence only, not human-reviewed Persian quality metrics).
+- [x] Expose structured extraction through tenant-scoped Consumer API and durable workflow, local Ollama-compatible worker, first-party CLI, OpenAPI contract and audit events (VP-0087; PR #596; forced tenant RLS, deterministic transcript-revision idempotency and append-only evidence provenance).
 
 **Repository exit gate (complete):** Structured outputs pass schema, evidence and provenance checks; deterministic synthetic integration tests verify safety. Human-reviewed semantic quality remains a separate, non-gating product-quality follow-up.
 
