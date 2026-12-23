@@ -2,6 +2,17 @@
 
 This roadmap is an executable sequence of phase gates, not a promise of dates. Scope may be reordered when evidence justifies it; changes must be recorded.
 
+## Current Audio Intelligence roadmap (2026-12-23)
+
+The Audio Intelligence capability plan is maintained in [the canonical architecture and executable M0–M9 plan](architecture/audio-intelligence-capability-architecture.md). It supplements the historical phase record below; completed phases and prior evidence are not rewritten. References to M1/M2 in legacy Phase 9/10 headings below refer only to the old quality-evaluation workstream, not the current Audio Intelligence M1 structured-extraction or M2 evidence-API milestones.
+
+- **M0 — Architecture and contract baseline:** Issue [#599](https://github.com/mojtaba-arvin/voxpipe/issues/599), PR [#624](https://github.com/mojtaba-arvin/voxpipe/pull/624), under review.
+- **M1 — Structured extraction:** complete in [#594](https://github.com/mojtaba-arvin/voxpipe/issues/594) / [PR #596](https://github.com/mojtaba-arvin/voxpipe/pull/596).
+- **M2 — Evidence API and audio source navigation:** parent [#621](https://github.com/mojtaba-arvin/voxpipe/issues/621), with implementation Issues [#622](https://github.com/mojtaba-arvin/voxpipe/issues/622) and [#623](https://github.com/mojtaba-arvin/voxpipe/issues/623).
+- **M3 — Conversation timeline:** [#601](https://github.com/mojtaba-arvin/voxpipe/issues/601), [#608](https://github.com/mojtaba-arvin/voxpipe/issues/608), [#611](https://github.com/mojtaba-arvin/voxpipe/issues/611). **M4 — Speech assessment:** [#602](https://github.com/mojtaba-arvin/voxpipe/issues/602), [#609](https://github.com/mojtaba-arvin/voxpipe/issues/609), [#610](https://github.com/mojtaba-arvin/voxpipe/issues/610). **M5 — Retrieval:** [#603](https://github.com/mojtaba-arvin/voxpipe/issues/603), [#612](https://github.com/mojtaba-arvin/voxpipe/issues/612), [#613](https://github.com/mojtaba-arvin/voxpipe/issues/613), [#614](https://github.com/mojtaba-arvin/voxpipe/issues/614). **M6 — SDKs:** [#604](https://github.com/mojtaba-arvin/voxpipe/issues/604), [#615](https://github.com/mojtaba-arvin/voxpipe/issues/615). **M7 — Events:** [#605](https://github.com/mojtaba-arvin/voxpipe/issues/605), [#616](https://github.com/mojtaba-arvin/voxpipe/issues/616), [#617](https://github.com/mojtaba-arvin/voxpipe/issues/617). **M8 — Streaming:** [#606](https://github.com/mojtaba-arvin/voxpipe/issues/606), [#618](https://github.com/mojtaba-arvin/voxpipe/issues/618), [#619](https://github.com/mojtaba-arvin/voxpipe/issues/619). **M9 — Capacity and fairness:** [#607](https://github.com/mojtaba-arvin/voxpipe/issues/607), [#620](https://github.com/mojtaba-arvin/voxpipe/issues/620).
+
+The machine-readable execution ledger is `planning/WORK_ITEMS.json`; its new VP-0088–VP-0111 entries mirror the tracking and implementation Issues. Repository-owned software checks remain the completion gate. Human-judged natural-conversation/retrieval data, hosted-provider activation, production deployment, and operator evidence remain separately scoped and non-gating unless explicitly authorized.
+
 ## Phase 0 — Autonomous Engineering Foundation
 
 **Goal:** Make repository work resumable, verifiable, and safe for independent agents.
@@ -158,7 +169,7 @@ Completion is backed by exact-head CI and post-merge CI. It does not establish p
 
 **Next product work:** Automated evaluation is now the next repository phase. Human gold and natural-conversation evidence remain separately gated; neither may be simulated to close the product follow-ups.
 
-## Phase 9 — Automated Evaluation Baselines (M1)
+## Phase 9 — Automated Evaluation Baselines (legacy quality-track M1; complete)
 
 **Goal:** Build reproducible, repository-controlled silver evaluation paths for extraction, retrieval and speech, with clear provenance and no paid inference dependency.
 
@@ -182,7 +193,7 @@ Completion is backed by exact-head CI and post-merge CI. It does not establish p
 
 **M1 interpretation boundary:** Silver labels, synthetic templates, heuristic qrels, Common Voice read-speech and TTS overlap fixtures are pipeline evidence only. They do not establish human-reviewed Persian extraction/retrieval quality, natural conversational performance, medical readiness or production accuracy. Keep heavyweight evaluation workflows manual; no paid inference APIs or real customer data are permitted.
 
-## Phase 10 — Human Gold Upgrade Path (M2; not planned)
+## Phase 10 — Human Gold Upgrade Path (legacy quality-track M2; not planned)
 
 **Decision (2026-11-27):** Human-gold annotation and natural-conversation acquisition are not planned as VoxPipe repository-delivery work under the current project scope. VP-0065–VP-0069 are cancelled, and Issues [#182](https://github.com/mojtaba-arvin/voxpipe/issues/182)–[#186](https://github.com/mojtaba-arvin/voxpipe/issues/186) were closed with explicit not-planned decisions because independent annotator recruitment, an approved human-judgment corpus, and consented natural Persian conversation are not available within the project's resources.
 

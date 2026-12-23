@@ -12,6 +12,18 @@ It owns audio processing, model/provider adapters, evaluation, transcript/segmen
 
 It does **not** own end-user accounts, mobile device registration, recording-library UX, product billing, or the end-user recording lifecycle. It must not import Ghif code, use Ghif database models, or require Ghif to run. A future product backend may call VoxPipe through a stable provider-neutral execution API/adapter.
 
+
+## Audio Intelligence capability roadmap
+
+The current capability architecture and M0–M9 delivery plan are maintained in [Audio Intelligence capability architecture](architecture/audio-intelligence-capability-architecture.md), with milestone tracking in [the executable roadmap](ROADMAP.md). This is an additive capability expansion over the completed ingestion, speech, structured-extraction, retrieval and runtime foundations above; it does not reopen their completed acceptance evidence.
+
+- M0 architecture and executable-backlog baseline: [Issue #599](https://github.com/mojtaba-arvin/voxpipe/issues/599), [PR #624](https://github.com/mojtaba-arvin/voxpipe/pull/624), in review.
+- M1 structured extraction: [Issue #594](https://github.com/mojtaba-arvin/voxpipe/issues/594) / [PR #596](https://github.com/mojtaba-arvin/voxpipe/pull/596), complete.
+- M2 evidence resolution and bounded source navigation: [#621](https://github.com/mojtaba-arvin/voxpipe/issues/621), with implementation work [#622](https://github.com/mojtaba-arvin/voxpipe/issues/622) and [#623](https://github.com/mojtaba-arvin/voxpipe/issues/623), planned.
+- M3–M9 are dependency-ordered in the executable roadmap. Optional human-judged quality research, natural-conversation data acquisition, live hosted inference, production deployment and operator-owned evidence remain separate from repository software completion.
+
+The ownership boundary in [ADR-0049](decisions/ADR-0049-repository-ownership-boundaries.md) remains authoritative: VoxPipe owns its provider-side audio-intelligence engine and contracts, while consumer UI, identity, device and recording-library acceptance remain with their respective repositories.
+
 ## Cross-repository ownership and acceptance boundary
 
 VoxPipe owns the audio-intelligence engine and its provider-side contracts, implementation, tests, deployment/runtime and OCI release evidence. GHif owns end-user identity/OTP, application/backend orchestration, tenant/product state and recording-library lifecycle. iOS and Android repositories own their native application code, UI, app lifecycle, Simulator/Emulator tests and physical-device acceptance. The detailed accepted contract is [ADR-0049](decisions/ADR-0049-repository-ownership-boundaries.md).
@@ -44,9 +56,9 @@ VoxPipe may verify immutable consumer pins against its public API and processing
 
 ## Delivery roadmap
 
-### V0 — M1 automated evaluation (complete)
+### V0 — Legacy M1 automated evaluation (complete)
 
-The repository-controlled M1 path is complete. PR #248 merged the independent Persian LID, Qwen3-ASR and same-manifest WhisperX workflow after trusted exact-head run #46998678744 succeeded. The run accepted 50/50 clips, generated 50 hypotheses and aligned all 50 exact same pairs (334/334 words, no timestamp failures). It uploaded aggregate/provenance JSON only and removed temporary audio/text/intermediates.
+The historical quality-evaluation workstream's M1 path is complete; its M1 label is distinct from the current Audio Intelligence M1 structured-extraction milestone. PR #248 merged the independent Persian LID, Qwen3-ASR and same-manifest WhisperX workflow after trusted exact-head run #46998678744 succeeded. The run accepted 50/50 clips, generated 50 hypotheses and aligned all 50 exact same pairs (334/334 words, no timestamp failures). It uploaded aggregate/provenance JSON only and removed temporary audio/text/intermediates.
 
 The measured WER 0.740741 and CER 0.341772 are high and remain diagnostic; they are not a quality threshold pass, representative sample, human-gold score or product-quality claim. Common Voice is scripted read-speech, and diarization remains unevaluated. Issues #176/#177/#178/#180/#181/#236 are closed.
 
@@ -96,7 +108,7 @@ Do not prioritize a Rust rewrite or Ghif-specific integration before measured ev
 ## Branch and change policy
 
 - Keep `main` protected and merge via PR.
-- M1 implementation PR #248 is merged; do not describe it as Draft or keep its exact-head evidence gate open.
+- Legacy evaluation M1 implementation PR #248 is merged; do not describe it as Draft or keep its exact-head evidence gate open.
 - PR #295/#309 (OCI) and #322 (retention contract) are merged.
 - Issue #282 records historical divergent-branch reconciliation; it is not a live branch inventory. The live 2026-12-17 inventory contains nine non-default refs, no open PRs, and nine terminal cleanup candidates whose useful changes are represented by merged PRs #493, #498 and #510. Exact refs, SHAs, path/blob proofs and workflow outcomes are recorded in Issues #490/#496 and PR #510. User authorization covers deletion only after verifying that useful content is integrated; use Gateway GH-005 and preserve its exact-SHA and preflight checks. The non-atomic SHA-preflight/delete race-window acknowledgement remains outstanding. Never force-push, reset or rebase shared refs.
 - CI is evidence only for the checks and commit it actually ran. The Common Voice full-data result is tied to exact head `5092676595317c623752500df873a9417626c08d`; do not generalize it to natural conversation or human-gold quality.
