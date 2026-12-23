@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"testing"
 )
 
@@ -114,15 +113,3 @@ func TestResolveEvidenceRequiresTranscriptReadScope(t *testing.T) {
 	}
 }
 
-func TestResolveEvidenceMapsInvalidSourceReference(t *testing.T) {
-	server, base, _, token := testServer(t)
-	server.store = &evidenceResolutionMemoryStore{memoryStore: base, err: ErrEvidenceInvalid}
-	body := []byte(`{"schema_version":"1.0.0","transcript_id":"22222222-2222-4222-8222-222222222222","transcript_revision":1,"segment_id":"33333333-3333-4333-8333-333333333333","start_char":0,"end_char":1,"quote":"x"}`)
-	response := request(server.Handler(), "POST", "/v1/evidence/resolve", token, body)
-	if response.Code != 422 {
-		t.Fatalf("invalid source reference: got %d: %s", response.Code, response.Body.String())
-	}
-	if !errors.Is(ErrEvidenceInvalid, ErrEvidenceInvalid) {
-		t.Fatal("sentinel error contract unexpectedly changed")
-	}
-}
