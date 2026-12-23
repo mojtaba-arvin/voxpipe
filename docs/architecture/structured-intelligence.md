@@ -46,7 +46,7 @@ GET /v1/extractions/{extraction_id}
 Authorization: Bearer <token with structured:read>
 ```
 
-The response state is `pending`, `running`, `completed` or `failed`. Completed responses contain the persisted five-collection result and its provenance/evidence. Failed responses expose only a bounded machine error code. Both routes derive tenant identity from the authenticated principal and use forced RLS; caller-supplied tenant IDs are never accepted.
+The response state is `pending`, `running`, `waiting_approval`, `completed`, `failed` or `cancelled`. Completed responses contain the persisted five-collection result and its provenance/evidence. Failed responses expose only a bounded machine error code. Both routes derive tenant identity from the authenticated principal and use forced RLS; caller-supplied tenant IDs are never accepted.
 
 ## Configure a local Ollama-compatible provider
 
@@ -66,6 +66,6 @@ ollama pull qwen2.5:3b
 curl -fsS http://127.0.0.1:11434/api/tags
 ```
 
-Bind Ollama to the Docker-reachable host interface as shown above and restrict inbound access with the host firewall to the local Docker bridge. Copy the returned model digest into `VOXPIPE_STRUCTURED_LLM_MODEL_VERSION`, then add the endpoint, model, digest and trusted-host setting to the local `.env` file. Restart the speech profile worker with `docker compose -f compose.yaml --profile speech up -d --force-recreate workflow-worker`. The model runs on the host; the worker uses the Docker host bridge. This optional path requires no hosted key or paid API, but the model download and inference consume local disk, memory and CPU/GPU resources.
+Copy the returned model digest into `VOXPIPE_STRUCTURED_LLM_MODEL_VERSION`, then add the endpoint, model, digest and trusted-host setting to the local `.env` file. Recreate both API and speech-profile worker so they receive the same provider identity settings: `docker compose -f compose.yaml --profile speech up -d --force-recreate api workflow-worker`. The model runs on the host; the worker uses the Docker host bridge. This optional path requires no hosted key or paid API, but the model download and inference consume local disk, memory and CPU/GPU resources.
 
-Without these settings, the API can still accept no extraction work because the worker does not register the handler; the endpoint returns a durable workflow that fails closed with `WORKFLOW_HANDLER_NOT_REGISTERED`. Configure the local adapter before submitting extraction requests. Hosted providers remain disabled unless an HTTPS endpoint and key are explicitly supplied.
+Without endpoint/model/version settings on both API and worker, the API rejects extraction requests with `503 STRUCTURED_EXTRACTION_NOT_CONFIGURED`; it does not enqueue a workflow that can only fail. Configure the local adapter before submitting extraction requests. Hosted providers remain disabled unless an HTTPS endpoint and key are explicitly supplied.
