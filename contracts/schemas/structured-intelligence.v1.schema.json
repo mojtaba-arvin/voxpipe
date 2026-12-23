@@ -183,6 +183,9 @@
             "null"
           ],
           "minimum": 1
+        },
+        "evidence_reference": {
+          "$ref": "urn:voxpipe:schema:evidence-reference:1.0.0"
         }
       }
     },
