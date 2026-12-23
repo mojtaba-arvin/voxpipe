@@ -208,6 +208,16 @@ def validate_gateway_capability_catalog() -> None:
         "`confirm_no_linked_issue_work`",
         "complete open-PR/Issue/workflow inventories",
     ]
+    permission_match = re.search(r"The exact verified permission map is ([^;]+);", capability_text)
+    if not permission_match:
+        fail("Gateway capability catalog is missing the exact verified permission map")
+    actual_permissions = set(re.findall(r"`([a-z_]+:(?:read|write))`", permission_match.group(1)))
+    expected_permissions = {f"{name}:{level}" for name, level in GATEWAY_PERMISSIONS.items()}
+    if actual_permissions != expected_permissions:
+        fail(
+            "Gateway permission map does not match terminal GH-022 qualification: "
+            f"expected {sorted(expected_permissions)}, got {sorted(actual_permissions)}"
+        )
     missing = [fragment for fragment in required_fragments if fragment not in capability_text]
     if missing:
         fail(f"Gateway capability catalog is stale or incomplete: missing {missing}")

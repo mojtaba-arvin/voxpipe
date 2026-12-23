@@ -122,6 +122,14 @@ class ValidateRepoTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Gateway capability catalog is stale or incomplete", result.stderr)
 
+    def test_rejects_extra_gateway_permission(self) -> None:
+        capabilities = valid_gateway_capabilities().replace(
+            "`pull_requests:read`;", "`pull_requests:read`, `deployments:read`;"
+        )
+        result = self.run_validator(valid_ledger(), gateway_capabilities=capabilities)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Gateway permission map does not match", result.stderr)
+
     def test_rejects_stale_gateway_owner_policy(self) -> None:
         capabilities = valid_gateway_capabilities().replace("owner-standing-branch-policy:v1", "legacy-batch-policy")
         result = self.run_validator(valid_ledger(), gateway_capabilities=capabilities)
