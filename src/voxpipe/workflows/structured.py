@@ -152,7 +152,9 @@ class StructuredExtractionWorkflowHandler:
         idempotency_key = refs["idempotency_key"]
         if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
             raise WorkflowHandlerError("STRUCTURED_INPUT_INVALID", retryable=False)
-        if not isinstance(idempotency_key, str) or not idempotency_key.startswith("structured-extraction:") or len(idempotency_key) > 256:
+        expected_key = f"structured-extraction:{transcript_id}:{revision}"
+        expected_workflow_id = str(uuid5(NAMESPACE_URL, tenant_id + ":" + expected_key))
+        if (idempotency_key != expected_key or context.workflow_id != expected_workflow_id):
             raise WorkflowHandlerError("STRUCTURED_INPUT_INVALID", retryable=False)
 
         heartbeat = _ExtractionHeartbeat(context.heartbeat, min(15.0, context.lease_seconds / 3))
