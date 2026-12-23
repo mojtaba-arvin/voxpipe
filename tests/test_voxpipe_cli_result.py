@@ -89,7 +89,7 @@ class TranscriptResultCLITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             values = ensure_environment_file(Path(directory) / ".env")
         scopes = values["API_TOKEN_HASHES"].split(":", 2)[2].split(",")
-        self.assertEqual(scopes, ["ingestion:read", "ingestion:write", "transcript:read", "transcript:result:read", "transcript:extract", "structured:read"])
+        self.assertEqual(scopes, ["ingestion:read", "ingestion:write", "transcript:read", "transcript:result:read", "transcript:extract", "structured:read", "evidence:excerpt:read"])
         self.assertEqual(values["API_TOKEN_HASHES"].split(":", 1)[0], hashlib.sha256(values["VOXPIPE_API_TOKEN"].encode()).hexdigest())
 
     def test_existing_quickstart_environment_is_upgraded_without_resetting_data(self):
