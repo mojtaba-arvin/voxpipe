@@ -50,7 +50,7 @@ The response state is `pending`, `running`, `waiting_approval`, `completed`, `fa
 
 ## Configure a local Ollama-compatible provider
 
-The worker registers `structured.extract` only when all three settings are supplied:
+Both API and worker must receive the same endpoint, model and immutable model-version settings; the worker registers `structured.extract` only when all three are supplied:
 
 - `VOXPIPE_STRUCTURED_LLM_ENDPOINT`: OpenAI-compatible base URL, e.g. `http://host.docker.internal:11434/v1` for Ollama on the Docker host.
 - `VOXPIPE_STRUCTURED_LLM_MODEL`: exact model identifier accepted by the provider.
