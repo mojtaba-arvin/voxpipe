@@ -756,7 +756,7 @@ paths:
       operationId: resolveEvidence
       x-required-scope: transcript:read
       summary: Resolve an immutable transcript evidence reference to its source time range
-      description: Tenant identity is derived from the authenticated principal. The operation validates Unicode code-point offsets and optional word indexes against the exact transcript revision, then re-checks source retention, erasure and legal-hold state. It never accepts a tenant ID, storage key, filesystem path or URL and never returns a storage locator.
+      description: Tenant identity is derived from the authenticated principal. The operation validates Unicode code-point offsets and optional word indexes against the exact transcript revision. Without word indexes, it returns the full segment interval; with word indexes, it resolves the exact word interval. It re-checks source retention and erasure state; active legal holds preserve source data and do not independently deny an otherwise authorized read. It never accepts a tenant ID, storage key, filesystem path or URL and never returns a storage locator.
       requestBody:
         required: true
         content:
@@ -783,7 +783,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '410':
-          description: Source is expired, erased, under active legal hold or otherwise unavailable
+          description: Source is expired, erased, deleting, or otherwise unavailable
           content:
             application/json:
               schema:

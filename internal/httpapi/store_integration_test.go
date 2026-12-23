@@ -170,6 +170,67 @@ func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t 
 	if timeRange["start_ms"] != int64(100) || timeRange["end_ms"] != int64(500) {
 		t.Fatalf("unexpected word time range: %#v", timeRange)
 	}
+
+	fullSegmentReference := EvidenceReference{
+		SchemaVersion: "1.0.0", TranscriptID: transcriptID, TranscriptRevision: 1,
+		SegmentID: segmentID, StartChar: 0, EndChar: 9, Quote: "سلام جلسه",
+		WordStartIndex: intPointer(0), WordEndIndex: intPointer(2),
+	}
+	mismatchedWordSpan := fullSegmentReference
+	mismatchedWordSpan.WordStartIndex = intPointer(1)
+	if _, err := store.ResolveEvidence(ctx, tenantID, mismatchedWordSpan); err != ErrEvidenceInvalid {
+		t.Fatalf("word indexes that cover only part of the quoted span must be rejected: %v", err)
+	}
+	fullSegmentResolved, err := store.ResolveEvidence(ctx, tenantID, fullSegmentReference)
+	if err != nil {
+		t.Fatalf("resolve exact full-segment word span: %v", err)
+	}
+	fullSegmentTime := fullSegmentResolved["time_range"].(map[string]any)
+	if fullSegmentTime["start_ms"] != int64(100) || fullSegmentTime["end_ms"] != int64(900) {
+		t.Fatalf("unexpected full-segment word time range: %#v", fullSegmentTime)
+	}
+
+	nonMonotonicTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = nonMonotonicTx.Exec(ctx, "UPDATE transcript_words SET start_ms=200,end_ms=300 WHERE tenant_id=$1::uuid AND transcript_id=$2::uuid AND revision=1 AND segment_id=$3::uuid AND word_index=1", tenantID, transcriptID, segmentID)
+	if err != nil {
+		nonMonotonicTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := nonMonotonicTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ResolveEvidence(ctx, tenantID, fullSegmentReference); err != ErrEvidenceInvalid {
+		t.Fatalf("non-monotonic word timings must be rejected: %v", err)
+	}
+	restoreWordsTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = restoreWordsTx.Exec(ctx, "UPDATE transcript_words SET start_ms=500,end_ms=900 WHERE tenant_id=$1::uuid AND transcript_id=$2::uuid AND revision=1 AND segment_id=$3::uuid AND word_index=1", tenantID, transcriptID, segmentID)
+	if err != nil {
+		restoreWordsTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := restoreWordsTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	holdID, _ := newUUID()
+	_, err = store.CreateLegalHold(ctx, tenantID, holdID, strings.Repeat("a", 64), LegalHoldInput{
+		ScopeType: "asset", ScopeID: assetID,
+		DataCategories: []string{"audio_transcript_content"},
+		ReasonReference: "evidence-resolution-active-hold",
+		ReviewAfter: now.Add(24 * time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("create active legal hold fixture: %v", err)
+	}
+	if _, err := store.ResolveEvidence(ctx, tenantID, reference); err != nil {
+		t.Fatalf("active legal hold must preserve data without denying an authorized read: %v", err)
+	}
 	if _, err := store.ResolveEvidence(ctx, otherTenant, reference); err != ErrNotFound {
 		t.Fatalf("cross-tenant reference must be indistinguishable from missing: %v", err)
 	}
@@ -177,6 +238,34 @@ func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t 
 	stale.TranscriptRevision = 2
 	if _, err := store.ResolveEvidence(ctx, tenantID, stale); err != ErrNotFound {
 		t.Fatalf("stale revision must not resolve: %v", err)
+	}
+
+	digestTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = digestTx.Exec(ctx, "UPDATE audio_assets SET payload=jsonb_set(payload, '{integrity,digest}', to_jsonb($3::text), true), updated_at=$4 WHERE tenant_id=$1::uuid AND asset_id=$2::uuid", tenantID, assetID, strings.Repeat("b", 64), now)
+	if err != nil {
+		digestTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := digestTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ResolveEvidence(ctx, tenantID, reference); err != ErrEvidenceUnavailable {
+		t.Fatalf("asset digest mismatch must make the source unavailable: %v", err)
+	}
+	restoreDigestTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = restoreDigestTx.Exec(ctx, "UPDATE audio_assets SET payload=$3::jsonb, updated_at=$4 WHERE tenant_id=$1::uuid AND asset_id=$2::uuid", tenantID, assetID, assetJSON, now)
+	if err != nil {
+		restoreDigestTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := restoreDigestTx.Commit(ctx); err != nil {
+		t.Fatal(err)
 	}
 
 	expiredAsset := make(map[string]any, len(asset)+1)

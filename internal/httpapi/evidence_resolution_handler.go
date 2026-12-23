@@ -73,7 +73,7 @@ func (s *Server) resolveEvidence(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "EVIDENCE_REFERENCE_INVALID", "The evidence reference does not match the immutable transcript source")
 		return
 	case errors.Is(err, ErrEvidenceUnavailable):
-		writeError(w, http.StatusGone, "EVIDENCE_UNAVAILABLE", "The source is expired, erased, held, or unavailable")
+		writeError(w, http.StatusGone, "EVIDENCE_UNAVAILABLE", "The source is expired, erased, deleting, or otherwise unavailable")
 		return
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Evidence resolution could not be completed")

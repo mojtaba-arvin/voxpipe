@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -165,10 +166,10 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 		if queryErr != nil {
 			return nil, queryErr
 		}
-		words := make([]string, 0, *reference.WordEndIndex-*reference.WordStartIndex)
 		expectedIndex := *reference.WordStartIndex
 		quoteCursor := 0
-		quoteLower := strings.ToLower(quote)
+		wordCount := 0
+		var previousWordStart, previousWordEnd int64
 		for rows.Next() {
 			var index int
 			var wordStart, wordEnd int64
@@ -177,18 +178,32 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 				rows.Close()
 				return nil, queryErr
 			}
-			wordLower := strings.ToLower(wordText)
-			wordOffset := strings.Index(quoteLower[quoteCursor:], wordLower)
-			if index != expectedIndex || wordStart < segmentStart || wordEnd > segmentEnd || wordEnd <= wordStart || wordOffset < 0 {
+			if index != expectedIndex || wordText == "" || strings.TrimSpace(wordText) != wordText ||
+				strings.IndexFunc(wordText, unicode.IsSpace) >= 0 ||
+				wordStart < segmentStart || wordEnd > segmentEnd || wordEnd <= wordStart {
 				rows.Close()
 				return nil, ErrEvidenceInvalid
 			}
-			quoteCursor += wordOffset + len(wordLower)
-			if len(words) == 0 {
+			wordOffset := strings.Index(quote[quoteCursor:], wordText)
+			if wordOffset < 0 {
+				rows.Close()
+				return nil, ErrEvidenceInvalid
+			}
+			wordTextStart := quoteCursor + wordOffset
+			wordTextEnd := wordTextStart + len(wordText)
+			if !onlyEvidenceSeparators(quote[quoteCursor:wordTextStart]) ||
+				(wordCount > 0 && (wordStart < previousWordStart || wordEnd < previousWordEnd)) {
+				rows.Close()
+				return nil, ErrEvidenceInvalid
+			}
+			if wordCount == 0 {
 				startMS = wordStart
 			}
 			endMS = wordEnd
-			words = append(words, wordText)
+			previousWordStart = wordStart
+			previousWordEnd = wordEnd
+			quoteCursor = wordTextEnd
+			wordCount++
 			expectedIndex++
 		}
 		if queryErr = rows.Err(); queryErr != nil {
@@ -196,7 +211,8 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 			return nil, queryErr
 		}
 		rows.Close()
-		if len(words) != *reference.WordEndIndex-*reference.WordStartIndex || startMS < segmentStart || endMS > segmentEnd {
+		if wordCount != *reference.WordEndIndex-*reference.WordStartIndex ||
+			!onlyEvidenceSeparators(quote[quoteCursor:]) || startMS < segmentStart || endMS > segmentEnd {
 			return nil, ErrEvidenceInvalid
 		}
 	}
@@ -244,6 +260,17 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 			"timebase": "milliseconds",
 		},
 	}, nil
+}
+
+// onlyEvidenceSeparators permits punctuation and whitespace between aligned
+// word tokens, but never allows a word to be skipped by a narrower word range.
+func onlyEvidenceSeparators(value string) bool {
+	for _, r := range value {
+		if !unicode.IsSpace(r) && !unicode.IsPunct(r) {
+			return false
+		}
+	}
+	return true
 }
 
 var _ EvidenceResolutionStore = (*PostgresStore)(nil)

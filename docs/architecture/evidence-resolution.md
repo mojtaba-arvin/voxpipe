@@ -7,7 +7,7 @@ VoxPipe uses one canonical, versioned `EvidenceReference` for structured extract
 - `transcript_id` and `transcript_revision` identify one immutable transcript revision; the resolver never substitutes a latest revision.
 - `segment_id` must belong to that exact revision.
 - `start_char` is inclusive and `end_char` exclusive, measured in Unicode code points within the segment text. `quote` must exactly equal that source slice.
-- Optional `word_start_index` / `word_end_index` form a zero-based half-open word range. When present, both are required and their timing is resolved from immutable transcript word rows.
+- Optional `word_start_index` / `word_end_index` form a zero-based half-open word range. When present, both are required, must cover exactly the words in the quoted span, and their timing is resolved from immutable transcript word rows. Without word indexes, the resolved time range is the full segment interval; character offsets alone do not claim word-level timing precision.
 - Audio time ranges are half-open `[start_ms, end_ms)` intervals on the source asset's millisecond timebase.
 
 ## Resolve a reference
