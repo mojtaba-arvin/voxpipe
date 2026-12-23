@@ -169,6 +169,7 @@ class FFprobeMediaInspector:
 
         sample_rate = self._integer(audio.get("sample_rate"))
         channels = self._integer(audio.get("channels"))
+        # Keep ffprobe's absolute stream index; FFmpeg consumers must map 0:<index>.
         track_index = self._integer(audio.get("index"))
         if sample_rate is None or channels is None or track_index is None:
             raise MediaInspectionError("MEDIA_INCOMPLETE_AUDIO_METADATA", "Audio stream metadata is incomplete")

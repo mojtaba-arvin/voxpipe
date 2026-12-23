@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"strings"
 	"encoding/json"
 	"errors"
 	"time"
@@ -12,13 +13,56 @@ import (
 // RequestErasure atomically revokes any in-flight ingestion work, marks the
 // asset for the existing retention reconciler, and creates one durable erasure.
 func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID, erasureID, idempotencyKey string) (map[string]any, bool, error) {
+	if !isUUID(tenantID) || !isUUID(sessionID) {
+		return nil, false, ErrNotFound
+	}
+	tenantID = strings.ToLower(tenantID)
+	sessionID = strings.ToLower(sessionID)
+
 	tx, err := s.beginTenant(ctx, tenantID)
 	if err != nil {
 		return nil, false, err
 	}
 	defer tx.Rollback(ctx)
 
+	// Match the retention worker's tenant/session/asset lock hierarchy. The
+	// discovery read is deliberately unlocked; destructive advisory locks are
+	// acquired before row locks, then the session is re-read under FOR UPDATE.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", tenantID+":tenant"); err != nil {
+		return nil, false, err
+	}
 	var raw []byte
+	err = tx.QueryRow(ctx, `SELECT payload FROM ingestion_sessions
+		WHERE tenant_id=$1::uuid AND session_id=$2::uuid`, tenantID, sessionID).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, ErrNotFound
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	discoveredSession, err := decodePayload(raw)
+	if err != nil {
+		return nil, false, err
+	}
+	assetID, _ := discoveredSession["asset_id"].(string)
+	if assetID != "" && !isUUID(assetID) {
+		return nil, false, ErrConflict
+	}
+	assetID = strings.ToLower(assetID)
+
+	for _, lockKey := range []string{
+		tenantID + ":session:" + sessionID,
+	} {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lockKey); err != nil {
+			return nil, false, err
+		}
+	}
+	if assetID != "" {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID+":asset:"+assetID); err != nil {
+			return nil, false, err
+		}
+	}
+
 	err = tx.QueryRow(ctx, `SELECT payload FROM ingestion_sessions
 		WHERE tenant_id=$1::uuid AND session_id=$2::uuid FOR UPDATE`, tenantID, sessionID).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -31,8 +75,9 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 	if err != nil {
 		return nil, false, err
 	}
-	assetID, _ := session["asset_id"].(string)
-	if assetID != "" && !isUUID(assetID) {
+	lockedAssetID, _ := session["asset_id"].(string)
+	lockedAssetID = strings.ToLower(lockedAssetID)
+	if lockedAssetID != assetID {
 		return nil, false, ErrConflict
 	}
 
@@ -49,7 +94,7 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 			return nil, false, err
 		}
 		result, err := s.GetErasure(ctx, tenantID, existingID)
-        return result, false, err
+		return result, false, err
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, err
@@ -96,8 +141,8 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 	if err != nil {
 		return nil, false, err
 	}
-	// The retention worker may race this request. Both paths use idempotent
-	// object deletion; the erasure ledger is the authoritative completion state.
+	// The same advisory lock order is used by evidence reads and retention.
+	// Erasure state becomes authoritative before the worker performs object deletion.
 	if assetID != "" {
 		_, err = tx.Exec(ctx, `UPDATE audio_assets SET
 			payload=jsonb_set(payload, '{retention_expires_at}', to_jsonb(now()::text), true),
@@ -117,15 +162,11 @@ func (s *PostgresStore) RequestErasure(ctx context.Context, tenantID, sessionID,
 	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, assetID, "asset.erasure_requested", "accepted", "", nil); err != nil {
 		return nil, false, err
 	}
-	var requested string
-	if err := tx.QueryRow(ctx, "SELECT requested_at::text FROM ingestion_erasures WHERE tenant_id=$1::uuid AND erasure_id=$2::uuid", tenantID, erasureID).Scan(&requested); err != nil {
-		return nil, false, err
-	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, false, err
 	}
 	result, err := s.GetErasure(ctx, tenantID, erasureID)
-    return result, true, err
+	return result, true, err
 }
 
 func (s *PostgresStore) GetErasure(ctx context.Context, tenantID, erasureID string) (map[string]any, error) {

@@ -96,4 +96,4 @@ PYTHONPATH=src python scripts/voxpipe_cli.py extract TRANSCRIPT_UUID --revision 
 PYTHONPATH=src python scripts/voxpipe_cli.py extraction EXTRACTION_UUID --wait
 ```
 
-The generated quickstart token includes the dedicated `transcript:extract` and `structured:read` scopes. The worker sends transcript text only to the explicitly configured Ollama-compatible endpoint. The exact model digest is persisted as provenance. No hosted API key is needed. Extraction quality is model-dependent; evidence validation guarantees exact source-span binding, not semantic truth. Review high-impact claims.
+The generated quickstart token includes the dedicated `transcript:extract`, `structured:read` and `evidence:excerpt:read` scopes. The worker sends transcript text only to the explicitly configured Ollama-compatible endpoint. The exact model digest is persisted as provenance. No hosted API key is needed. Extraction quality is model-dependent; evidence validation guarantees exact source-span binding, not semantic truth. Review high-impact claims.

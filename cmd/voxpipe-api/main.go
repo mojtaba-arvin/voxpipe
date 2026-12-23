@@ -68,6 +68,23 @@ func main() {
 	}
 	api, err := httpapi.NewServer(store, auth, stager, maxUpload, time.Duration(sessionTTLSeconds)*time.Second, maxAttempts)
 	if err != nil { log.Fatalf("configure HTTP API: %v", err) }
+	var audioReader httpapi.AudioObjectReader
+	switch storageBackend {
+	case "local":
+		objectRoot := envOr("VOXPIPE_OBJECT_STORE_ROOT", envOr("VOXPIPE_OBJECT_ROOT", "./var/objects"))
+		audioReader, err = httpapi.NewLocalAudioReader(objectRoot)
+	case "s3_compatible":
+		audioReader, err = httpapi.NewS3AudioReaderFromEnv(ctx)
+	}
+	if err != nil { log.Fatalf("configure durable audio reader: %v", err) }
+	excerptTempRoot := envOr("VOXPIPE_EXCERPT_TEMP_ROOT", "./var/excerpts")
+	excerptProcessor, err := httpapi.NewFFmpegExcerptProcessor(envOr("VOXPIPE_FFMPEG_BINARY", "ffmpeg"), excerptTempRoot)
+	if err != nil { log.Fatalf("configure evidence excerpt processor: %v", err) }
+	excerptLimits, err := httpapi.EvidenceExcerptLimitsFromEnv()
+	if err != nil { log.Fatalf("configure evidence excerpt limits: %v", err) }
+	if err := api.SetEvidenceExcerptDependencies(audioReader, excerptProcessor, excerptLimits); err != nil {
+		log.Fatalf("configure evidence excerpt delivery: %v", err)
+	}
 	retrievalClient, err := httpapi.NewLocalRetrievalClientFromEnv()
 	if err != nil { log.Fatalf("configure local retrieval service: %v", err) }
 	if retrievalClient != nil { api.SetHybridRetrievalClient(retrievalClient) }

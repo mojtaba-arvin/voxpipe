@@ -2274,7 +2274,7 @@
       ],
       "evidence": [
         "M2 tracking Issue #621 is assigned to milestone #8. Focused implementation Issues #622 (revision-bound evidence resolution API) and #623 (bounded tenant-authorized audio excerpts) are linked to the parent and sequenced so the resolver precedes excerpt delivery.",
-        "Child Issue #622 is implemented in PR #632: canonical EvidenceReference/EvidenceResolution contracts, tenant-authenticated exact-revision resolver, source digest and retention/erasure checks, and shared references on extraction/search producers. Child #623 remains planned, so the M2 parent is not complete."
+        "Child Issue #622 is implemented in PR #632: canonical EvidenceReference/EvidenceResolution contracts, tenant-authenticated exact-revision resolver, source digest and retention/erasure checks, and shared references on extraction/search producers. Child #623 is now in progress in PR #623, so the M2 parent is not complete."
       ],
       "blocked_reason": null
     },
@@ -2706,7 +2706,7 @@
       "title": "Expose revision-bound evidence resolution API (issue #622)",
       "phase": 14,
       "priority": 110,
-      "status": "review",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0087"
@@ -2724,7 +2724,8 @@
         "Implementation and review fixes are in PR #632 on feat/issue-622-evidence-resolution-api; review-fix code commit 863f1ce553edfc21f8687aabaa84940c73879bca validates exact character/word-span correspondence and monotonic word timing.",
         "PostgreSQL integration coverage includes mismatched word spans, non-monotonic word timing, immutable asset-digest mismatch, active legal-hold read semantics, expired-source and erasure boundaries; OpenAPI and architecture docs now match the implemented legal-hold behavior and segment-time fallback.",
         "Earlier exact-head checks passed on 8693ff1c68adffd57b643f2ae27b8ec492ece16a, but they predate the review fixes and are superseded; final verification must use the current PR head.",
-        "Final exact-head Python, Go, OpenAPI and PostgreSQL CI plus successful merge/read-back are required before closing Issue #622."
+        "Final exact-head Python, Go, OpenAPI and PostgreSQL CI plus successful merge/read-back are required before closing Issue #622.",
+        "PR #632 merged as a5988b7f84bbc752912f0752e0380d4313d0cb28. Exact PR-head checks passed on 03067f434ed61399d7fe538acb460bb7b3147b24: Validate run 51419420319, Runtime Integration run 51419420206, S3 adapter smoke run 51419420233, and Local Ollama smoke run 51419420150; post-merge main Validate run 51420424849 and Runtime Integration run 51420424196 also passed."
       ],
       "blocked_reason": null
     },
@@ -2733,7 +2734,7 @@
       "title": "Serve bounded tenant-authorized audio excerpts (issue #623)",
       "phase": 14,
       "priority": 111,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0110"
@@ -2748,7 +2749,8 @@
         "Per-tenant request budgets and codec allowlists are enforced before media reads or transcoding."
       ],
       "evidence": [
-        "Issue #623 is the second M2 implementation child and depends on the resolver contract in #622."
+        "Issue #623 is the second M2 implementation child and depends on the resolver contract in #622.",
+        "Implementation is in PR #623 on feat/issue-623-bounded-evidence-excerpts; the current implementation includes the authenticated excerpt API, local/S3 readers, bounded FFmpeg processing, per-tenant budgets, shared erasure guards, RLS migration, IAM policy, Compose wiring and regression tests. Exact-head CI is running; do not mark done until all required checks, merge and main read-back succeed."
       ],
       "blocked_reason": null
     },

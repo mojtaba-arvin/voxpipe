@@ -80,6 +80,7 @@ Job states: `pending`, `leased`, `completed`, `dead`, `cancelled`.
 | Tenant-safe queue/worker aggregates | `operations:read` |
 | Request extraction for an immutable transcript revision | `transcript:extract` |
 | Read structured extraction state and evidence-backed result | `structured:read` |
+| Request a bounded audio excerpt for an authorized evidence reference | `evidence:excerpt:read` |
 
 Asset and transcript responses intentionally omit tenant IDs and private storage references. Hybrid retrieval is optional and fails closed unless a local embedding model is explicitly provisioned and the tenant has an index for that model version.
 
@@ -114,3 +115,38 @@ curl --fail-with-body --silent --show-error \
 ```
 
 The result contains typed entities, events, topics, relations and action items, exact transcript evidence spans and provider/model provenance. A failed workflow returns only a bounded error code. Exact evidence validation binds claims to source text and word timing; it does not prove semantic truth or replace human review for high-impact decisions. See [structured intelligence architecture and local Ollama setup](../../docs/architecture/structured-intelligence.md).
+
+
+## 7. Request a bounded evidence audio excerpt
+
+Use the exact immutable evidence reference returned by a transcript/evidence workflow. Replace every placeholder in the JSON file with values from that reference; the quote must match the exact transcript text. The request never accepts a storage key, object path, tenant ID, host or URL.
+
+```json
+{
+  "evidence_reference": {
+    "schema_version": "1.0.0",
+    "transcript_id": "<transcript-uuid>",
+    "transcript_revision": 1,
+    "segment_id": "<segment-uuid>",
+    "start_char": 0,
+    "end_char": 12,
+    "quote": "<exact transcript text>"
+  },
+  "padding_before_ms": 250,
+  "padding_after_ms": 250,
+  "format": "wav"
+}
+```
+
+Save that body as `excerpt-request.json`, then stream the returned bytes directly to a file:
+
+```bash
+curl --fail-with-body --silent --show-error \
+  -X POST "$VOXPIPE_API_URL/v1/evidence/excerpt" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data-binary @excerpt-request.json \
+  --output excerpt.wav
+```
+
+The token must include `evidence:excerpt:read`. The response is a private, non-cacheable WAV or MP3 byte stream; save it directly rather than expecting a signed URL. Padding is bounded to 5 seconds on each side, and the server applies additional tenant, source-size, duration and concurrency limits. A `404` does not reveal cross-tenant references; expired or erased source media returns `410`. See [evidence resolution and excerpt access](../../docs/architecture/evidence-resolution.md).

@@ -202,7 +202,7 @@ func testServer(t *testing.T) (*Server,*memoryStore,string,string) {
 	tenant:="11111111-1111-4111-8111-111111111111"
 	token:="voxpipe-test-token"
 	digest:=sha256.Sum256([]byte(token))
-	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,transcript:result:read,operations:read,ingestion:erase"})
+	auth,err:=NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:])+":"+tenant+":ingestion:read,ingestion:write,transcript:read,transcript:result:read,operations:read,ingestion:erase,evidence:excerpt:read"})
 	if err!=nil { t.Fatal(err) }
 	stager,err:=NewLocalStager(t.TempDir()); if err!=nil { t.Fatal(err) }
 	store:=newMemoryStore()

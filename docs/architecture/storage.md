@@ -50,10 +50,11 @@ The probe uses only the API staging identity's existing `PutObject`, `GetObject`
 
 The Go API and Python worker must not share one long-lived S3 credential pair:
 
-- Go API staging credentials: `VOXPIPE_S3_STAGING_ACCESS_KEY_ID` and `VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY`. Configure this pair only in the API process. If omitted, the Go SDK uses that process's workload/default credential chain; it never falls back to the worker pair.
+- Go API staging credentials: `VOXPIPE_S3_STAGING_ACCESS_KEY_ID` and `VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY`. Configure this pair only in the API process. The staging identity is restricted to `staging/v1/*`; it never reads durable tenant objects.
+- Go API excerpt-read credentials: `VOXPIPE_S3_AUDIO_READ_ACCESS_KEY_ID` and `VOXPIPE_S3_AUDIO_READ_SECRET_ACCESS_KEY`, or the API process's own workload/default credential chain. This separate identity has `s3:GetObject` only on `tenant/*`; it has no list, write or delete permission and cannot access staging.
 - Python worker durable-object credentials: `VOXPIPE_S3_ACCESS_KEY_ID` and `VOXPIPE_S3_SECRET_ACCESS_KEY`. Configure this pair only in the worker process, or use the worker's own workload/default credential chain.
 
-Reject half-configured static pairs. The API identity should be restricted to `staging/v1/*`; the worker identity needs staging read/cleanup and durable `tenant/*` object operations. Bucket lifecycle, versioning and policy administration belong to a separate provisioning identity, not either runtime process. See [ADR-0046](../decisions/ADR-0046-s3-deployment-recovery.md).
+Reject half-configured static pairs. Never reuse the API staging or worker credential pair for excerpt reads. Bucket lifecycle, versioning and policy administration belong to a separate provisioning identity, not either runtime process. With SSE-KMS, grant the audio-read identity `kms:Decrypt` only for the configured media key. See [ADR-0046](../decisions/ADR-0046-s3-deployment-recovery.md) and [ADR-0050](../decisions/ADR-0050-authenticated-evidence-excerpt-access.md).
 
 ## S3-compatible adapter
 

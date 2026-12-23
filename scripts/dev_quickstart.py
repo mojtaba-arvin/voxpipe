@@ -29,7 +29,7 @@ def ensure_environment_file(path: Path = ENV_PATH) -> dict[str, str]:
             raise RuntimeError(".env exists but is not a complete VoxPipe quickstart environment; refusing to overwrite it")
         if stat.S_IMODE(path.stat().st_mode) & 0o077:
             raise RuntimeError(".env permissions are too broad; run chmod 600 .env")
-        if any(scope not in values.get("API_TOKEN_HASHES", "") for scope in ("transcript:result:read", "transcript:extract", "structured:read")):
+        if any(scope not in values.get("API_TOKEN_HASHES", "") for scope in ("transcript:result:read", "transcript:extract", "structured:read", "evidence:excerpt:read")):
             # Upgrade an older quickstart token without disturbing the existing
             # local database, tenant, or persisted demo data.
             token = secrets.token_urlsafe(32)
@@ -37,7 +37,7 @@ def ensure_environment_file(path: Path = ENV_PATH) -> dict[str, str]:
             digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
             values["API_TOKEN_HASHES"] = (
                 f"{digest}:{values['TENANT_ID']}:"
-                "ingestion:read,ingestion:write,transcript:read,transcript:result:read,transcript:extract,structured:read"
+                "ingestion:read,ingestion:write,transcript:read,transcript:result:read,transcript:extract,structured:read,evidence:excerpt:read"
             )
             path.write_text(
                 "\n".join(f"{key}={value}" for key, value in values.items()) + "\n",
@@ -52,7 +52,7 @@ def ensure_environment_file(path: Path = ENV_PATH) -> dict[str, str]:
         "APP_DB_PASSWORD": secrets.token_urlsafe(32),
         "TENANT_ID": tenant_id,
         "VOXPIPE_API_TOKEN": token,
-        "API_TOKEN_HASHES": f"{digest}:{tenant_id}:ingestion:read,ingestion:write,transcript:read,transcript:result:read,transcript:extract,structured:read",
+        "API_TOKEN_HASHES": f"{digest}:{tenant_id}:ingestion:read,ingestion:write,transcript:read,transcript:result:read,transcript:extract,structured:read,evidence:excerpt:read",
     }
     content = "\n".join(f"{key}={value}" for key, value in values.items()) + "\n"
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

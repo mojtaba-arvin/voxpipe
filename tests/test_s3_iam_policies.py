@@ -32,6 +32,14 @@ class S3RuntimePolicyTests(unittest.TestCase):
         }
         self.assertIn("s3:DeleteObject", actions)
 
+    def test_api_audio_read_identity_is_get_only_on_durable_tenant_prefix(self) -> None:
+        policy = _policy("api-audio-readonly.json")
+        self.assertEqual(len(policy["Statement"]), 1)
+        statement = policy["Statement"][0]
+        self.assertEqual(statement["Action"], ["s3:GetObject"])
+        self.assertEqual(statement["Resource"], ["arn:aws:s3:::voxpipe-staging-e2e/tenant/*"])
+        self.assertEqual(statement["Effect"], "Allow")
+
     def test_worker_version_permissions_are_limited_to_staging_and_tenant_prefixes(self) -> None:
         policy = _policy("worker-storage.json")
         list_versions = next(

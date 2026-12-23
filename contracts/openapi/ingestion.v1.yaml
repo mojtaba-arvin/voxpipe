@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: VoxPipe Consumer API
-  version: 1.7.0
+  version: 1.8.0
   description: Versioned, authenticated API for independent audio ingestion, durable processing, transcript retrieval/search, evidence-grounded structured extraction, and optional local hybrid retrieval. Tenant identity is derived from the verified bearer principal. VoxPipe does not own end-user accounts, devices, billing, or product recording-library workflows.
 servers:
   - url: https://api.example.invalid
@@ -750,6 +750,61 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DependencyHealth'
+
+  /v1/evidence/excerpt:
+    post:
+      operationId: createEvidenceExcerpt
+      x-required-scope: evidence:excerpt:read
+      summary: Stream a bounded audio excerpt for a tenant-authorized evidence reference
+      description: Re-authorizes the immutable evidence reference at access time, applies per-tenant request and media bounds, and streams audio bytes directly. No signed/public URL, caller-supplied object key, path, host or provider URL is accepted. Active legal holds are preservation controls and do not independently deny an otherwise authorized read.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvidenceExcerptRequest'
+      responses:
+        '200':
+          description: Bounded excerpt bytes; response is private and non-cacheable
+          content:
+            audio/wav:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: Source media is expired, erased, deleting or otherwise unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          description: Source codec/container or requested output format is unsupported
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: Excerpt storage or processing capability is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /v1/evidence/resolve:
     post:
@@ -1530,6 +1585,27 @@ components:
         message:
           type: string
 
+    EvidenceExcerptRequest:
+      type: object
+      additionalProperties: false
+      required: [evidence_reference]
+      properties:
+        evidence_reference:
+          $ref: '#/components/schemas/EvidenceReference'
+        padding_before_ms:
+          type: integer
+          minimum: 0
+          maximum: 5000
+          default: 0
+        padding_after_ms:
+          type: integer
+          minimum: 0
+          maximum: 5000
+          default: 0
+        format:
+          type: string
+          enum: [wav, mp3]
+          default: wav
     EvidenceReference:
       type: object
       additionalProperties: false
