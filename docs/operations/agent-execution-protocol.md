@@ -19,6 +19,8 @@ planned/ready/in_progress -> cancelled (with rationale)
 
 Only dependency-free `planned` items may be promoted to `ready`. Only items whose dependencies are `done` may enter `in_progress`.
 
+A tracking parent is an aggregate deliverable, not an implementation prerequisite for its own children. Child work items must depend on concrete prerequisite work items only; GitHub parent/child links are organizational and do not by themselves create a `depends_on` edge. Keep the aggregate parent planned or in progress until all child acceptance criteria are evidenced, then close the parent after the aggregate exit criteria pass.
+
 ## Execution loop
 
 1. **Rehydrate:** read `AGENTS.md`, this protocol, the work ledger, current branch, and recent changes.
