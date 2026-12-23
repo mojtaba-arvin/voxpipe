@@ -12,6 +12,18 @@ It owns audio processing, model/provider adapters, evaluation, transcript/segmen
 
 It does **not** own end-user accounts, mobile device registration, recording-library UX, product billing, or the end-user recording lifecycle. It must not import Ghif code, use Ghif database models, or require Ghif to run. A future product backend may call VoxPipe through a stable provider-neutral execution API/adapter.
 
+
+## Audio Intelligence capability roadmap
+
+The current capability architecture and M0–M9 delivery plan are maintained in [Audio Intelligence capability architecture](architecture/audio-intelligence-capability-architecture.md), with milestone tracking in [the executable roadmap](ROADMAP.md). This is an additive capability expansion over the completed ingestion, speech, structured-extraction, retrieval and runtime foundations above; it does not reopen their completed acceptance evidence.
+
+- M0 architecture and executable-backlog baseline: [Issue #599](https://github.com/mojtaba-arvin/voxpipe/issues/599), [PR #624](https://github.com/mojtaba-arvin/voxpipe/pull/624), in review.
+- M1 structured extraction: [Issue #594](https://github.com/mojtaba-arvin/voxpipe/issues/594) / [PR #596](https://github.com/mojtaba-arvin/voxpipe/pull/596), complete.
+- M2 evidence resolution and bounded source navigation: [#621](https://github.com/mojtaba-arvin/voxpipe/issues/621), with implementation work [#622](https://github.com/mojtaba-arvin/voxpipe/issues/622) and [#623](https://github.com/mojtaba-arvin/voxpipe/issues/623), planned.
+- M3–M9 are dependency-ordered in the executable roadmap. Optional human-judged quality research, natural-conversation data acquisition, live hosted inference, production deployment and operator-owned evidence remain separate from repository software completion.
+
+The ownership boundary in [ADR-0049](decisions/ADR-0049-repository-ownership-boundaries.md) remains authoritative: VoxPipe owns its provider-side audio-intelligence engine and contracts, while consumer UI, identity, device and recording-library acceptance remain with their respective repositories.
+
 ## Cross-repository ownership and acceptance boundary
 
 VoxPipe owns the audio-intelligence engine and its provider-side contracts, implementation, tests, deployment/runtime and OCI release evidence. GHif owns end-user identity/OTP, application/backend orchestration, tenant/product state and recording-library lifecycle. iOS and Android repositories own their native application code, UI, app lifecycle, Simulator/Emulator tests and physical-device acceptance. The detailed accepted contract is [ADR-0049](decisions/ADR-0049-repository-ownership-boundaries.md).
