@@ -2706,7 +2706,7 @@
       "title": "Expose revision-bound evidence resolution API (issue #622)",
       "phase": 14,
       "priority": 110,
-      "status": "done",
+      "status": "review",
       "depends_on": [
         "VP-0088",
         "VP-0087"
@@ -2721,9 +2721,10 @@
         "Cross-tenant and unauthorized references return a non-disclosing outcome; callers cannot distinguish a nonexistent source from a source owned by another tenant."
       ],
       "evidence": [
-        "Implemented in PR #632 on feat/issue-622-evidence-resolution-api at validated head 1a1cd1d54943ce06bdf028a1963e9cd82bc1ab6a.",
-        "Go API and PostgreSQL integration cover exact revision, tenant isolation, erasure and expired-source boundaries; handler tests cover invalid references and non-disclosing outcomes.",
-        "Python schema conformance, retrieval producer references, OpenAPI validation, and repository validation passed. Exact PR-head checks: Validate repository #51408923150, Runtime integration #51408923320, S3 adapter smoke #51408923181, Local Ollama structured extraction smoke #51408923185."
+        "Implementation and review fixes are in PR #632 on feat/issue-622-evidence-resolution-api; review-fix code commit 863f1ce553edfc21f8687aabaa84940c73879bca validates exact character/word-span correspondence and monotonic word timing.",
+        "PostgreSQL integration coverage includes mismatched word spans, non-monotonic word timing, immutable asset-digest mismatch, active legal-hold read semantics, expired-source and erasure boundaries; OpenAPI and architecture docs now match the implemented legal-hold behavior and segment-time fallback.",
+        "Earlier exact-head checks passed on 8693ff1c68adffd57b643f2ae27b8ec492ece16a, but they predate the review fixes and are superseded; final verification must use the current PR head.",
+        "Final exact-head Python, Go, OpenAPI and PostgreSQL CI plus successful merge/read-back are required before closing Issue #622."
       ],
       "blocked_reason": null
     },
