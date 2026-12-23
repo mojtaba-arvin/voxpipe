@@ -162,7 +162,9 @@ def run_up() -> int:
     ingestion = subprocess.run([
         sys.executable, "scripts/voxpipe_cli.py", "ingest", str(sample),
         "--wait", "--poll-interval", "1", "--wait-timeout", "180", "--upload-timeout", "60",
-    ], cwd=ROOT, env=environment, check=True, capture_output=True, text=True)
+    ], cwd=ROOT, env=environment, check=False, capture_output=True, text=True)
+    if ingestion.returncode != 0:
+        raise RuntimeError((ingestion.stderr or "local ingestion failed")[-2000:])
     print(ingestion.stdout, end="")
     try:
         session_id = json.loads(ingestion.stdout)["session_id"]
@@ -171,7 +173,9 @@ def run_up() -> int:
     transcript = subprocess.run([
         sys.executable, "scripts/voxpipe_cli.py", "result", session_id,
         "--wait", "--poll-interval", "1", "--wait-timeout", "1800",
-    ], cwd=ROOT, env=environment, check=True, capture_output=True, text=True)
+    ], cwd=ROOT, env=environment, check=False, capture_output=True, text=True)
+    if transcript.returncode != 0:
+        raise RuntimeError((transcript.stderr or "local speech transcription failed")[-2000:])
     print("\nCompleted local speech-to-text result:")
     print(transcript.stdout, end="")
     print("\nVoxPipe is running at http://127.0.0.1:8080")
