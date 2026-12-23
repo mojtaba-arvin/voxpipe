@@ -14,7 +14,7 @@ The runner creates a private `.env` file (mode 0600) with random local database 
 
 The command builds the API, ingestion worker and speech workflow image; starts PostgreSQL; applies migrations; creates the least-privilege application role; provisions the pinned local Faster-Whisper tiny model; and starts the workers. It generates a short eSpeak speech sample inside the workflow-worker image, uploads it through the first-party CLI, waits for durable ingestion, then separately waits for the asynchronous speech workflow and prints the actual transcript result. This verifies upload, media validation, durable ingestion, local STT and tenant-scoped transcript retrieval. It does not claim human-reviewed transcription quality.
 
-The API is published only on `127.0.0.1:8080`; PostgreSQL is not published to the host. The local token includes only the scopes required by this quickstart: ingestion read/write, transcript read and transcript result read.
+The API is published only on `127.0.0.1:8080`; PostgreSQL is not published to the host. The local token includes only the scopes required by this quickstart: ingestion read/write, transcript read/result, transcript extraction and structured result read.
 
 ## Use your own audio
 
