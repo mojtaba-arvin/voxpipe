@@ -25,6 +25,7 @@ class LocalQuickstartTests(unittest.TestCase):
             self.assertEqual(values["TENANT_ID"], str(uuid.UUID(values["TENANT_ID"])))
             self.assertEqual(values["API_TOKEN_HASHES"].split(":", 1)[0], hashlib.sha256(values["VOXPIPE_API_TOKEN"].encode()).hexdigest())
             self.assertIn(":ingestion:read,ingestion:write,transcript:read", values["API_TOKEN_HASHES"])
+            self.assertIn("evidence:excerpt:read", values["API_TOKEN_HASHES"])
 
     def test_existing_environment_is_not_rotated_or_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
