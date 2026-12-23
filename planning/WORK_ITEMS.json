@@ -2435,7 +2435,7 @@
       "priority": 97,
       "status": "planned",
       "depends_on": [
-        "VP-0090",
+        "VP-0088",
         "VP-0021",
         "VP-0024"
       ],
@@ -2457,7 +2457,6 @@
       "priority": 98,
       "status": "planned",
       "depends_on": [
-        "VP-0091",
         "VP-0097"
       ],
       "acceptance_criteria": [
@@ -2477,7 +2476,6 @@
       "priority": 99,
       "status": "planned",
       "depends_on": [
-        "VP-0091",
         "VP-0098"
       ],
       "acceptance_criteria": [
@@ -2497,7 +2495,6 @@
       "priority": 100,
       "status": "planned",
       "depends_on": [
-        "VP-0090",
         "VP-0097",
         "VP-0089"
       ],
@@ -2519,7 +2516,6 @@
       "priority": 101,
       "status": "planned",
       "depends_on": [
-        "VP-0092",
         "VP-0087",
         "VP-0089"
       ],
@@ -2541,7 +2537,6 @@
       "priority": 102,
       "status": "planned",
       "depends_on": [
-        "VP-0092",
         "VP-0087",
         "VP-0089"
       ],
@@ -2563,7 +2558,6 @@
       "priority": 103,
       "status": "planned",
       "depends_on": [
-        "VP-0092",
         "VP-0101",
         "VP-0102"
       ],
@@ -2584,7 +2578,7 @@
       "priority": 104,
       "status": "planned",
       "depends_on": [
-        "VP-0093",
+        "VP-0088",
         "VP-0089",
         "VP-0092"
       ],
@@ -2606,7 +2600,8 @@
       "priority": 105,
       "status": "planned",
       "depends_on": [
-        "VP-0094"
+        "VP-0088",
+        "VP-0034"
       ],
       "acceptance_criteria": [
         "Subscription lifecycle is tenant-scoped and auditable.",
@@ -2626,7 +2621,6 @@
       "priority": 106,
       "status": "planned",
       "depends_on": [
-        "VP-0094",
         "VP-0105",
         "VP-0034"
       ],
@@ -2648,7 +2642,7 @@
       "priority": 107,
       "status": "planned",
       "depends_on": [
-        "VP-0095",
+        "VP-0088",
         "VP-0034"
       ],
       "acceptance_criteria": [
@@ -2669,7 +2663,6 @@
       "priority": 108,
       "status": "planned",
       "depends_on": [
-        "VP-0095",
         "VP-0107",
         "VP-0034"
       ],
@@ -2691,7 +2684,6 @@
       "priority": 109,
       "status": "planned",
       "depends_on": [
-        "VP-0096",
         "VP-0092",
         "VP-0094",
         "VP-0095"
@@ -2715,7 +2707,7 @@
       "priority": 110,
       "status": "planned",
       "depends_on": [
-        "VP-0089",
+        "VP-0088",
         "VP-0087"
       ],
       "acceptance_criteria": [
@@ -2739,7 +2731,7 @@
       "priority": 111,
       "status": "planned",
       "depends_on": [
-        "VP-0089",
+        "VP-0088",
         "VP-0110"
       ],
       "acceptance_criteria": [
@@ -2753,6 +2745,26 @@
       ],
       "evidence": [
         "Issue #623 is the second M2 implementation child and depends on the resolver contract in #622."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0112",
+      "title": "chore(roadmap): remove aggregate-parent dependency deadlocks (issue #628)",
+      "phase": 14,
+      "priority": 112,
+      "status": "in_progress",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "No M2–M9 implementation child depends on its own aggregate parent.",
+        "Concrete prerequisite ordering between sibling implementation tasks is preserved.",
+        "Dependencies to genuinely required prior milestones and capabilities remain intact.",
+        "Every dependency ID exists and the complete ledger remains acyclic.",
+        "A regression test covers all eight aggregate parent groups and fails against the old graph.",
+        "Aggregate parents remain incomplete until their children satisfy their acceptance criteria."
+      ],
+      "evidence": [
+        "Issue #628 records the M2–M9 aggregate-parent dependency deadlock audit; implementation and exact-head verification are in progress."
       ],
       "blocked_reason": null
     }
