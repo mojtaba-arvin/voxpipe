@@ -71,6 +71,134 @@ func TestPostgresStoreEnforcesTenantStagingAndRateQuotas(t *testing.T) {
 }
 
 
+
+func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t *testing.T) {
+	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	store, err := NewPostgresStore(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	tenantID, _ := newUUID()
+	otherTenant, _ := newUUID()
+	assetID, _ := newUUID()
+	sessionID, _ := newUUID()
+	transcriptID, _ := newUUID()
+	segmentID, _ := newUUID()
+	now := time.Now().UTC()
+	digest := strings.Repeat("a", 64)
+	asset := map[string]any{
+		"schema_version": "1.0.0",
+		"asset_id": assetID,
+		"tenant_id": tenantID,
+		"source": map[string]any{"kind": "file_upload"},
+		"media": map[string]any{
+			"mime_type": "audio/wav", "container_format": "wav", "duration_ms": 1000,
+			"size_bytes": 100, "sample_rate_hz": 16000, "channels": 1,
+		},
+		"integrity": map[string]any{"algorithm": "sha256", "digest": digest},
+		"storage": map[string]any{"provider": "local", "object_key": tenantID + "/" + assetID + "/source"},
+		"state": "accepted",
+		"created_at": now.Format(time.RFC3339Nano),
+		"updated_at": now.Format(time.RFC3339Nano),
+	}
+	assetJSON, err := json.Marshal(asset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessionJSON, err := json.Marshal(map[string]any{"session_id": sessionID, "asset_id": assetID, "tenant_id": tenantID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, "INSERT INTO audio_assets (asset_id, tenant_id, payload, updated_at) VALUES ($1,$2,$3::jsonb,$4)",
+		assetID, tenantID, assetJSON, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO ingestion_sessions (session_id, tenant_id, idempotency_key, state, payload, updated_at) VALUES ($1,$2,$3,'completed',$4::jsonb,$5)",
+		sessionID, tenantID, "evidence-resolution-test-0001", sessionJSON, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO transcripts
+		(tenant_id, transcript_id, asset_id, revision, language, text, provider, model, audio_sha256, generated_at)
+		VALUES ($1,$2,$3,1,'fa-IR','سلام جلسه','local','fixture',$4,$5)`,
+		tenantID, transcriptID, assetID, digest, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_segments
+		(tenant_id,transcript_id,revision,segment_id,start_ms,end_ms,text)
+		VALUES ($1,$2,1,$3,100,900,'سلام جلسه')`,
+		tenantID, transcriptID, segmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_words
+		(tenant_id,transcript_id,revision,segment_id,word_index,start_ms,end_ms,text)
+		VALUES ($1,$2,1,$3,0,100,500,'سلام'),($1,$2,1,$3,1,500,900,'جلسه')`,
+		tenantID, transcriptID, segmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	reference := EvidenceReference{
+		SchemaVersion: "1.0.0", TranscriptID: transcriptID, TranscriptRevision: 1,
+		SegmentID: segmentID, StartChar: 0, EndChar: 4, Quote: "سلام",
+		WordStartIndex: intPointer(0), WordEndIndex: intPointer(1),
+	}
+	resolved, err := store.ResolveEvidence(ctx, tenantID, reference)
+	if err != nil {
+		t.Fatalf("resolve exact tenant evidence: %v", err)
+	}
+	timeRange := resolved["time_range"].(map[string]any)
+	if timeRange["start_ms"] != int64(100) || timeRange["end_ms"] != int64(500) {
+		t.Fatalf("unexpected word time range: %#v", timeRange)
+	}
+	if _, err := store.ResolveEvidence(ctx, otherTenant, reference); err != ErrNotFound {
+		t.Fatalf("cross-tenant reference must be indistinguishable from missing: %v", err)
+	}
+	stale := reference
+	stale.TranscriptRevision = 2
+	if _, err := store.ResolveEvidence(ctx, tenantID, stale); err != ErrNotFound {
+		t.Fatalf("stale revision must not resolve: %v", err)
+	}
+
+	erasureID, _ := newUUID()
+	erasureTx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = erasureTx.Exec(ctx, `INSERT INTO ingestion_erasures
+		(erasure_id, tenant_id, session_id, asset_id, idempotency_key, state, requested_at, updated_at, available_at)
+		VALUES ($1,$2,$3,$4,'evidence-resolution-erasure-0001','accepted',now(),now(),now())`,
+		erasureID, tenantID, sessionID, assetID)
+	if err != nil {
+		erasureTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := erasureTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ResolveEvidence(ctx, tenantID, reference); err != ErrEvidenceUnavailable {
+		t.Fatalf("pending erasure must make source unavailable: %v", err)
+	}
+}
+
 func TestPostgresStoreSearchesTranscriptSegmentsWithinTenant(t *testing.T) {
 	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
 	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
