@@ -29,62 +29,8 @@ const (
 )
 
 var (
-	idempotencyPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{16,128}package httpapi
-
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"math"
-	"net/http"
-	"regexp"
-	"strconv"
-	"strings"
-	"time"
-	"unicode"
-)
-
-const (
-	scopeIngestionRead        = "ingestion:read"
-	scopeIngestionWrite       = "ingestion:write"
-	scopeTranscriptRead       = "transcript:read"
-	scopeTranscriptResultRead = "transcript:result:read"
-	scopeTranscriptExtract    = "transcript:extract"
-	scopeStructuredRead       = "structured:read"
-	scopeTranscriptIndex      = "transcript:index"
-	scopeOperationsRead       = "operations:read"
-	scopeOperationsAdmin      = "operations:admin"
-)
-	sha256Pattern      = regexp.MustCompile(`^[a-fA-F0-9]{64}package httpapi
-
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"math"
-	"net/http"
-	"regexp"
-	"strconv"
-	"strings"
-	"time"
-	"unicode"
-)
-
-const (
-	scopeIngestionRead        = "ingestion:read"
-	scopeIngestionWrite       = "ingestion:write"
-	scopeTranscriptRead       = "transcript:read"
-	scopeTranscriptResultRead = "transcript:result:read"
-	scopeTranscriptExtract    = "transcript:extract"
-	scopeStructuredRead       = "structured:read"
-	scopeTranscriptIndex      = "transcript:index"
-	scopeOperationsRead       = "operations:read"
-	scopeOperationsAdmin      = "operations:admin"
-)
+	idempotencyPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{16,128}$`)
+	sha256Pattern      = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
 	languagePattern    = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9-]{1,34}$")
 )
 
