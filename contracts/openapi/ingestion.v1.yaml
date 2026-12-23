@@ -1290,6 +1290,8 @@ components:
           format: uuid
         rank:
           type: number
+        evidence_reference:
+          $ref: '#/components/schemas/EvidenceReference'
     HybridSearchRequest:
       type: object
       additionalProperties: false
@@ -1371,6 +1373,8 @@ components:
                 type: integer
               semantic_rank:
                 type: integer
+              evidence_reference:
+                $ref: '#/components/schemas/EvidenceReference'
     TranscriptIndexResponse:
       type: object
       additionalProperties: false
