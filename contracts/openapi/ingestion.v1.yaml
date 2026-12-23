@@ -1456,6 +1456,12 @@ components:
         revision:
           type: integer
           minimum: 1
+        asset_id:
+          type: string
+          format: uuid
+        language:
+          type: string
+          maxLength: 35
         state:
           type: string
           enum: [pending, running, waiting_approval, completed, failed, cancelled]
