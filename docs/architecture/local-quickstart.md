@@ -86,7 +86,7 @@ VOXPIPE_STRUCTURED_LLM_TRUSTED_HTTP_HOSTS=host.docker.internal
 Recreate the workflow worker:
 
 ```sh
-docker compose -f compose.yaml --profile speech up -d --force-recreate workflow-worker
+docker compose -f compose.yaml --profile speech up -d --force-recreate api workflow-worker
 ```
 
 Then use the `transcript_id` and `revision` from the completed transcript response:
