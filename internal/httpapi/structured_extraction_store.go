@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -191,7 +190,7 @@ func (s *PostgresStore) GetStructuredExtraction(
 		"state": state,
 	}
 	if errorCode != "" {
-		response["error_code"] = strings.ToUpper(errorCode)
+		response["error_code"] = safeResultErrorCode(errorCode, "STRUCTURED_EXTRACTION_FAILED")
 	}
 	if state == "completed" {
 		var result []byte
