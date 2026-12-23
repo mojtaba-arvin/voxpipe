@@ -2257,7 +2257,7 @@
       "title": "feat(evidence): deliver evidence resolution and audio source navigation (issue #621)",
       "phase": 14,
       "priority": 89,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0087"
@@ -2273,8 +2273,11 @@
         "OpenAPI, client-facing documentation, and examples describe the contract and its limitations."
       ],
       "evidence": [
-        "M2 tracking Issue #621 is assigned to milestone #8. Focused implementation Issues #622 (revision-bound evidence resolution API) and #623 (bounded tenant-authorized audio excerpts) are linked to the parent and sequenced so the resolver precedes excerpt delivery.",
-        "Child Issue #622 is implemented in PR #632: canonical EvidenceReference/EvidenceResolution contracts, tenant-authenticated exact-revision resolver, source digest and retention/erasure checks, and shared references on extraction/search producers. Child #623 is now in progress in PR #623, so the M2 parent is not complete."
+        "M2 parent Issue #621 is closed as completed after PR #623 merged to main and post-merge validation passed.",
+        "Child VP-0110 / Issue #622 was delivered in PR #632, merged as a5988b7f84bbc752912f0752e0380d4313d0cb28; post-merge Validate and Runtime Integration runs 51420424849 and 51420424196 passed.",
+        "Child VP-0111 / PR #623 delivered authenticated bounded audio excerpts, local/S3 readers, FFmpeg stream mapping by absolute ffprobe index, per-tenant budgets, shared erasure guards, RLS migration, read-only S3 identity, OpenAPI and consumer documentation; merged as de72a844e9fca39f3690edfed0fda1bb7d050686.",
+        "PR-head validation passed on 85166bbd358f1aece0189d411a400ebb056123ba: Validate run 51437385983, Runtime Integration run 51437386271, and S3 adapter smoke run 51437386035.",
+        "Post-merge main validation passed: Validate run 51439578679, Runtime Integration run 51439578777, including the S3-compatible storage integration and read-only identity audit, plus Python/Go/PostgreSQL, PITR, observability and guided quickstart checks."
       ],
       "blocked_reason": null
     },
@@ -2734,7 +2737,7 @@
       "title": "Serve bounded tenant-authorized audio excerpts (issue #623)",
       "phase": 14,
       "priority": 111,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0110"
@@ -2749,8 +2752,10 @@
         "Per-tenant request budgets and codec allowlists are enforced before media reads or transcoding."
       ],
       "evidence": [
-        "Issue #623 is the second M2 implementation child and depends on the resolver contract in #622.",
-        "Implementation is in PR #623 on feat/issue-623-bounded-evidence-excerpts; the current implementation includes the authenticated excerpt API, local/S3 readers, bounded FFmpeg processing, per-tenant budgets, shared erasure guards, RLS migration, IAM policy, Compose wiring and regression tests. Exact-head CI is running; do not mark done until all required checks, merge and main read-back succeed."
+        "Implemented in PR #623 on feat/issue-623-bounded-evidence-excerpts and merged to main as de72a844e9fca39f3690edfed0fda1bb7d050686.",
+        "Exact PR-head checks passed on 85166bbd358f1aece0189d411a400ebb056123ba: Validate run 51437385983, Runtime Integration run 51437386271, and S3 adapter smoke run 51437386035.",
+        "Post-merge main checks passed: Validate run 51439578679 and Runtime Integration run 51439578777, including the S3-compatible storage integration, read-only identity audit, guided local quickstart, Python/Go/PostgreSQL, PITR and observability checks.",
+        "Regression coverage includes tenant isolation, source digest and revision binding, erasure/read-guard concurrency, absolute FFmpeg stream-index mapping, codec/container allowlists, local/S3 object readers, per-tenant budget limits and quickstart token scopes."
       ],
       "blocked_reason": null
     },
