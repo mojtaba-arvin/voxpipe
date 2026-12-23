@@ -2,8 +2,8 @@ package httpapi
 
 import (
 	"context"
-	"strings"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -89,6 +89,19 @@ func TestResolveEvidenceReturnsNotFoundWithoutCrossTenantDisclosure(t *testing.T
 		t.Fatalf("not found: got %d: %s", response.Code, response.Body.String())
 	}
 	if got := decodeResponse(t, response)["code"]; got != "EVIDENCE_NOT_FOUND" {
+		t.Fatalf("unexpected error code: %v", got)
+	}
+}
+
+func TestResolveEvidenceReturnsInvalidWhenSourceQuoteDoesNotMatch(t *testing.T) {
+	server, base, _, token := testServer(t)
+	server.store = &evidenceResolutionMemoryStore{memoryStore: base, err: ErrEvidenceInvalid}
+	body := []byte(`{"schema_version":"1.0.0","transcript_id":"22222222-2222-4222-8222-222222222222","transcript_revision":1,"segment_id":"33333333-3333-4333-8333-333333333333","start_char":0,"end_char":1,"quote":"x"}`)
+	response := request(server.Handler(), "POST", "/v1/evidence/resolve", token, body)
+	if response.Code != 422 {
+		t.Fatalf("invalid source reference: got %d: %s", response.Code, response.Body.String())
+	}
+	if got := decodeResponse(t, response)["code"]; got != "EVIDENCE_REFERENCE_INVALID" {
 		t.Fatalf("unexpected error code: %v", got)
 	}
 }
