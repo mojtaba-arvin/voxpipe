@@ -6,12 +6,12 @@ This roadmap is an executable sequence of phase gates, not a promise of dates. S
 
 The Audio Intelligence capability plan is maintained in [the canonical architecture and executable M0–M9 plan](architecture/audio-intelligence-capability-architecture.md). It supplements the historical phase record below; completed phases and prior evidence are not rewritten.
 
-- **M0 — Architecture and contract baseline:** Issue [#599](https://github.com/mojtaba-arvin/voxpipe/issues/599), PR [#600](https://github.com/mojtaba-arvin/voxpipe/pull/600), under review.
+- **M0 — Architecture and contract baseline:** Issue [#599](https://github.com/mojtaba-arvin/voxpipe/issues/599), PR [#624](https://github.com/mojtaba-arvin/voxpipe/pull/624), under review.
 - **M1 — Structured extraction:** complete in [#594](https://github.com/mojtaba-arvin/voxpipe/issues/594) / [PR #596](https://github.com/mojtaba-arvin/voxpipe/pull/596).
-- **M2 — Evidence API and audio source navigation:** [#621](https://github.com/mojtaba-arvin/voxpipe/issues/621).
+- **M2 — Evidence API and audio source navigation:** parent [#621](https://github.com/mojtaba-arvin/voxpipe/issues/621), with implementation Issues [#622](https://github.com/mojtaba-arvin/voxpipe/issues/622) and [#623](https://github.com/mojtaba-arvin/voxpipe/issues/623).
 - **M3–M9:** dependency-linked milestone and implementation Issues [#601–#620](https://github.com/mojtaba-arvin/voxpipe/issues?q=is%3Aissue+is%3Aopen+milestone%3A%22Audio+Intelligence%22).
 
-The machine-readable execution ledger is `planning/WORK_ITEMS.json`; its new VP-0088–VP-0109 entries mirror the tracking and implementation Issues. Repository-owned software checks remain the completion gate. Human-judged natural-conversation/retrieval data, hosted-provider activation, production deployment, and operator evidence remain separately scoped and non-gating unless explicitly authorized.
+The machine-readable execution ledger is `planning/WORK_ITEMS.json`; its new VP-0088–VP-0111 entries mirror the tracking and implementation Issues. Repository-owned software checks remain the completion gate. Human-judged natural-conversation/retrieval data, hosted-provider activation, production deployment, and operator evidence remain separately scoped and non-gating unless explicitly authorized.
 
 ## Phase 0 — Autonomous Engineering Foundation
 
