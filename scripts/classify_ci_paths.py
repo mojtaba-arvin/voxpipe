@@ -24,6 +24,22 @@ def classify_validate_paths(paths: Iterable[str]) -> dict[str, bool]:
             or path.startswith("requirements")
         ):
             flags["python"] = True
+        # The Python validation job owns the work-ledger, required-document,
+        # repository-skill, and Codex-agent contract checks. Ensure changes to
+        # those inputs actually select that job instead of silently skipping it.
+        if (
+            path in {
+                "AGENTS.md",
+                "README.md",
+                "docs/ROADMAP.md",
+                "docs/architecture/overview.md",
+                "docs/operations/agent-execution-protocol.md",
+                "planning/WORK_ITEMS.json",
+                ".codex/config.toml",
+            }
+            or path.startswith((".agents/skills/", ".codex/agents/", "docs/architecture/", "docs/operations/"))
+        ):
+            flags["python"] = True
         if path.startswith(("cmd/", "internal/", "migrations/", "contracts/openapi/")) or path in {"go.mod", "go.sum", "requirements-postgres.txt", "scripts/prepare_test_database.py"}:
             flags["go"] = True
         if path.startswith(".github/workflows/"):
