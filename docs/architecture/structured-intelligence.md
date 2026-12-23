@@ -23,3 +23,49 @@ evaluate_claims reports per-type, micro and macro precision/recall/F1 using exac
 ## Limitations
 
 Prompt instructions and exact-evidence validation reduce injection and hallucination risk but cannot guarantee semantic truth. A production release still needs a reviewed Persian gold set, measured results for each claim type, adversarial red-team cases, tenant-isolation integration coverage and explicit provider data-handling approval.
+
+
+## Consumer API and durable execution
+
+A tenant can request extraction for one immutable transcript revision:
+
+```http
+POST /v1/transcripts/{transcript_id}/extractions
+Authorization: Bearer <token with transcript:extract>
+Content-Type: application/json
+
+{"revision": 1}
+```
+
+The API verifies that the exact tenant-scoped transcript revision and at least one source segment exist, then enqueues a PostgreSQL-native `structured.extract:v1` workflow. The idempotency key is deterministic per tenant, transcript ID and revision; repeated requests return the same extraction workflow. The workflow step journal contains only asset/transcript UUIDs, revision and the idempotency reference. It never contains transcript text, provider credentials or model responses.
+
+Poll the returned `extraction_id`:
+
+```http
+GET /v1/extractions/{extraction_id}
+Authorization: Bearer <token with structured:read>
+```
+
+The response state is `pending`, `running`, `completed` or `failed`. Completed responses contain the persisted five-collection result and its provenance/evidence. Failed responses expose only a bounded machine error code. Both routes derive tenant identity from the authenticated principal and use forced RLS; caller-supplied tenant IDs are never accepted.
+
+## Configure a local Ollama-compatible provider
+
+The worker registers `structured.extract` only when all three settings are supplied:
+
+- `VOXPIPE_STRUCTURED_LLM_ENDPOINT`: OpenAI-compatible base URL, e.g. `http://host.docker.internal:11434/v1` for Ollama on the Docker host.
+- `VOXPIPE_STRUCTURED_LLM_MODEL`: exact model identifier accepted by the provider.
+- `VOXPIPE_STRUCTURED_LLM_MODEL_VERSION`: immutable model digest/version recorded with every result.
+
+For host-local Ollama, explicitly allow only the Docker host bridge name with `VOXPIPE_STRUCTURED_LLM_TRUSTED_HTTP_HOSTS=host.docker.internal`. Other non-loopback HTTP endpoints are rejected; remote providers must use HTTPS and an explicitly configured API key. Redirects are not followed. No provider is contacted at import time or unless a tenant requests extraction.
+
+Example host setup:
+
+```sh
+ollama serve
+ollama pull qwen2.5:3b
+curl -fsS http://127.0.0.1:11434/api/tags
+```
+
+Copy the returned model digest into `VOXPIPE_STRUCTURED_LLM_MODEL_VERSION`, then add the endpoint, model, digest and trusted-host setting to the local `.env` file. Restart the speech profile worker with `docker compose -f compose.yaml --profile speech up -d --force-recreate workflow-worker`. The model runs on the host; the worker uses the Docker host bridge. This optional path requires no hosted key or paid API, but the model download and inference consume local disk, memory and CPU/GPU resources.
+
+Without these settings, the API can still accept no extraction work because the worker does not register the handler; the endpoint returns a durable workflow that fails closed with `WORKFLOW_HANDLER_NOT_REGISTERED`. Configure the local adapter before submitting extraction requests. Hosted providers remain disabled unless an HTTPS endpoint and key are explicitly supplied.
