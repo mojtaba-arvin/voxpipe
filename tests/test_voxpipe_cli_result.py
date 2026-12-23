@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.voxpipe_cli import APIError, get_result
+from scripts.voxpipe_cli import APIError, get_result, create_extraction, get_extraction
 from scripts.dev_quickstart import ensure_environment_file
 
 
@@ -32,7 +32,7 @@ class TranscriptResultCLITests(unittest.TestCase):
         payload = {"session_id": SESSION, "state": "completed", "result": {"text": "hello", "segments": []}}
         client = FakeClient([payload])
         self.assertEqual(get_result(client, SESSION), payload)
-        self.assertEqual(client.paths, [("GET", f"/v1/ingestions/{SESSION}/result?limit=100&offset=0")])
+        self.assertEqual(client.paths, [("GET", f"/v1/ingestions/{SESSION}/result?limit=100&offset=0", {})])
 
     def test_wait_polls_pending_until_transcript_is_ready(self):
         pending = {"session_id": SESSION, "state": "pending", "error_code": "TRANSCRIPT_NOT_READY"}
@@ -89,7 +89,7 @@ class TranscriptResultCLITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             values = ensure_environment_file(Path(directory) / ".env")
         scopes = values["API_TOKEN_HASHES"].split(":", 2)[2].split(",")
-        self.assertEqual(scopes, ["ingestion:read", "ingestion:write", "transcript:read", "transcript:result:read"])
+        self.assertEqual(scopes, ["ingestion:read", "ingestion:write", "transcript:read", "transcript:result:read", "transcript:extract", "structured:read"])
         self.assertEqual(values["API_TOKEN_HASHES"].split(":", 1)[0], hashlib.sha256(values["VOXPIPE_API_TOKEN"].encode()).hexdigest())
 
     def test_existing_quickstart_environment_is_upgraded_without_resetting_data(self):
@@ -111,6 +111,40 @@ class TranscriptResultCLITests(unittest.TestCase):
         self.assertIn("transcript:result:read", upgraded["API_TOKEN_HASHES"])
         self.assertEqual(upgraded["API_TOKEN_HASHES"].split(":", 1)[0],
                          hashlib.sha256(upgraded["VOXPIPE_API_TOKEN"].encode()).hexdigest())
+
+    def test_create_extraction_posts_immutable_revision(self):
+        client = FakeClient([{"extraction_id": SESSION, "state": "pending"}])
+        result = create_extraction(client, TRANSCRIPT, 2)
+        self.assertEqual(result["state"], "pending")
+        self.assertEqual(client.paths, [("POST", f"/v1/transcripts/{TRANSCRIPT}/extractions", {"payload": {"revision": 2}})])
+
+    def test_create_extraction_rejects_invalid_source_before_network(self):
+        client = FakeClient([])
+        with self.assertRaises(ValueError):
+            create_extraction(client, "invalid", 1)
+        with self.assertRaises(ValueError):
+            create_extraction(client, TRANSCRIPT, 0)
+        self.assertEqual(client.paths, [])
+
+    def test_get_extraction_waits_until_completed(self):
+        pending = {"extraction_id": SESSION, "state": "running"}
+        complete = {"extraction_id": SESSION, "state": "completed", "result": {"entities": []}}
+        client = FakeClient([pending, complete])
+        with patch("scripts.voxpipe_cli.time.sleep"):
+            result = get_extraction(client, SESSION, wait=True, poll_interval=0.01, timeout=1)
+        self.assertEqual(result, complete)
+        self.assertEqual(len(client.paths), 2)
+
+    def test_get_extraction_reports_failure_and_timeout(self):
+        failed = FakeClient([{"extraction_id": SESSION, "state": "failed", "error_code": "STRUCTURED_PROVIDER_FAILED"}])
+        with self.assertRaises(APIError) as raised:
+            get_extraction(failed, SESSION, wait=True)
+        self.assertEqual(raised.exception.code, "STRUCTURED_PROVIDER_FAILED")
+        pending = FakeClient([{"extraction_id": SESSION, "state": "pending"}])
+        with patch("scripts.voxpipe_cli.time.monotonic", side_effect=[10.0, 12.0]):
+            with self.assertRaises(APIError) as raised:
+                get_extraction(pending, SESSION, wait=True, poll_interval=0.01, timeout=1)
+        self.assertEqual(raised.exception.code, "EXTRACTION_WAIT_TIMEOUT")
 
     def test_completed_response_must_include_result_object(self):
         client = FakeClient([{"session_id": SESSION, "state": "completed"}])
