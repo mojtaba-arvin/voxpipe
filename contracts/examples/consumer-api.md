@@ -88,7 +88,7 @@ Stable URL major version: `/v1`. The OpenAPI document's `info.version` is the cu
 
 ## 5. Request structured knowledge extraction
 
-Structured extraction is an optional durable workflow. Configure an explicit local Ollama-compatible or HTTPS provider on the workflow worker before calling this endpoint. The API returns `503 STRUCTURED_EXTRACTION_NOT_CONFIGURED` when no provider is configured; it never silently selects a hosted provider.
+Structured extraction is an optional durable workflow. Configure the endpoint, model and immutable version on both the API and workflow worker, and configure any provider key only on the worker, before calling this endpoint. The API returns `503 STRUCTURED_EXTRACTION_NOT_CONFIGURED` when no provider is configured; it never silently selects a hosted provider.
 
 Use the `transcript_id` and `revision` from the completed transcript result:
 
