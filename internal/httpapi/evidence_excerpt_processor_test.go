@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -49,6 +50,33 @@ func TestFFmpegExcerptProcessorProducesBoundedWAV(t *testing.T) {
 	if string(header[:4]) != "RIFF" || string(header[8:12]) != "WAVE" {
 		t.Fatal("FFmpeg output is not a WAV file")
 	}
+}
+
+func TestFFmpegExcerptProcessorMapsAbsoluteAudioStreamIndex(t *testing.T) {
+	root := t.TempDir()
+	script := filepath.Join(root, "fake-ffmpeg")
+	scriptBody := "#!/bin/sh\nset -eu\nprintf '%s\\n' \"$@\" > \"$PWD/args.txt\"\nfor arg do output=\"$arg\"; done\nprintf x > \"$output\"\n"
+	if err := os.WriteFile(script, []byte(scriptBody), 0700); err != nil { t.Fatal(err) }
+	processor, err := NewFFmpegExcerptProcessor(script, root)
+	if err != nil { t.Fatal(err) }
+	inputPath := filepath.Join(root, "source.mp4")
+	outputPath := filepath.Join(root, "excerpt.wav")
+	if err := os.WriteFile(inputPath, []byte("fixture"), 0600); err != nil { t.Fatal(err) }
+	if _, err := processor.Extract(context.Background(), inputPath, outputPath, 0, 100, 1, "mp4", "wav", 1024); err != nil {
+		t.Fatalf("extract with absolute audio stream index: %v", err)
+	}
+	captured, err := os.ReadFile(filepath.Join(root, "args.txt"))
+	if err != nil { t.Fatal(err) }
+	args := strings.Split(strings.TrimSpace(string(captured)), "\n")
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "-map" {
+			if args[i+1] != "0:1" {
+				t.Fatalf("FFmpeg map selector = %q, want absolute stream selector 0:1", args[i+1])
+			}
+			return
+		}
+	}
+	t.Fatalf("FFmpeg arguments omitted -map selector: %q", captured)
 }
 
 func TestFFmpegExcerptProcessorRejectsUnsafePathsAndFormats(t *testing.T) {
