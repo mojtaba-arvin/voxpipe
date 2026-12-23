@@ -50,6 +50,21 @@ class SearchCandidate:
     def identity(self) -> tuple[str, int, str]:
         return (self.transcript_id, self.revision, self.segment_id)
 
+    @property
+    def evidence_reference(self) -> dict[str, object] | None:
+        """Canonical reference to the complete segment, using Unicode code points."""
+        if len(self.text) > 4096:
+            return None
+        return {
+            "schema_version": "1.0.0",
+            "transcript_id": self.transcript_id,
+            "transcript_revision": self.revision,
+            "segment_id": self.segment_id,
+            "start_char": 0,
+            "end_char": len(self.text),
+            "quote": self.text,
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class SearchHit:
