@@ -65,7 +65,7 @@ def api_request(
 
 
 def verify_api_identity_cannot_access_durable(
-    tenant_id: str, session_id: str, asset_id: str, expected_size_bytes: int
+    tenant_id: str, session_id: str, asset_id: str, expected_size_bytes: int, expected_sha256: str
 ) -> None:
     env = os.environ
     bucket = env["VOXPIPE_S3_BUCKET"]
@@ -116,6 +116,58 @@ def verify_api_identity_cannot_access_durable(
     after_delete = worker_client.head_object(Bucket=bucket, Key=durable_key)
     if int(after_delete.get("ContentLength", -1)) != expected_size_bytes:
         raise RuntimeError("API staging identity changed or removed the durable object")
+
+    audio_read_client = boto3.client(
+        "s3",
+        endpoint_url=env["VOXPIPE_S3_ENDPOINT_URL"],
+        region_name=env["VOXPIPE_S3_REGION"],
+        aws_access_key_id=env["VOXPIPE_S3_AUDIO_READ_ACCESS_KEY_ID"],
+        aws_secret_access_key=env["VOXPIPE_S3_AUDIO_READ_SECRET_ACCESS_KEY"],
+        config=Config(s3={"addressing_style": env.get("VOXPIPE_S3_ADDRESSING_STYLE", "path")}),
+    )
+    audio_head = audio_read_client.head_object(Bucket=bucket, Key=durable_key)
+    if int(audio_head.get("ContentLength", -1)) != expected_size_bytes:
+        raise RuntimeError("API audio-read identity did not verify durable object size")
+    audio_body = audio_read_client.get_object(Bucket=bucket, Key=durable_key)["Body"].read()
+    if hashlib.sha256(audio_body).hexdigest() != expected_sha256:
+        raise RuntimeError("API audio-read identity did not verify durable object content")
+
+    def require_denied(operation, message: str) -> None:
+        try:
+            operation()
+        except ClientError as error:
+            code = error.response.get("Error", {}).get("Code")
+            if code not in {"AccessDenied", "403", "404", "NoSuchKey"}:
+                raise
+        else:
+            raise RuntimeError(message)
+
+    require_denied(
+        lambda: audio_read_client.put_object(Bucket=bucket, Key=durable_key, Body=b""),
+        "API audio-read identity wrote a durable tenant object",
+    )
+    require_denied(
+        lambda: audio_read_client.delete_object(Bucket=bucket, Key=durable_key),
+        "API audio-read identity deleted a durable tenant object",
+    )
+    require_denied(
+        lambda: audio_read_client.list_objects_v2(Bucket=bucket, Prefix="tenant/"),
+        "API audio-read identity listed durable tenant objects",
+    )
+
+    staging_probe_key = f"staging/v1/{tenant_id}/audio-read-deny-probe"
+    staging_client.put_object(Bucket=bucket, Key=staging_probe_key, Body=b"probe")
+    try:
+        require_denied(
+            lambda: audio_read_client.head_object(Bucket=bucket, Key=staging_probe_key),
+            "API audio-read identity accessed a staging object",
+        )
+    finally:
+        staging_client.delete_object(Bucket=bucket, Key=staging_probe_key)
+
+    after_audio_read_checks = worker_client.head_object(Bucket=bucket, Key=durable_key)
+    if int(after_audio_read_checks.get("ContentLength", -1)) != expected_size_bytes:
+        raise RuntimeError("API audio-read identity changed or removed the durable object")
 
     try:
         staging_client.put_object(Bucket=bucket, Key=durable_key, Body=b"")
@@ -168,7 +220,7 @@ def main() -> int:
             asset_id = last_status.get("asset_id")
             if not asset_id:
                 raise RuntimeError("completed ingestion did not return an asset_id")
-            verify_api_identity_cannot_access_durable(tenant_id, session_id, asset_id, len(payload))
+            verify_api_identity_cannot_access_durable(tenant_id, session_id, asset_id, len(payload), digest)
             print(json.dumps({
                 "tenant_id": tenant_id,
                 "session_id": session_id,
