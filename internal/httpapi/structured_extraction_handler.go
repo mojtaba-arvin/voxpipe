@@ -17,6 +17,11 @@ func structuredExtractionConfigured() bool {
 
 const maxStructuredExtractionResponseBytes = 1 << 20
 
+func assetIDFromStructuredResult(result map[string]any) string {
+	assetID, _ := result["asset_id"].(string)
+	return assetID
+}
+
 type createStructuredExtractionRequest struct {
 	Revision int `json:"revision"`
 }
@@ -71,6 +76,18 @@ func (s *Server) createStructuredExtraction(w http.ResponseWriter, r *http.Reque
 		writeStoreError(w, err)
 		return
 	}
+	assetID, _ := result["asset_id"].(string)
+	metadata := map[string]any{"revision": request.Revision}
+	if principal.ActorRef != "" {
+		metadata["actor_ref"] = principal.ActorRef
+	}
+	if auditErr := s.store.RecordAuditEvent(
+		r.Context(), principal.TenantID, "", assetID,
+		"structured_extraction.request", "accepted", "", metadata,
+	); auditErr != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "the extraction request could not be audited")
+		return
+	}
 	writeJSON(w, http.StatusAccepted, result)
 }
 
@@ -106,6 +123,22 @@ func (s *Server) getStructuredExtraction(w http.ResponseWriter, r *http.Request)
 	}
 	if len(encoded) > maxStructuredExtractionResponseBytes {
 		writeError(w, http.StatusRequestEntityTooLarge, "RESULT_TOO_LARGE", "the structured extraction result exceeds the response limit")
+		return
+	}
+	state, _ := result["state"].(string)
+	errorCode, _ := result["error_code"].(string)
+	metadata := map[string]any{"result_state": state}
+	if revision, ok := result["revision"].(int); ok {
+		metadata["revision"] = revision
+	}
+	if principal.ActorRef != "" {
+		metadata["actor_ref"] = principal.ActorRef
+	}
+	if auditErr := s.store.RecordAuditEvent(
+		r.Context(), principal.TenantID, "", assetIDFromStructuredResult(result),
+		"structured_extraction.read", state, safeResultErrorCode(errorCode, ""), metadata,
+	); auditErr != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "the extraction result could not be audited")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
