@@ -43,7 +43,18 @@ class AdapterTests(unittest.TestCase):
   request=StructuredExtractionRequest(DOC,ASSET,TRANSCRIPT,1,"fa-IR",{SEGMENT:TEXT})
   StructuredExtractionService(adapter).extract(request)
   self.assertNotIn("Authorization",seen)
- def test_requires_https_and_key(self):
+
+ def test_explicitly_trusted_docker_host_http_endpoint_is_allowed_without_key(self):
+  adapter=OpenAICompatibleStructuredAdapter(
+   endpoint="http://host.docker.internal:11434/v1",model="qwen2.5:3b",
+   model_version="sha256:immutable",trusted_http_hosts=("host.docker.internal",),
+   transport=lambda *args:{"choices":[{"message":{"content":json.dumps({"entities":[],"events":[],"topics":[],"relations":[],"action_items":[]})}}]})
+  self.assertEqual(adapter.provider_name,"openai-compatible")
+  with self.assertRaises(ValueError):
+   OpenAICompatibleStructuredAdapter(endpoint="http://host.docker.internal:11434/v1",model="m",model_version="v1")
+  with self.assertRaises(ValueError):
+   OpenAICompatibleStructuredAdapter(endpoint="http://other.internal/v1",model="m",model_version="v1",trusted_http_hosts=("host.docker.internal",))
+\n def test_requires_https_and_key(self):
   with self.assertRaises(ValueError): OpenAICompatibleStructuredAdapter(endpoint="http://remote.example/v1",model="m",model_version="v1",api_key="x")
   with self.assertRaises(ValueError): OpenAICompatibleStructuredAdapter(endpoint="https://x",model="m",model_version="test-1",api_key="")
   with self.assertRaises(ValueError): OpenAICompatibleStructuredAdapter(endpoint="https://x",model="m",api_key="x")
