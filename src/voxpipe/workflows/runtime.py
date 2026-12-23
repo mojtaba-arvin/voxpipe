@@ -19,6 +19,7 @@ from voxpipe.workflows.postgres import PostgresWorkflowRepository
 from voxpipe.workflows.runner import PostgresWorkflowWorker, WorkflowHandlerRegistry
 from voxpipe.workflows.scheduler import SpeechWorkflowScheduler
 from voxpipe.workflows.speech import SpeechTranscriptionWorkflowHandler
+from voxpipe.workflows.structured import StructuredExtractionWorkflowHandler
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +161,17 @@ def build_local_speech_worker(env: Mapping[str, str] | None = None) -> WorkflowW
         adapter=resilience.speech_port,
         max_audio_bytes=max_audio_bytes,
     )
-    registry = WorkflowHandlerRegistry({"speech.transcribe": handler})
+    handlers = {"speech.transcribe": handler}
+    structured_settings = (
+        settings.get("VOXPIPE_STRUCTURED_LLM_ENDPOINT", "").strip(),
+        settings.get("VOXPIPE_STRUCTURED_LLM_MODEL", "").strip(),
+        settings.get("VOXPIPE_STRUCTURED_LLM_MODEL_VERSION", "").strip(),
+    )
+    if any(structured_settings):
+        if not all(structured_settings):
+            raise ValueError("structured extraction endpoint, model and immutable model version must be configured together")
+        handlers["structured.extract"] = StructuredExtractionWorkflowHandler.from_environment(dsn, dict(settings))
+    registry = WorkflowHandlerRegistry(handlers)
     worker = PostgresWorkflowWorker(
         workflow_repository, registry, worker_id=worker_id,
         lease_seconds=lease_seconds, scan_limit=scan_limit,
