@@ -1,8 +1,8 @@
 # Guided local quickstart
 
-This disposable, single-host stack runs the Go API, Python ingestion worker and PostgreSQL 16 with pgvector. It requires Docker Compose v2 and Python 3.11+ on the host. No hosted STT provider, API key, or paid service is enabled.
+This disposable, single-host stack runs the Go Consumer API, Python ingestion worker, PostgreSQL 16/pgvector and the local speech workflow worker. It requires Docker Engine with Docker Compose v2 and Python 3.11+ on the host. No hosted STT provider, API key, or paid service is enabled.
 
-## Start and verify
+## Start and verify the complete speech path
 
 From the repository root:
 
@@ -12,11 +12,11 @@ python3 scripts/dev_quickstart.py up
 
 The runner creates a private `.env` file (mode 0600) with random local database passwords, a random tenant UUID and a random API bearer token. The API receives only the token's SHA-256 digest. Do not commit or share `.env`.
 
-The command builds the API and worker images, starts PostgreSQL, applies migrations, creates the `voxpipe_app` role, starts both processes, generates a two-second mono PCM WAV tone and submits it through the first-party CLI. It waits for the durable ingestion job to reach `completed`. The API is published only on `127.0.0.1:8080`; PostgreSQL is not published to the host.
+The command builds the API, ingestion worker and speech workflow image; starts PostgreSQL; applies migrations; creates the least-privilege application role; provisions the pinned local Faster-Whisper tiny model; and starts the workers. It generates a short eSpeak speech sample inside the workflow-worker image, uploads it through the first-party CLI, waits for durable ingestion, then separately waits for the asynchronous speech workflow and prints the actual transcript result. This verifies upload, media validation, durable ingestion, local STT and tenant-scoped transcript retrieval. It does not claim human-reviewed transcription quality.
 
-The generated tone is deliberately not speech. This smoke path verifies upload, media inspection/full decode, object persistence and durable job completion. It does not run STT, create a transcript, or claim speech-recognition quality.
+The API is published only on `127.0.0.1:8080`; PostgreSQL is not published to the host. The local token includes only the scopes required by this quickstart: ingestion read/write, transcript read and transcript result read.
 
-## Use the CLI after startup
+## Use your own audio
 
 Load the generated local token into the current shell:
 
@@ -25,10 +25,29 @@ set -a
 . ./.env
 set +a
 export VOXPIPE_API_URL=http://127.0.0.1:8080
-PYTHONPATH=src python scripts/voxpipe_cli.py status SESSION_UUID
 ```
 
-Replace `SESSION_UUID` with the identifier printed by the initial ingestion. The API token has only the local demo tenant's ingestion read/write and transcript read scopes.
+Upload a file and wait for ingestion:
+
+```sh
+PYTHONPATH=src python scripts/voxpipe_cli.py ingest ./meeting.wav --wait
+```
+
+Copy the printed `session_id`, then wait for and retrieve the actual transcript:
+
+```sh
+PYTHONPATH=src python scripts/voxpipe_cli.py result SESSION_UUID --wait
+```
+
+Search transcript segments using the existing Persian-normalized lexical search:
+
+```sh
+PYTHONPATH=src python scripts/voxpipe_cli.py search 'موضوع موردنظر'
+```
+
+The `ingest --wait` command waits only for upload/ingestion processing. Speech transcription is a separate durable workflow; `result --wait` is the command that waits for the transcript. A transcript wait timeout does not cancel the durable workflow; run the same `result SESSION_UUID --wait` command again.
+
+For a non-blocking check, omit `--wait` from `result`; it returns `pending`, `not_ready`, or the completed transcript. Large transcripts can be paged with `--limit` and `--offset`; pin `--transcript-id` and `--revision` from the first result when fetching later pages.
 
 ## Stop and preserve data
 
@@ -36,7 +55,7 @@ Replace `SESSION_UUID` with the identifier printed by the initial ingestion. The
 python3 scripts/dev_quickstart.py down
 ```
 
-This stops and removes containers but preserves PostgreSQL, staging and object-store volumes. Running `up` again reuses the same `.env` and data.
+This stops and removes containers but preserves PostgreSQL, staging, object-store and model-cache volumes. Running `up` again reuses the same `.env` and data. To delete all local demo data and the cached model deliberately, use `docker compose -f compose.yaml down -v`.
 
 ## Security and deployment boundary
 
@@ -45,7 +64,7 @@ This stops and removes containers but preserves PostgreSQL, staging and object-s
 - The bootstrap refuses any database other than `voxpipe_dev` and requires the local PostgreSQL superuser to apply migrations and grants.
 - API and worker connect as `voxpipe_app`, verified as `NOSUPERUSER NOBYPASSRLS`; tenant RLS remains enabled.
 - Audio staging is a private shared named volume, and the object store is a separate named volume. This remains a single-host filesystem topology.
-- No STT model weights are downloaded, no remote provider is selected, and no audio leaves the local stack.
+- The STT model is downloaded from its pinned public model revision during first setup. Audio remains in the local stack; no hosted inference provider is contacted.
 - This quickstart does not configure production TLS termination, OIDC, backups, retention scheduling, high availability, or deployment capacity.
 
 The compose stack is intended for local evaluation and development, not production deployment.
