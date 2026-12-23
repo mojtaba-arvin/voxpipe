@@ -2,6 +2,7 @@ package httpapi
 
 import (
     "encoding/json"
+    "errors"
     "io"
     "net/http"
     "os"
@@ -13,6 +14,8 @@ func structuredExtractionConfigured() bool {
         strings.TrimSpace(os.Getenv("VOXPIPE_STRUCTURED_LLM_MODEL")) != "" &&
         strings.TrimSpace(os.Getenv("VOXPIPE_STRUCTURED_LLM_MODEL_VERSION")) != ""
 }
+
+const maxStructuredExtractionResponseBytes = 1 << 20
 
 type createStructuredExtractionRequest struct {
     Revision int `json:"revision"`
@@ -56,7 +59,11 @@ func (s *Server) createStructuredExtraction(w http.ResponseWriter, r *http.Reque
     }
     result, err := store.CreateStructuredExtraction(r.Context(), principal.TenantID, transcriptID, request.Revision)
     if err != nil {
-        if err == ErrConflict {
+        if errors.Is(err, ErrNotFound) {
+            writeError(w, http.StatusNotFound, "TRANSCRIPT_NOT_FOUND", "the requested transcript revision was not found in this tenant")
+            return
+        }
+        if errors.Is(err, ErrConflict) {
             writeError(w, http.StatusConflict, "EXTRACTION_SOURCE_NOT_READY", "the transcript revision has no extractable segments or conflicts with an existing request")
             return
         }
@@ -81,8 +88,21 @@ func (s *Server) getStructuredExtraction(w http.ResponseWriter, r *http.Request)
         return
     }
     result, err := store.GetStructuredExtraction(r.Context(), principal.TenantID, extractionID)
+    if errors.Is(err, ErrNotFound) {
+        writeError(w, http.StatusNotFound, "EXTRACTION_NOT_FOUND", "structured extraction was not found in this tenant")
+        return
+    }
     if err != nil {
         writeStoreError(w, err)
+        return
+    }
+    encoded, err := json.Marshal(result)
+    if err != nil {
+        writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "the extraction result could not be encoded")
+        return
+    }
+    if len(encoded) > maxStructuredExtractionResponseBytes {
+        writeError(w, http.StatusRequestEntityTooLarge, "RESULT_TOO_LARGE", "the structured extraction result exceeds the response limit")
         return
     }
     writeJSON(w, http.StatusOK, result)
