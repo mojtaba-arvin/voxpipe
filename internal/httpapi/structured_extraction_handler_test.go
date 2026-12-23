@@ -80,6 +80,16 @@ func structuredTestServer(t *testing.T, scopes string) (*Server, string, string)
 	return server, token, tenant
 }
 
+
+func TestStructuredExtractionUUIDMatchesPythonUUID5Contract(t *testing.T) {
+	tenant := "11111111-1111-4111-8111-111111111111"
+	transcript := "33333333-3333-4333-8333-333333333333"
+	key := "structured-extraction:" + transcript + ":1"
+	if got, want := uuid5URL(tenant+":"+key), "d37ba0dd-97ab-5c2a-b89e-a20c81132f0e"; got != want {
+		t.Fatalf("UUIDv5 mismatch: got %s want %s", got, want)
+	}
+}
+
 func TestStructuredExtractionCreateAndGetRequireDedicatedScopes(t *testing.T) {
 	t.Setenv("VOXPIPE_STRUCTURED_LLM_ENDPOINT", "http://127.0.0.1:11434/v1")
 	t.Setenv("VOXPIPE_STRUCTURED_LLM_MODEL", "qwen2.5:3b")
