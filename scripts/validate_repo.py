@@ -14,6 +14,22 @@ LEDGER = ROOT / "planning" / "WORK_ITEMS.json"
 SKILLS_ROOT = ROOT / ".agents" / "skills"
 AGENTS_ROOT = ROOT / ".codex" / "agents"
 CODEX_CONFIG = ROOT / ".codex" / "config.toml"
+GATEWAY_CONFIG = ROOT / ".github" / "agent-gateway.json"
+GATEWAY_SKILL_LOCK = ROOT / ".github" / "agent-gateway-skill.json"
+GATEWAY_CAPABILITIES = ROOT / ".github" / "agent-capabilities.md"
+GATEWAY_TARGET_ID = 1463542177
+GATEWAY_REPOSITORY_ID = 1485549376
+GATEWAY_APP_ID = 6081322
+GATEWAY_INSTALLATION_ID = 189590100
+GATEWAY_ATTESTATION_SHA256 = "61e60322848fb4e149970dcca5c1438b0a45bc09175830f3bce7cca1a41609a5"
+GATEWAY_PERMISSIONS = {
+    "actions": "read",
+    "administration": "read",
+    "contents": "write",
+    "issues": "write",
+    "metadata": "read",
+    "pull_requests": "read",
+}
 VALID_STATES = {
     "planned",
     "ready",
@@ -31,6 +47,9 @@ REQUIRED_FILES = [
     "docs/operations/agent-execution-protocol.md",
     "planning/WORK_ITEMS.json",
     ".codex/config.toml",
+    ".github/agent-capabilities.md",
+    ".github/agent-gateway.json",
+    ".github/agent-gateway-skill.json",
 ]
 
 
@@ -124,12 +143,103 @@ def validate_agent_assets() -> int:
 
 
 
+
+def validate_gateway_capability_catalog() -> None:
+    try:
+        gateway_config = json.loads(GATEWAY_CONFIG.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"cannot read Gateway repository config: {exc}")
+    try:
+        skill_lock = json.loads(GATEWAY_SKILL_LOCK.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"cannot read Gateway Skill lock: {exc}")
+    try:
+        capability_text = GATEWAY_CAPABILITIES.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read Gateway capability catalog: {exc}")
+
+    gateway_ref = gateway_config.get("gateway_ref")
+    gateway_version = gateway_config.get("gateway_skill_version")
+    if gateway_config.get("schema_version") != 1:
+        fail("Gateway repository config has an unsupported schema_version")
+    if gateway_config.get("gateway_repository") != "mojtaba-arvin/github-agent-gateway":
+        fail("Gateway repository config must identify the qualified public Gateway")
+    if gateway_config.get("gateway_repository_id") != GATEWAY_REPOSITORY_ID:
+        fail("Gateway repository ID does not match the qualified Gateway")
+    if gateway_config.get("gateway_app_id") != GATEWAY_APP_ID:
+        fail("Gateway App ID does not match the terminal GH-022 qualification")
+    if gateway_config.get("gateway_visibility") != "public":
+        fail("Gateway visibility does not match the qualified public Gateway")
+    if not isinstance(gateway_ref, str) or not re.fullmatch(r"[0-9a-f]{40}", gateway_ref):
+        fail("Gateway ref must be a full lowercase immutable commit SHA")
+    if not isinstance(gateway_version, str) or not gateway_version:
+        fail("Gateway Skill version must be a non-empty string")
+
+    source = skill_lock.get("source")
+    if skill_lock.get("schema_version") != 1 or skill_lock.get("document_type") != "gateway_agent_skill_lock":
+        fail("Gateway Skill lock has an unsupported schema or document type")
+    if skill_lock.get("skill") != "github-agent-gateway" or not isinstance(source, dict):
+        fail("Gateway Skill lock must identify the github-agent-gateway Skill")
+    expected_source = {
+        "repository_config": ".github/agent-gateway.json",
+        "repository_field": "gateway_repository",
+        "ref_field": "gateway_ref",
+        "path": "skills/github-agent-gateway/SKILL.md",
+        "version_file": "VERSION",
+    }
+    for key, expected in expected_source.items():
+        if source.get(key) != expected:
+            fail(f"Gateway Skill lock source.{key} must be {expected!r}")
+    if source.get("ref") != gateway_ref:
+        fail("Gateway Skill lock source.ref must match .github/agent-gateway.json gateway_ref")
+    if skill_lock.get("version") != gateway_version:
+        fail("Gateway Skill lock version must match .github/agent-gateway.json gateway_skill_version")
+
+    required_fragments = [
+        f"Gateway commit `{gateway_ref}`",
+        f"Skill version `{gateway_version}`",
+        f"target repository ID `{GATEWAY_TARGET_ID}`",
+        f"App ID `{GATEWAY_APP_ID}`",
+        f"installation ID `{GATEWAY_INSTALLATION_ID}`",
+        f"Qualification attestation SHA-256 is `{GATEWAY_ATTESTATION_SHA256}`",
+        *[f"`{name}:{level}`" for name, level in GATEWAY_PERMISSIONS.items()],
+        "`owner-standing-branch-policy:v1`",
+        "Do not create or close a user-authored `gateway-authorization:v1` Issue",
+        "`confirm_no_linked_issue_work`",
+        "complete open-PR/Issue/workflow inventories",
+    ]
+    permission_match = re.search(r"The exact verified permission map is ([^;]+);", capability_text)
+    if not permission_match:
+        fail("Gateway capability catalog is missing the exact verified permission map")
+    actual_permissions = set(re.findall(r"`([a-z_]+:(?:read|write))`", permission_match.group(1)))
+    expected_permissions = {f"{name}:{level}" for name, level in GATEWAY_PERMISSIONS.items()}
+    if actual_permissions != expected_permissions:
+        fail(
+            "Gateway permission map does not match terminal GH-022 qualification: "
+            f"expected {sorted(expected_permissions)}, got {sorted(actual_permissions)}"
+        )
+    missing = [fragment for fragment in required_fragments if fragment not in capability_text]
+    if missing:
+        fail(f"Gateway capability catalog is stale or incomplete: missing {missing}")
+    stale_fragments = [
+        "571369752fd1888d6520bd6b332e90ee930b6a1c",
+        "0.1.0-rc.8",
+        "### GH-005 batch authorization and evidence",
+        "confirm_no_linked_issue_work: true",
+        "For a multi-ref cleanup batch, first create one `gateway-authorization:v1` Issue",
+    ]
+    stale = [fragment for fragment in stale_fragments if fragment in capability_text]
+    if stale:
+        fail(f"Gateway capability catalog contains stale routing instructions: {stale}")
+
+
 def main() -> None:
     for relative in REQUIRED_FILES:
         if not (ROOT / relative).is_file():
             fail(f"required file is missing: {relative}")
 
     agent_assets = validate_agent_assets()
+    validate_gateway_capability_catalog()
 
     try:
         data = json.loads(LEDGER.read_text(encoding="utf-8"))
@@ -198,7 +308,7 @@ def main() -> None:
             if incomplete:
                 fail(f"{item_id}: status {item['status']} has incomplete dependencies: {incomplete}")
 
-    print(f"VoxPipe repository validation passed: {len(by_id)} work items and {agent_assets} agent assets; no missing dependencies or cycles.")
+    print(f"VoxPipe repository validation passed: {len(by_id)} work items and {agent_assets} agent assets; Gateway pin, qualification and owner-standing capability catalog are aligned; no missing dependencies or cycles.")
 
 
 if __name__ == "__main__":

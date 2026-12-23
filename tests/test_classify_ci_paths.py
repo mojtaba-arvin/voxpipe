@@ -19,6 +19,9 @@ class ClassifyValidatePathsTests(unittest.TestCase):
             "planning/WORK_ITEMS.json",
             ".agents/skills/voxpipe-task-execution/SKILL.md",
             ".codex/config.toml",
+            ".github/agent-capabilities.md",
+            ".github/agent-gateway.json",
+            ".github/agent-gateway-skill.json",
             ".codex/agents/security-reviewer.toml",
         )
         for path in paths:

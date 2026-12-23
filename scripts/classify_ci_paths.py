@@ -36,6 +36,9 @@ def classify_validate_paths(paths: Iterable[str]) -> dict[str, bool]:
                 "docs/operations/agent-execution-protocol.md",
                 "planning/WORK_ITEMS.json",
                 ".codex/config.toml",
+                ".github/agent-capabilities.md",
+                ".github/agent-gateway.json",
+                ".github/agent-gateway-skill.json",
             }
             or path.startswith((".agents/skills/", ".codex/agents/", "docs/architecture/"))
         ):
