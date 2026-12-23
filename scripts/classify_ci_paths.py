@@ -37,7 +37,7 @@ def classify_validate_paths(paths: Iterable[str]) -> dict[str, bool]:
                 "planning/WORK_ITEMS.json",
                 ".codex/config.toml",
             }
-            or path.startswith((".agents/skills/", ".codex/agents/", "docs/architecture/", "docs/operations/"))
+            or path.startswith((".agents/skills/", ".codex/agents/", "docs/architecture/"))
         ):
             flags["python"] = True
         if path.startswith(("cmd/", "internal/", "migrations/", "contracts/openapi/")) or path in {"go.mod", "go.sum", "requirements-postgres.txt", "scripts/prepare_test_database.py"}:
