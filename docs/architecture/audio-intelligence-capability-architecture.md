@@ -735,7 +735,7 @@ Create only labels that do not already exist. Preserve existing labels and their
 
 | Label | Meaning |
 |---|---|
-| `area:api` | HTTP/OpenAPI and consumer contract |
+| `area:contract` | HTTP/OpenAPI and consumer contract (existing repository label) |
 | `area:speech` | ASR, VAD, LID, alignment and diarization |
 | `area:conversation` | Conversation structure and speech characteristics |
 | `area:knowledge` | Extraction, schemas and claims |
@@ -743,15 +743,15 @@ Create only labels that do not already exist. Preserve existing labels and their
 | `area:retrieval` | Indexing and search |
 | `area:integrations` | SDK, CLI, MCP and events |
 | `area:runtime` | Workflow, providers and performance |
-| `area:security` | Privacy, authorization and supply chain |
+| `security` | Privacy, authorization and supply chain (existing repository label) |
 | `area:quality` | Evaluation and benchmarks |
 | `type:architecture` | Architecture/contract decision |
 | `type:feature` | New capability |
 | `type:hardening` | Reliability/security/performance |
-| `type:documentation` | Documentation and examples |
-| `priority:p0` | Required foundation or blocking capability |
-| `priority:p1` | High-value next capability |
-| `priority:p2` | Later capability |
+| `documentation` | Documentation and examples (existing repository label) |
+| `priority:P0` | Required foundation or blocking capability |
+| `priority:P1` | High-value next capability (existing repository label) |
+| `priority:P2` | Later capability |
 | `evidence:contract` | Contract/conformance evidence required |
 | `evidence:runtime` | Runtime/integration evidence required |
 | `evidence:quality` | Independent task-quality evidence required |
