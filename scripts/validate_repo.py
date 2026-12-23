@@ -18,6 +18,7 @@ GATEWAY_CONFIG = ROOT / ".github" / "agent-gateway.json"
 GATEWAY_SKILL_LOCK = ROOT / ".github" / "agent-gateway-skill.json"
 GATEWAY_CAPABILITIES = ROOT / ".github" / "agent-capabilities.md"
 GATEWAY_TARGET_ID = 1463542177
+GATEWAY_REPOSITORY_ID = 1485549376
 GATEWAY_APP_ID = 6081322
 GATEWAY_INSTALLATION_ID = 189590100
 GATEWAY_ATTESTATION_SHA256 = "61e60322848fb4e149970dcca5c1438b0a45bc09175830f3bce7cca1a41609a5"
@@ -163,7 +164,7 @@ def validate_gateway_capability_catalog() -> None:
         fail("Gateway repository config has an unsupported schema_version")
     if gateway_config.get("gateway_repository") != "mojtaba-arvin/github-agent-gateway":
         fail("Gateway repository config must identify the qualified public Gateway")
-    if gateway_config.get("gateway_repository_id") != 1485549376:
+    if gateway_config.get("gateway_repository_id") != GATEWAY_REPOSITORY_ID:
         fail("Gateway repository ID does not match the qualified Gateway")
     if gateway_config.get("gateway_app_id") != GATEWAY_APP_ID:
         fail("Gateway App ID does not match the terminal GH-022 qualification")
