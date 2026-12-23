@@ -40,7 +40,7 @@ def ensure_environment_file(path: Path = ENV_PATH) -> dict[str, str]:
                 "ingestion:read,ingestion:write,transcript:read,transcript:result:read"
             )
             path.write_text(
-                "\\n".join(f"{key}={value}" for key, value in values.items()) + "\\n",
+                "\n".join(f"{key}={value}" for key, value in values.items()) + "\n",
                 encoding="utf-8",
             )
         return values
