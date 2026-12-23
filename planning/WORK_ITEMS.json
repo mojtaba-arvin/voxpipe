@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-23",
   "items": [
     {
       "id": "VP-0001",
@@ -690,7 +690,8 @@
         "2026-11-24: merged PR #77 (commit 72531308724d1e9e413dcfc86b26978a7a0393eb). Candidate-derived JSON schemas constrain exact entities and relation triples; model output supplies only evidence span IDs, which the adapter resolves to immutable source quotes/offsets. Added tests for source-bound evidence, action/event constraints and prompt-injection handling.",
         "2026-11-24: local Qwen3 4B smoke run 45324729979 on identical structured smoke script and adapter source content passed all four synthetic fixtures (action-item, meeting, contract-relation, prompt-injection): 13 claims, evidence-validation rate 1.0, all samples validated, injection gate passed, exact-JSON micro/macro precision/recall/F1 1.0. Exact PR #77 head Python/PostgreSQL and Go/PostgreSQL checks also passed. The separate exact-head Qwen rerun was still running at the time of this ledger update.",
         "2026-11-24: exact PR #77 head commit 50e5b470a3a48983ebc2c4eee6524ef0d6d593cd passed Qwen3 local-only smoke workflow run 45325420645. All four synthetic fixtures validated, 13 claims passed exact source-evidence validation (rate 1.0), prompt-injection gate passed, and exact-JSON micro/macro precision/recall/F1 were all 1.0. This is synthetic integration evidence only, not human-reviewed Persian benchmark performance.",
-        "2026-11-25 scope decision: repository implementation is complete. Provider-neutral extraction, candidate-derived schemas, source-resolved evidence spans, prompt-injection defenses, append-only tenant-RLS persistence and the four-fixture local Qwen3 integration smoke are merged and CI-verified. The smoke's exact-match score is synthetic integration evidence only; a human-reviewed Persian gold set is a non-gating quality follow-up."
+        "2026-11-25 scope decision: repository implementation is complete. Provider-neutral extraction, candidate-derived schemas, source-resolved evidence spans, prompt-injection defenses, append-only tenant-RLS persistence and the four-fixture local Qwen3 integration smoke are merged and CI-verified. The smoke's exact-match score is synthetic integration evidence only; a human-reviewed Persian gold set is a non-gating quality follow-up.",
+        "2026-12-23: VP-0028 acceptance is complete on the existing provider-neutral pipeline evidence: PR #77 and exact-head local Qwen3 smoke run #45325420645 validated all four synthetic fixtures, 13 source-grounded claims, prompt-injection gate, and exact-match micro/macro metrics 1.0. Human-reviewed Persian gold remains a non-gating quality follow-up, not a blocker for repository implementation."
       ],
       "blocked_reason": null
     },
@@ -2195,6 +2196,30 @@
         "Post-merge main SHA 401dcab755677727b43e22e9e94f971ae6624dad passed Validate repository (#51143222364), Dependency security audit (#51143222267), Speech runtime dependency contract (#51143222283), and alignment smoke (#51143222204).",
         "PR #588 added regression coverage for all six Hub 2.8.0 requirement sets and the Torch 2.15.0 / torchaudio 2.11.1 compatibility boundary. It merged as b0b032acb6665ddc811e9f1d0b0b11eda7f41632; exact-head Validate repository (#51144029683) and Runtime integration (#51144029704) passed, as did post-merge main Validate repository (#51144954107).",
         "Obsolete source branch dependabot/pip/python-minor-and-patch-7eaf20bed3 at c0eefe1897d4e6011e460ecedcb6a262561c4b7f was retired through Gateway GH-005 request #12367 / Apply run #51146866561. Expected branch and default SHAs were checked; DELETE returned HTTP 204 and post-delete read-back returned 404. Gateway reported four discarded unique paths: requirements-eval-align.txt, requirements-eval-asr-audit.txt, requirements-eval-asr.txt, and requirements-lid-benchmark.txt. The GitHub ref delete is non-atomic (atomic_sha_guard=false); expected_sha_guard=true. Manual review confirmed the useful Hub 2.8.0 lines were preserved by PR #587, while the remaining Torch 2.16.0 and Pillow 13.0.0 changes were rejected; no whole-file replacement equality is claimed."
+      ],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0087",
+      "title": "Expose structured extraction through tenant-facing API and durable workflow (issue #594)",
+      "phase": 12,
+      "priority": 79,
+      "status": "in_progress",
+      "depends_on": [
+        "VP-0027",
+        "VP-0028"
+      ],
+      "acceptance_criteria": [
+        "Expose tenant-scoped create/status Consumer API routes for an immutable transcript revision with dedicated least-privilege scopes and bounded response/error contracts.",
+        "Create one deterministic PostgreSQL-backed workflow per tenant/transcript/revision; workflow journal contains only source references and idempotency metadata, never transcript content, model output or credentials.",
+        "Execute the existing evidence-validated structuring service through the durable worker, load exact transcript segments/word timing under forced tenant RLS, and persist append-only output with provider/model/prompt provenance.",
+        "Use an explicitly configured local Ollama-compatible endpoint without a hosted key; remote providers require HTTPS and explicit credentials, and no provider is enabled by default.",
+        "Add first-party CLI request/poll commands, OpenAPI contract, user-facing configuration and end-to-end usage documentation.",
+        "Add Go/Python contract, failure, idempotency/replay, provider-boundary, API-scope and PostgreSQL/RLS integration tests; all required exact-head CI checks pass."
+      ],
+      "evidence": [
+        "Issue #594 defines the repository-owned Consumer API, durable workflow, local provider and CLI deliverables.",
+        "PR #596 implements the API/worker/CLI/OpenAPI/docs slice; exact-head CI and runtime integration are pending."
       ],
       "blocked_reason": null
     }
