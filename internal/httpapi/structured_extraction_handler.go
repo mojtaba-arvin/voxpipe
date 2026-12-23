@@ -116,6 +116,7 @@ func (s *Server) getStructuredExtraction(w http.ResponseWriter, r *http.Request)
 		writeStoreError(w, err)
 		return
 	}
+	attachStructuredEvidenceReferences(result)
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "the extraction result could not be encoded")

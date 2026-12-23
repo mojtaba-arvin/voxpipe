@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:schema:evidence-resolution:1.0.0",
+  "title": "VoxPipe Evidence Resolution v1",
+  "description": "A deterministic resolution of an evidence reference to an immutable audio asset digest, transcript provenance, and source time range. No storage locator is exposed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "reference", "source", "time_range"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "reference": {"$ref": "urn:voxpipe:schema:evidence-reference:1.0.0"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asset_id", "audio_sha256", "transcript_id", "transcript_revision", "language", "provider", "model", "generated_at"],
+      "properties": {
+        "asset_id": {"type": "string", "format": "uuid"},
+        "audio_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "transcript_id": {"type": "string", "format": "uuid"},
+        "transcript_revision": {"type": "integer", "minimum": 1},
+        "language": {"type": "string", "minLength": 2, "maxLength": 35},
+        "provider": {"type": "string", "minLength": 1, "maxLength": 128},
+        "model": {"type": "string", "minLength": 1, "maxLength": 256},
+        "model_version": {"type": "string", "maxLength": 128},
+        "generated_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "time_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_ms", "end_ms", "interval", "timebase"],
+      "properties": {
+        "start_ms": {"type": "integer", "minimum": 0},
+        "end_ms": {"type": "integer", "minimum": 1},
+        "interval": {"const": "half_open"},
+        "timebase": {"const": "milliseconds"}
+      }
+    }
+  }
+}

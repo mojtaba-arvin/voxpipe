@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:schema:evidence-reference:1.0.0",
+  "title": "VoxPipe Evidence Reference v1",
+  "description": "A tenant-neutral pointer to one immutable transcript revision and a bounded segment-local Unicode code-point span.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "transcript_id", "transcript_revision", "segment_id", "start_char", "end_char", "quote"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "transcript_id": {"type": "string", "format": "uuid"},
+    "transcript_revision": {"type": "integer", "minimum": 1},
+    "segment_id": {"type": "string", "format": "uuid"},
+    "start_char": {"type": "integer", "minimum": 0},
+    "end_char": {"type": "integer", "minimum": 1},
+    "quote": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "word_start_index": {"type": "integer", "minimum": 0},
+    "word_end_index": {"type": "integer", "minimum": 1}
+  },
+  "allOf": [
+    {
+      "if": {"required": ["word_start_index"]},
+      "then": {"required": ["word_end_index"]}
+    },
+    {
+      "if": {"required": ["word_end_index"]},
+      "then": {"required": ["word_start_index"]}
+    }
+  ]
+}

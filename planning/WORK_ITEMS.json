@@ -2257,7 +2257,7 @@
       "title": "feat(evidence): deliver evidence resolution and audio source navigation (issue #621)",
       "phase": 14,
       "priority": 89,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0087"
@@ -2273,7 +2273,8 @@
         "OpenAPI, client-facing documentation, and examples describe the contract and its limitations."
       ],
       "evidence": [
-        "M2 tracking Issue #621 is assigned to milestone #8. Focused implementation Issues #622 (revision-bound evidence resolution API) and #623 (bounded tenant-authorized audio excerpts) are linked to the parent and sequenced so the resolver precedes excerpt delivery."
+        "M2 tracking Issue #621 is assigned to milestone #8. Focused implementation Issues #622 (revision-bound evidence resolution API) and #623 (bounded tenant-authorized audio excerpts) are linked to the parent and sequenced so the resolver precedes excerpt delivery.",
+        "Child Issue #622 is implemented in PR #632: canonical EvidenceReference/EvidenceResolution contracts, tenant-authenticated exact-revision resolver, source digest and retention/erasure checks, and shared references on extraction/search producers. Child #623 remains planned, so the M2 parent is not complete."
       ],
       "blocked_reason": null
     },
@@ -2705,7 +2706,7 @@
       "title": "Expose revision-bound evidence resolution API (issue #622)",
       "phase": 14,
       "priority": 110,
-      "status": "planned",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0087"
@@ -2720,7 +2721,9 @@
         "Cross-tenant and unauthorized references return a non-disclosing outcome; callers cannot distinguish a nonexistent source from a source owned by another tenant."
       ],
       "evidence": [
-        "Issue #622 is the focused implementation child of M2 tracking Issue #621."
+        "Implemented in PR #632 on feat/issue-622-evidence-resolution-api at validated head 1a1cd1d54943ce06bdf028a1963e9cd82bc1ab6a.",
+        "Go API and PostgreSQL integration cover exact revision, tenant isolation, erasure and expired-source boundaries; handler tests cover invalid references and non-disclosing outcomes.",
+        "Python schema conformance, retrieval producer references, OpenAPI validation, and repository validation passed. Exact PR-head checks: Validate repository #51408923150, Runtime integration #51408923320, S3 adapter smoke #51408923181, Local Ollama structured extraction smoke #51408923185."
       ],
       "blocked_reason": null
     },

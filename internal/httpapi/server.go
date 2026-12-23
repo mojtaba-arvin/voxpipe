@@ -130,6 +130,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/assets/{asset_id}", s.getAsset)
 	mux.HandleFunc("GET /v1/assets/search", s.searchAssets)
 	mux.HandleFunc("GET /v1/transcripts/search", s.searchTranscripts)
+	mux.HandleFunc("POST /v1/evidence/resolve", s.resolveEvidence)
 	mux.HandleFunc("POST /v1/retrieval/hybrid-search", s.hybridSearch)
 	mux.HandleFunc("POST /v1/transcripts/{transcript_id}/index", s.indexTranscript)
 	mux.HandleFunc("POST /v1/transcripts/{transcript_id}/extractions", s.createStructuredExtraction)
@@ -588,6 +589,12 @@ func publicTranscriptSearchResult(item map[string]any) map[string]any {
 		"model_version", "segment_id", "start_ms", "end_ms", "text", "speaker_id", "rank",
 	} {
 		if value, exists := item[key]; exists { result[key] = value }
+	}
+	transcriptID, _ := item["transcript_id"].(string)
+	segmentID, _ := item["segment_id"].(string)
+	quote, _ := item["text"].(string)
+	if reference := evidenceReferenceForSegment(transcriptID, item["revision"], segmentID, quote, 0); reference != nil {
+		result["evidence_reference"] = reference
 	}
 	return result
 }
