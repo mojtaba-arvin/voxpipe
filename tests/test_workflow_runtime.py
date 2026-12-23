@@ -79,6 +79,41 @@ class WorkflowWorkerRuntimeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "cache is incomplete"):
                     build_local_speech_worker(env)
 
+
+    def test_registers_structured_handler_only_with_complete_explicit_provider_config(self):
+        env = self.env()
+        env.update({
+            "VOXPIPE_STRUCTURED_LLM_ENDPOINT": "http://host.docker.internal:11434/v1",
+            "VOXPIPE_STRUCTURED_LLM_MODEL": "qwen2.5:3b",
+            "VOXPIPE_STRUCTURED_LLM_MODEL_VERSION": "sha256:immutable",
+            "VOXPIPE_STRUCTURED_LLM_TRUSTED_HTTP_HOSTS": "host.docker.internal",
+        })
+        with (
+            patch("voxpipe.workflows.runtime.build_object_store", return_value=(object(), "local")),
+            patch("voxpipe.workflows.runtime.FasterWhisperAdapter"),
+            patch("voxpipe.workflows.runtime.SpeechTranscriptionWorkflowHandler"),
+            patch("voxpipe.workflows.runtime.StructuredExtractionWorkflowHandler.from_environment", return_value=object()) as structured,
+            patch("voxpipe.workflows.runtime.WorkflowHandlerRegistry") as registry,
+            patch("voxpipe.workflows.runtime.PostgresWorkflowWorker"),
+        ):
+            build_local_speech_worker(env)
+        structured.assert_called_once()
+        handlers = registry.call_args.args[0]
+        self.assertEqual(set(handlers), {"speech.transcribe", "structured.extract"})
+
+    def test_rejects_partial_structured_provider_configuration(self):
+        env = self.env()
+        env["VOXPIPE_STRUCTURED_LLM_ENDPOINT"] = "http://127.0.0.1:11434/v1"
+        with (
+            patch("voxpipe.workflows.runtime.build_object_store", return_value=(object(), "local")),
+            patch("voxpipe.workflows.runtime.FasterWhisperAdapter"),
+            patch("voxpipe.workflows.runtime.SpeechTranscriptionWorkflowHandler"),
+            patch("voxpipe.workflows.runtime.WorkflowHandlerRegistry"),
+            patch("voxpipe.workflows.runtime.PostgresWorkflowWorker"),
+        ):
+            with self.assertRaisesRegex(ValueError, "must be configured together"):
+                build_local_speech_worker(env)
+
     def test_health_heartbeat_is_written_atomically(self):
         with tempfile.TemporaryDirectory() as temporary:
             health_file = Path(temporary) / "worker.health"

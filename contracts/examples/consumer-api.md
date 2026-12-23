@@ -78,7 +78,39 @@ Job states: `pending`, `leased`, `completed`, `dead`, `cancelled`.
 | Retrieve immutable ingestion transcript results | `transcript:result:read` |
 | Index an immutable transcript revision | `transcript:index` |
 | Tenant-safe queue/worker aggregates | `operations:read` |
+| Request extraction for an immutable transcript revision | `transcript:extract` |
+| Read structured extraction state and evidence-backed result | `structured:read` |
 
 Asset and transcript responses intentionally omit tenant IDs and private storage references. Hybrid retrieval is optional and fails closed unless a local embedding model is explicitly provisioned and the tenant has an index for that model version.
 
 Stable URL major version: `/v1`. The OpenAPI document's `info.version` is the current contract revision, not a promise that the service has published a stable production release. Breaking changes require a new URL major version and migration guidance.
+
+
+## 5. Request structured knowledge extraction
+
+Structured extraction is an optional durable workflow. Configure the endpoint, model and immutable version on both the API and workflow worker, and configure any provider key only on the worker, before calling this endpoint. The API returns `503 STRUCTURED_EXTRACTION_NOT_CONFIGURED` when no provider is configured; it never silently selects a hosted provider.
+
+Use the `transcript_id` and `revision` from the completed transcript result:
+
+```bash
+curl --fail-with-body --silent --show-error \
+  -X POST "$VOXPIPE_API_URL/v1/transcripts/$TRANSCRIPT_ID/extractions" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"revision":1}' \
+  > extraction.json
+
+export EXTRACTION_ID="$(python -c 'import json; print(json.load(open("extraction.json"))["extraction_id"])')"
+```
+
+The API enqueues one tenant-scoped durable workflow for that immutable transcript revision. Repeating the request returns the same workflow and does not enqueue a duplicate provider call.
+
+## 6. Poll and retrieve the structured result
+
+```bash
+curl --fail-with-body --silent --show-error \
+  "$VOXPIPE_API_URL/v1/extractions/$EXTRACTION_ID" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN"
+```
+
+The result contains typed entities, events, topics, relations and action items, exact transcript evidence spans and provider/model provenance. A failed workflow returns only a bounded error code. Exact evidence validation binds claims to source text and word timing; it does not prove semantic truth or replace human review for high-impact decisions. See [structured intelligence architecture and local Ollama setup](../../docs/architecture/structured-intelligence.md).

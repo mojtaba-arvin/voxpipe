@@ -116,6 +116,48 @@ def get_result(client: APIClient, session_id: str, *, wait: bool = False,
             raise APIError("RESULT_WAIT_TIMEOUT", f"Transcript for ingestion {session_id} is still {state}")
         time.sleep(min(poll_interval, remaining))
 
+def create_extraction(client: APIClient, transcript_id: str, revision: int) -> dict[str, Any]:
+    try:
+        transcript_id = str(uuid.UUID(transcript_id))
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("transcript_id must be a UUID") from None
+    if type(revision) is not int or revision < 1:
+        raise ValueError("revision must be a positive integer")
+    return client.request(
+        "POST", f"/v1/transcripts/{transcript_id}/extractions",
+        payload={"revision": revision},
+    )
+
+
+def get_extraction(client: APIClient, extraction_id: str, *, wait: bool = False,
+                   poll_interval: float = 2.0, timeout: float = 1800.0) -> dict[str, Any]:
+    try:
+        extraction_id = str(uuid.UUID(extraction_id))
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("extraction_id must be a UUID") from None
+    if poll_interval <= 0 or timeout <= 0:
+        raise ValueError("poll interval and timeout must be positive")
+    deadline = time.monotonic() + timeout
+    while True:
+        response = client.request("GET", f"/v1/extractions/{extraction_id}")
+        state = response.get("state")
+        if state == "completed":
+            if not isinstance(response.get("result"), dict):
+                raise APIError("INVALID_API_RESPONSE", "Completed extraction response omitted structured result")
+            return response
+        if state in {"failed", "cancelled"}:
+            code = response.get("error_code", "STRUCTURED_EXTRACTION_FAILED")
+            raise APIError(str(code), f"Structured extraction failed ({code})")
+        if state not in {"pending", "running", "waiting_approval"}:
+            raise APIError("INVALID_API_RESPONSE", f"Unexpected structured extraction state: {state}")
+        if not wait:
+            return response
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise APIError("EXTRACTION_WAIT_TIMEOUT", f"Structured extraction {extraction_id} is still {state}")
+        time.sleep(min(poll_interval, remaining))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voxpipe", description="Upload audio and work with VoxPipe.")
     parser.add_argument("--api-url", default=os.environ.get("VOXPIPE_API_URL", "http://127.0.0.1:8080"))
@@ -138,6 +180,14 @@ def build_parser() -> argparse.ArgumentParser:
     result.add_argument("--offset", type=int, default=0)
     result.add_argument("--transcript-id")
     result.add_argument("--revision", type=int)
+    extract = commands.add_parser("extract", help="Enqueue evidence-grounded extraction for a transcript revision")
+    extract.add_argument("transcript_id")
+    extract.add_argument("--revision", type=int, required=True)
+    extraction = commands.add_parser("extraction", help="Read or wait for a structured extraction result")
+    extraction.add_argument("extraction_id")
+    extraction.add_argument("--wait", action="store_true")
+    extraction.add_argument("--poll-interval", type=float, default=2.0)
+    extraction.add_argument("--wait-timeout", type=float, default=1800.0)
     health = commands.add_parser("health", help="Read tenant-scoped ingestion and queue aggregates")
     health.add_argument("--window-hours", type=int, default=24)
     status = commands.add_parser("status", help="Read an ingestion session status")
@@ -158,6 +208,11 @@ def main(argv: list[str] | None = None) -> int:
             result = get_result(client, args.session_id, wait=args.wait, poll_interval=args.poll_interval,
                                 timeout=args.wait_timeout, limit=args.limit, offset=args.offset,
                                 transcript_id=args.transcript_id, revision=args.revision)
+        elif args.command == "extract":
+            result = create_extraction(client, args.transcript_id, args.revision)
+        elif args.command == "extraction":
+            result = get_extraction(client, args.extraction_id, wait=args.wait,
+                                    poll_interval=args.poll_interval, timeout=args.wait_timeout)
         elif args.command == "health":
             if not 1 <= args.window_hours <= 168: raise ValueError("window hours must be between 1 and 168")
             result = client.request("GET", "/v1/operations/ingestion/summary?window_hours=" + str(args.window_hours))

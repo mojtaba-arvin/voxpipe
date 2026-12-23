@@ -1453,3 +1453,55 @@ class PostgresIngestionRepositoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_structured_transcript_source_loads_exact_revision_under_tenant_rls(self) -> None:
+        import psycopg
+        from voxpipe.structuring.postgres import StructuredExtractionSourceNotFound
+        from voxpipe.workflows.structured import PostgresTranscriptSource
+
+        tenant_a, tenant_b = str(uuid4()), str(uuid4())
+        asset_id, transcript_id, segment_id = str(uuid4()), str(uuid4()), str(uuid4())
+        now = self.now()
+        self.repository.create_asset({
+            "asset_id": asset_id, "tenant_id": tenant_a, "updated_at": now,
+            "created_at": now, "content_type": "audio/wav", "size_bytes": 64,
+            "sha256": "c" * 64,
+        })
+        with psycopg.connect(self.app_dsn) as connection:
+            connection.execute("SELECT set_config('voxpipe.tenant_id', %s, true)", (tenant_a,))
+            connection.execute(
+                """INSERT INTO transcripts
+                (tenant_id,transcript_id,asset_id,revision,language,text,provider,model,
+                 model_version,audio_sha256,generated_at)
+                VALUES (%s,%s,%s,1,'fa-IR','جلسه فروش فردا','fixture','local-model',
+                        'sha256:model-test',%s,%s)""",
+                (tenant_a, transcript_id, asset_id, "c" * 64, now),
+            )
+            connection.execute(
+                """INSERT INTO transcript_segments
+                (tenant_id,transcript_id,revision,segment_id,start_ms,end_ms,text)
+                VALUES (%s,%s,1,%s,100,900,'جلسه فروش فردا')""",
+                (tenant_a, transcript_id, segment_id),
+            )
+            connection.execute(
+                """INSERT INTO transcript_words
+                (tenant_id,transcript_id,revision,segment_id,word_index,start_ms,end_ms,text)
+                VALUES (%s,%s,1,%s,0,100,350,'جلسه'),
+                       (%s,%s,1,%s,1,360,600,'فروش'),
+                       (%s,%s,1,%s,2,610,900,'فردا')""",
+                (tenant_a, transcript_id, segment_id,
+                 tenant_a, transcript_id, segment_id,
+                 tenant_a, transcript_id, segment_id),
+            )
+
+        source = PostgresTranscriptSource(self.app_dsn)
+        request = source.load(tenant_a, asset_id, transcript_id, 1)
+        self.assertEqual(request.document_id, asset_id)
+        self.assertEqual(request.asset_id, asset_id)
+        self.assertEqual(request.transcript_id, transcript_id)
+        self.assertEqual(request.transcript_revision, 1)
+        self.assertEqual(request.transcript_segments, {segment_id: "جلسه فروش فردا"})
+        self.assertEqual([word.text for word in request.transcript_words[segment_id]], ["جلسه", "فروش", "فردا"])
+        with self.assertRaises(StructuredExtractionSourceNotFound):
+            source.load(tenant_b, asset_id, transcript_id, 1)

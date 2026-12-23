@@ -746,3 +746,82 @@ func TestPostgresStoreLegalHoldLifecycleAndTenantIsolation(t *testing.T) {
 		t.Fatalf("releasing an already released hold must conflict, got %v", err)
 	}
 }
+
+
+func TestPostgresStoreCreatesIdempotentTenantScopedStructuredExtractionWorkflow(t *testing.T) {
+	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	store, err := NewPostgresStore(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	tenantID, _ := newUUID()
+	otherTenant, _ := newUUID()
+	assetID, _ := newUUID()
+	transcriptID, _ := newUUID()
+	segmentID, _ := newUUID()
+	now := time.Now().UTC()
+	tx, err := store.beginTenant(ctx, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx,
+		"INSERT INTO audio_assets (asset_id, tenant_id, payload, updated_at) VALUES ($1,$2,$3::jsonb,$4)",
+		assetID, tenantID, `{"asset_id":"`+assetID+`","source":{"kind":"test"}}`, now,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO transcripts
+		(tenant_id, transcript_id, asset_id, revision, language, text, provider, model, audio_sha256, generated_at)
+		VALUES ($1,$2,$3,1,'fa','جلسه فروش فردا','faster-whisper','small',$4,$5)`,
+		tenantID, transcriptID, assetID, strings.Repeat("a", 64), now,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_segments
+		(tenant_id,transcript_id,revision,segment_id,start_ms,end_ms,text)
+		VALUES ($1,$2,1,$3,1200,2400,'جلسه فروش فردا')`,
+		tenantID, transcriptID, segmentID,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := store.CreateStructuredExtraction(ctx, tenantID, transcriptID, 1)
+	if err != nil {
+		t.Fatalf("create extraction workflow: %v", err)
+	}
+	extractionID, _ := first["extraction_id"].(string)
+	expectedID := uuid5URL(tenantID + ":structured-extraction:" + transcriptID + ":1")
+	if extractionID != expectedID || first["state"] != "pending" {
+		t.Fatalf("unexpected first extraction response: %#v", first)
+	}
+	second, err := store.CreateStructuredExtraction(ctx, tenantID, transcriptID, 1)
+	if err != nil {
+		t.Fatalf("idempotent extraction retry: %v", err)
+	}
+	if second["extraction_id"] != extractionID || second["state"] != "pending" {
+		t.Fatalf("retry created a different workflow: %#v", second)
+	}
+	status, err := store.GetStructuredExtraction(ctx, tenantID, extractionID)
+	if err != nil {
+		t.Fatalf("get extraction workflow: %v", err)
+	}
+	if status["state"] != "pending" || status["transcript_id"] != transcriptID {
+		t.Fatalf("unexpected extraction status: %#v", status)
+	}
+	if _, err = store.GetStructuredExtraction(ctx, otherTenant, extractionID); err != ErrNotFound {
+		t.Fatalf("cross-tenant extraction lookup must be hidden, got %v", err)
+	}
+}

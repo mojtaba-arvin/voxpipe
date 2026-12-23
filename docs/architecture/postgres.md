@@ -71,3 +71,12 @@ Migration 0013 adds `ingestion_worker_heartbeats`, a tenant-scoped process-liven
 The Python worker registers one row per authorized tenant, refreshes it every 15 seconds from a supervisor thread independent of job processing and job-lease renewal, and marks it stopped during graceful shutdown. Rows older than seven days are pruned when a worker registers. A missing heartbeat is not inferred as healthy: the operations summary classifies rows older than 45 seconds as stale.
 
 The table records only worker UUID, state, and bounded timestamps. The operations API returns aggregate counts and busy age only; it never returns worker IDs or tenant identifiers. See [worker heartbeat semantics](worker-heartbeats.md).
+
+
+## Structured extraction and workflow journal (migrations 0007–0008)
+
+Migration 0007 creates append-only `structured_extractions`, keyed by tenant/extraction ID and tenant/idempotency key, with a composite foreign key to the exact immutable transcript revision and asset. Forced RLS uses the same transaction-local `voxpipe.tenant_id` context. The application role receives `SELECT, INSERT, DELETE` only; the worker uses insert-or-read idempotency and does not update an existing extraction result.
+
+Migration 0008 creates the tenant-scoped `workflow_runs` and `workflow_steps` journal with forced RLS, unique tenant/idempotency constraints, bounded attempts, leases, and claim/recovery indexes. The application role requires `SELECT, INSERT, UPDATE` on these two tables. The Go Consumer API atomically creates the deterministic workflow and reference-only step payload; the Python worker claims and executes it under the same tenant context. The journal stores asset/transcript UUIDs, revision and idempotency metadata only—never transcript text, model output or provider credentials.
+
+The extraction worker separately reads `transcripts`, `transcript_segments` and `transcript_words` using explicit tenant predicates and forced RLS, then writes the append-only structured result with source-evidence and model/prompt provenance. Request and result-read events are recorded in `ingestion_audit_events` with source asset, actor reference, revision and outcome only; transcript text and result payloads are not copied into audit metadata.

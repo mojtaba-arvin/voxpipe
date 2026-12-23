@@ -14,7 +14,7 @@ The runner creates a private `.env` file (mode 0600) with random local database 
 
 The command builds the API, ingestion worker and speech workflow image; starts PostgreSQL; applies migrations; creates the least-privilege application role; provisions the pinned local Faster-Whisper tiny model; and starts the workers. It generates a short eSpeak speech sample inside the workflow-worker image, uploads it through the first-party CLI, waits for durable ingestion, then separately waits for the asynchronous speech workflow and prints the actual transcript result. This verifies upload, media validation, durable ingestion, local STT and tenant-scoped transcript retrieval. It does not claim human-reviewed transcription quality.
 
-The API is published only on `127.0.0.1:8080`; PostgreSQL is not published to the host. The local token includes only the scopes required by this quickstart: ingestion read/write, transcript read and transcript result read.
+The API is published only on `127.0.0.1:8080`; PostgreSQL is not published to the host. The local token includes only the scopes required by this quickstart: ingestion read/write, transcript read/result, transcript extraction and structured result read.
 
 ## Use your own audio
 
@@ -68,3 +68,32 @@ This stops and removes containers but preserves PostgreSQL, staging, object-stor
 - This quickstart does not configure production TLS termination, OIDC, backups, retention scheduling, high availability, or deployment capacity.
 
 The compose stack is intended for local evaluation and development, not production deployment.
+
+
+## Optional structured extraction
+
+The local quickstart demonstrates real audio upload, local Faster-Whisper transcription, transcript retrieval and lexical search. Structured extraction is an optional additional local inference capability; it is not silently enabled and does not use a hosted provider by default.
+
+To enable it, install Ollama on the host. In one terminal, start it with `OLLAMA_HOST=0.0.0.0:11434 ollama serve` so the Docker worker can reach it; restrict inbound access with the host firewall to the local Docker bridge. In a second terminal, pull a model such as `qwen2.5:3b` and retrieve its immutable digest from `http://127.0.0.1:11434/api/tags`. Add these values to `.env`:
+
+```dotenv
+VOXPIPE_STRUCTURED_LLM_ENDPOINT=http://host.docker.internal:11434/v1
+VOXPIPE_STRUCTURED_LLM_MODEL=qwen2.5:3b
+VOXPIPE_STRUCTURED_LLM_MODEL_VERSION=<exact-model-digest>
+VOXPIPE_STRUCTURED_LLM_TRUSTED_HTTP_HOSTS=host.docker.internal
+```
+
+Recreate the workflow worker:
+
+```sh
+docker compose -f compose.yaml --profile speech up -d --force-recreate api workflow-worker
+```
+
+Then use the `transcript_id` and `revision` from the completed transcript response:
+
+```sh
+PYTHONPATH=src python scripts/voxpipe_cli.py extract TRANSCRIPT_UUID --revision 1
+PYTHONPATH=src python scripts/voxpipe_cli.py extraction EXTRACTION_UUID --wait
+```
+
+The generated quickstart token includes the dedicated `transcript:extract` and `structured:read` scopes. The worker sends transcript text only to the explicitly configured Ollama-compatible endpoint. The exact model digest is persisted as provenance. No hosted API key is needed. Extraction quality is model-dependent; evidence validation guarantees exact source-span binding, not semantic truth. Review high-impact claims.

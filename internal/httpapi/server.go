@@ -16,14 +16,16 @@ import (
 )
 
 const (
-	scopeIngestionRead  = "ingestion:read"
-	scopeIngestionWrite = "ingestion:write"
-	scopeTranscriptRead = "transcript:read"
+	scopeIngestionRead        = "ingestion:read"
+	scopeIngestionWrite       = "ingestion:write"
+	scopeTranscriptRead       = "transcript:read"
 	scopeTranscriptResultRead = "transcript:result:read"
-	scopeTranscriptIndex = "transcript:index"
-	scopeOperationsRead = "operations:read"
-	scopeOperationsAdmin = "operations:admin"
-	scopeIngestionErase = "ingestion:erase"
+	scopeTranscriptExtract    = "transcript:extract"
+	scopeStructuredRead       = "structured:read"
+	scopeTranscriptIndex      = "transcript:index"
+	scopeOperationsRead       = "operations:read"
+	scopeOperationsAdmin      = "operations:admin"
+	scopeIngestionErase       = "ingestion:erase"
 )
 
 var (
@@ -130,6 +132,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/transcripts/search", s.searchTranscripts)
 	mux.HandleFunc("POST /v1/retrieval/hybrid-search", s.hybridSearch)
 	mux.HandleFunc("POST /v1/transcripts/{transcript_id}/index", s.indexTranscript)
+	mux.HandleFunc("POST /v1/transcripts/{transcript_id}/extractions", s.createStructuredExtraction)
+	mux.HandleFunc("GET /v1/extractions/{extraction_id}", s.getStructuredExtraction)
 	mux.HandleFunc("GET /v1/operations/ingestion/summary", s.getOperationalSummary)
 	return mux
 }
