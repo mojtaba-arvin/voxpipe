@@ -2702,6 +2702,48 @@
       ],
       "evidence": [],
       "blocked_reason": null
+    },
+    {
+      "id": "VP-0110",
+      "title": "Expose revision-bound evidence resolution API (issue #622)",
+      "phase": 14,
+      "priority": 110,
+      "status": "planned",
+      "depends_on": [
+        "VP-0089",
+        "VP-0087"
+      ],
+      "acceptance_criteria": [
+        "Evidence references bind to an immutable asset digest and exact transcript revision.",
+        "Segment and word spans resolve to deterministic source time ranges with documented half-open interval and millisecond semantics.",
+        "Invalid offsets, stale revisions, expired/erased assets and cross-tenant references fail safely.",
+        "Tenant scope comes only from authenticated identity and is enforced in PostgreSQL/RLS.",
+        "Extraction claims and retrieval results share the canonical evidence reference and privacy-minimized audit semantics.",
+        "OpenAPI, Go/Python adapters, schema conformance and PostgreSQL integration tests pass."
+      ],
+      "evidence": [],
+      "blocked_reason": null
+    },
+    {
+      "id": "VP-0111",
+      "title": "Serve bounded tenant-authorized audio excerpts (issue #623)",
+      "phase": 14,
+      "priority": 111,
+      "status": "planned",
+      "depends_on": [
+        "VP-0089",
+        "VP-0110"
+      ],
+      "acceptance_criteria": [
+        "Requests are bound to an authorized immutable evidence reference and exact source revision.",
+        "Duration, byte and codec limits are enforced before unbounded reads or transcoding.",
+        "Caller-controlled paths, object keys, hosts, redirects and provider URLs are never fetched.",
+        "Expired, erased, legally held and cross-tenant assets follow safe outcomes.",
+        "No permanent public URL, internal storage path, credential or transcript content is exposed in logs.",
+        "Storage, range-boundary, concurrent-erasure and tenant-isolation tests pass."
+      ],
+      "evidence": [],
+      "blocked_reason": null
     }
   ]
 }
