@@ -50,3 +50,15 @@ PYTHONPATH=src python scripts/voxpipe_cli.py health --window-hours 24
 ```
 
 The window is bounded to 1–168 hours (default 24). The response includes ingestion/job state counts, retry and recent processing-failure counts, completed processing duration, pending queue age, active/expired leases, and dead-letter depth. It contains no transcript/audio content, storage paths, token values, or raw error details. This is a point-in-time operational summary, not an alerting/SLO system or a cross-tenant administrator view.
+
+
+## Structured extraction
+
+After a transcript is completed and the workflow worker has an explicitly configured structured provider, request evidence-grounded extraction for its immutable revision:
+
+```sh
+PYTHONPATH=src python scripts/voxpipe_cli.py extract TRANSCRIPT_UUID --revision 1
+PYTHONPATH=src python scripts/voxpipe_cli.py extraction EXTRACTION_UUID --wait
+```
+
+The API returns an `extraction_id` immediately. The first command is idempotent for a transcript revision; the second polls the durable workflow and returns entities, events, topics, relations, action items, evidence spans and provider/model provenance. A bounded wait timeout does not cancel the durable workflow; repeat the same `extraction` command later. The extraction token needs `transcript:extract` and `structured:read` in addition to the transcript-read/upload scopes used by the local quickstart. See [structured intelligence](structured-intelligence.md) for local Ollama configuration and security boundaries.
