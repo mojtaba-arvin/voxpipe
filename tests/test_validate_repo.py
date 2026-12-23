@@ -85,6 +85,47 @@ class ValidateRepoTests(unittest.TestCase):
                 check=False,
             )
 
+    def test_m2_m9_implementation_children_do_not_depend_on_aggregate_parents(self) -> None:
+        ledger_path = SOURCE_ROOT / "planning" / "WORK_ITEMS.json"
+        ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+        items = {item["id"]: item for item in ledger["items"]}
+
+        aggregate_children = {
+            "VP-0089": ("VP-0110", "VP-0111"),
+            "VP-0090": ("VP-0097", "VP-0100"),
+            "VP-0091": ("VP-0098", "VP-0099"),
+            "VP-0092": ("VP-0101", "VP-0102", "VP-0103"),
+            "VP-0093": ("VP-0104",),
+            "VP-0094": ("VP-0105", "VP-0106"),
+            "VP-0095": ("VP-0107", "VP-0108"),
+            "VP-0096": ("VP-0109",),
+        }
+        for parent_id, child_ids in aggregate_children.items():
+            self.assertIn(parent_id, items)
+            for child_id in child_ids:
+                self.assertIn(child_id, items)
+                self.assertNotIn(parent_id, items[child_id]["depends_on"])
+
+        expected_dependencies = {
+            "VP-0097": ["VP-0088", "VP-0021", "VP-0024"],
+            "VP-0100": ["VP-0097", "VP-0089"],
+            "VP-0098": ["VP-0097"],
+            "VP-0099": ["VP-0098"],
+            "VP-0101": ["VP-0087", "VP-0089"],
+            "VP-0102": ["VP-0087", "VP-0089"],
+            "VP-0103": ["VP-0101", "VP-0102"],
+            "VP-0104": ["VP-0088", "VP-0089", "VP-0092"],
+            "VP-0105": ["VP-0088", "VP-0034"],
+            "VP-0106": ["VP-0105", "VP-0034"],
+            "VP-0107": ["VP-0088", "VP-0034"],
+            "VP-0108": ["VP-0107", "VP-0034"],
+            "VP-0109": ["VP-0092", "VP-0094", "VP-0095"],
+            "VP-0110": ["VP-0088", "VP-0087"],
+            "VP-0111": ["VP-0088", "VP-0110"],
+        }
+        for item_id, dependencies in expected_dependencies.items():
+            self.assertCountEqual(items[item_id]["depends_on"], dependencies)
+
     def test_accepts_valid_ledger(self) -> None:
         result = self.run_validator(valid_ledger())
         self.assertEqual(result.returncode, 0, result.stderr)
