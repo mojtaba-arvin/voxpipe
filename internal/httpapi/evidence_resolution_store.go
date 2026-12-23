@@ -28,30 +28,35 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 	}
 	defer tx.Rollback(ctx)
 
+	// Share the same tenant-wide destructive-boundary lock used by retention,
+	// erasure and legal-hold writers. This keeps source validation stable until
+	// the response has been fully resolved.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", tenantID+":tenant"); err != nil {
+		return nil, err
+	}
+
 	var assetID, language, provider, model, audioSHA256 string
 	var modelVersion *string
 	var generatedAt time.Time
 	var segmentText string
 	var segmentStart, segmentEnd int64
-	var assetPayload []byte
 	err = tx.QueryRow(ctx, `
 		SELECT t.asset_id::text, t.language, t.provider, t.model,
 		       t.model_version, t.audio_sha256, t.generated_at,
-		       seg.text, seg.start_ms, seg.end_ms, a.payload
+		       seg.text, seg.start_ms, seg.end_ms
 		FROM transcripts AS t
 		JOIN transcript_segments AS seg
 		  ON seg.tenant_id=t.tenant_id
 		 AND seg.transcript_id=t.transcript_id
 		 AND seg.revision=t.revision
-		JOIN audio_assets AS a
-		  ON a.tenant_id=t.tenant_id AND a.asset_id=t.asset_id
 		WHERE t.tenant_id=$1::uuid AND t.transcript_id=$2::uuid
 		  AND t.revision=$3 AND seg.segment_id=$4::uuid
 		LIMIT 1
+		FOR SHARE OF t, seg
 	`, tenantID, transcriptID, reference.TranscriptRevision, segmentID).Scan(
 		&assetID, &language, &provider, &model,
 		&modelVersion, &audioSHA256, &generatedAt,
-		&segmentText, &segmentStart, &segmentEnd, &assetPayload,
+		&segmentText, &segmentStart, &segmentEnd,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -60,10 +65,37 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 		return nil, err
 	}
 
+	var sessionID string
+	err = tx.QueryRow(ctx, `
+		SELECT session_id::text FROM ingestion_sessions
+		WHERE tenant_id=$1::uuid AND payload->>'asset_id'=$2
+		ORDER BY updated_at DESC LIMIT 1
+		FOR SHARE
+	`, tenantID, assetID).Scan(&sessionID)
+	if errors.Is(err, pgx.ErrNoRows) || sessionID == "" {
+		return nil, ErrEvidenceUnavailable
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var assetPayload []byte
+	err = tx.QueryRow(ctx, `
+		SELECT payload FROM audio_assets
+		WHERE tenant_id=$1::uuid AND asset_id=$2::uuid
+		FOR SHARE
+	`, tenantID, assetID).Scan(&assetPayload)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrEvidenceUnavailable
+	}
+	if err != nil {
+		return nil, err
+	}
 	var asset map[string]any
 	if err := json.Unmarshal(assetPayload, &asset); err != nil {
 		return nil, ErrEvidenceUnavailable
 	}
+
 	state, _ := asset["state"].(string)
 	if state != "accepted" {
 		return nil, ErrEvidenceUnavailable
@@ -78,7 +110,7 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 	if !ok || durationMS < 1 || segmentStart < 0 || segmentEnd <= segmentStart || segmentEnd > durationMS {
 		return nil, ErrEvidenceUnavailable
 	}
-	if expires, exists := asset["retention_expires_at"]; exists {
+	if expires := asset["retention_expires_at"]; expires != nil {
 		expiryText, ok := expires.(string)
 		if !ok {
 			return nil, ErrEvidenceUnavailable
@@ -102,24 +134,10 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 		return nil, ErrEvidenceUnavailable
 	}
 
-	var sessionID string
-	err = tx.QueryRow(ctx, `
-		SELECT session_id::text FROM ingestion_sessions
-		WHERE tenant_id=$1::uuid AND payload->>'asset_id'=$2
-		ORDER BY updated_at DESC LIMIT 1
-	`, tenantID, assetID).Scan(&sessionID)
-	if errors.Is(err, pgx.ErrNoRows) || sessionID == "" {
-		return nil, ErrEvidenceUnavailable
-	}
-	if err != nil {
+	// Legal holds preserve source data; they are checked here for a consistent
+	// tenant-scoped view but do not independently revoke an authorized read.
+	if _, err := s.applicableLegalHoldStatus(ctx, tx, tenantID, sessionID, &assetID); err != nil {
 		return nil, err
-	}
-	hold, err := s.applicableLegalHoldStatus(ctx, tx, tenantID, sessionID, &assetID)
-	if err != nil {
-		return nil, err
-	}
-	if holdState, _ := hold["state"].(string); holdState == "active" {
-		return nil, ErrEvidenceUnavailable
 	}
 
 	segmentRunes := []rune(segmentText)
