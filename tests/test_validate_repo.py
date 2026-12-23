@@ -38,8 +38,7 @@ def valid_ledger() -> dict:
 
 class ValidateRepoTests(unittest.TestCase):
     def run_validator(
-        self, ledger: dict | str, *, skill_content: str | None = None, agent_content: str | None = None
-    ) -> subprocess.CompletedProcess[str]:
+        self, ledger: dict | str, *, skill_content: str | None = None, agent_content: str | None = None,\n        gateway_config: dict | None = None, gateway_lock: dict | None = None, gateway_capabilities: str | None = None\n    ) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "planning").mkdir()
@@ -77,6 +76,17 @@ class ValidateRepoTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "planning" / "WORK_ITEMS.json").write_text(content, encoding="utf-8")
+            github = root / ".github"
+            github.mkdir()
+            (github / "agent-gateway.json").write_text(
+                json.dumps(gateway_config or valid_gateway_config()), encoding="utf-8"
+            )
+            (github / "agent-gateway-skill.json").write_text(
+                json.dumps(gateway_lock or valid_gateway_lock()), encoding="utf-8"
+            )
+            (github / "agent-capabilities.md").write_text(
+                gateway_capabilities or valid_gateway_capabilities(), encoding="utf-8"
+            )
             return subprocess.run(
                 [sys.executable, str(root / "scripts" / "validate_repo.py")],
                 cwd=root,
@@ -84,6 +94,37 @@ class ValidateRepoTests(unittest.TestCase):
                 text=True,
                 check=False,
             )
+
+    def test_accepts_aligned_gateway_pin_qualification_and_owner_policy(self) -> None:
+        result = self.run_validator(valid_ledger())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("owner-standing capability catalog are aligned", result.stdout)
+
+    def test_rejects_gateway_lock_ref_drift(self) -> None:
+        lock = valid_gateway_lock()
+        lock["source"]["ref"] = "f" * 40
+        result = self.run_validator(valid_ledger(), gateway_lock=lock)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("source.ref must match", result.stderr)
+
+    def test_rejects_gateway_version_drift(self) -> None:
+        lock = valid_gateway_lock()
+        lock["version"] = "0.3.0"
+        result = self.run_validator(valid_ledger(), gateway_lock=lock)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("lock version must match", result.stderr)
+
+    def test_rejects_stale_gateway_permission_map(self) -> None:
+        capabilities = valid_gateway_capabilities().replace("`issues:write`", "`issues:read`")
+        result = self.run_validator(valid_ledger(), gateway_capabilities=capabilities)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Gateway capability catalog is stale or incomplete", result.stderr)
+
+    def test_rejects_stale_gateway_owner_policy(self) -> None:
+        capabilities = valid_gateway_capabilities().replace("owner-standing-branch-policy:v1", "legacy-batch-policy")
+        result = self.run_validator(valid_ledger(), gateway_capabilities=capabilities)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Gateway capability catalog is stale or incomplete", result.stderr)
 
     def test_accepts_valid_ledger(self) -> None:
         result = self.run_validator(valid_ledger())
