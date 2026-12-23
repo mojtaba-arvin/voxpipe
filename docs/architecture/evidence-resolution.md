@@ -14,7 +14,7 @@ VoxPipe uses one canonical, versioned `EvidenceReference` for structured extract
 
 `POST /v1/evidence/resolve` requires the existing `transcript:read` scope. The tenant is derived exclusively from the authenticated principal. The request accepts no tenant ID, storage key, object URL or filesystem path.
 
-The resolver validates the exact transcript and segment, source digest, media duration, retention deadline, erasure ledger and applicable legal holds in a tenant-scoped PostgreSQL transaction. Expired, erased, actively held, deleting, deleted or otherwise unavailable sources return `410 EVIDENCE_UNAVAILABLE`. A reference that does not match the immutable source returns `422 EVIDENCE_REFERENCE_INVALID`; unknown or cross-tenant sources return the same `404 EVIDENCE_NOT_FOUND` response.
+The resolver validates the exact transcript and segment, source digest, media duration, retention deadline, erasure ledger and applicable legal holds in a tenant-scoped PostgreSQL transaction. Expired, erased, deleting, deleted or otherwise unavailable sources return `410 EVIDENCE_UNAVAILABLE`. Active legal holds are re-checked as preservation controls and do not independently deny an otherwise authorized read. A reference that does not match the immutable source returns `422 EVIDENCE_REFERENCE_INVALID`; unknown or cross-tenant sources return the same `404 EVIDENCE_NOT_FOUND` response.
 
 The response contains the canonical reference, asset digest, transcript processing provenance and bounded source time range. It never exposes a storage locator or raw audio. Audio excerpt retrieval is a separate capability and must independently re-authorize the resolved reference at access time.
 
