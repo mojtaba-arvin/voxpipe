@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import unittest
+from unittest.mock import Mock
+
+from voxpipe.workflows.runner import WorkflowHandlerError, WorkflowStepContext
+from voxpipe.workflows.structured import StructuredExtractionWorkflowHandler
+
+TENANT = "11111111-1111-4111-8111-111111111111"
+ASSET = "22222222-2222-4222-8222-222222222222"
+TRANSCRIPT = "33333333-3333-4333-8333-333333333333"
+WORKFLOW = "44444444-4444-4444-8444-444444444444"
+STEP = "55555555-5555-4555-8555-555555555555"
+KEY = "structured-extraction:" + TRANSCRIPT + ":1"
+
+
+class StructuredWorkflowTests(unittest.TestCase):
+    def _context(self, refs=None):
+        return WorkflowStepContext(
+            tenant_id=TENANT, workflow_id=WORKFLOW, step_id=STEP,
+            step_name="structured.extract", attempt=1,
+            input_refs=refs or {
+                "asset_id": ASSET, "transcript_id": TRANSCRIPT,
+                "revision": 1, "idempotency_key": KEY,
+            },
+            heartbeat=lambda: {"lease": "owned"}, lease_seconds=9,
+        )
+
+    def test_handler_loads_exact_revision_persists_and_returns_safe_refs(self):
+        source = Mock()
+        source.load.return_value = object()
+        service = Mock()
+        service.extract.return_value = object()
+        repository = Mock()
+        repository.create_or_get.return_value = {
+            "extraction_id": WORKFLOW,
+            "result": {
+                "entities": [{"claim_id": "1"}], "events": [],
+                "topics": [{"claim_id": "2"}], "relations": [],
+                "action_items": [],
+            },
+        }
+        handler = StructuredExtractionWorkflowHandler(
+            source=source, service=service, repository=repository,
+        )
+        result = handler(self._context())
+        source.load.assert_called_once_with(TENANT, ASSET, TRANSCRIPT, 1)
+        service.extract.assert_called_once()
+        repository.create_or_get.assert_called_once_with(TENANT, KEY, service.extract.return_value)
+        self.assertEqual(result, {
+            "extraction_id": WORKFLOW, "transcript_id": TRANSCRIPT,
+            "revision": 1, "claim_counts": {
+                "entities": 1, "events": 0, "topics": 1,
+                "relations": 0, "action_items": 0,
+            },
+        })
+        self.assertNotIn("transcript_text", result)
+
+    def test_handler_rejects_untrusted_or_unexpected_step_references(self):
+        handler = StructuredExtractionWorkflowHandler(
+            source=Mock(), service=Mock(), repository=Mock(),
+        )
+        with self.assertRaises(WorkflowHandlerError) as raised:
+            handler(self._context({"asset_id": ASSET, "transcript": "untrusted text"}))
+        self.assertEqual(raised.exception.code, "STRUCTURED_INPUT_INVALID")
+
+
+if __name__ == "__main__":
+    unittest.main()
