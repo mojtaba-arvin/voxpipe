@@ -133,6 +133,25 @@ func TestStructuredExtractionRejectsInvalidRequestAndMissingScopes(t *testing.T)
 	}
 }
 
+
+func TestStructuredExtractionRequiresExplicitProviderConfiguration(t *testing.T) {
+	t.Setenv("VOXPIPE_STRUCTURED_LLM_ENDPOINT", "")
+	t.Setenv("VOXPIPE_STRUCTURED_LLM_MODEL", "")
+	t.Setenv("VOXPIPE_STRUCTURED_LLM_MODEL_VERSION", "")
+	server, token, _ := structuredTestServer(t, "transcript:extract")
+	transcriptID := "33333333-3333-4333-8333-333333333333"
+	response := request(
+		server.Handler(), http.MethodPost, "/v1/transcripts/"+transcriptID+"/extractions",
+		token, []byte(`{"revision":1}`),
+	)
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured provider status=%d body=%s", response.Code, response.Body.String())
+	}
+	if body := decodeResponse(t, response); body["code"] != "STRUCTURED_EXTRACTION_NOT_CONFIGURED" {
+		t.Fatalf("unexpected error response: %#v", body)
+	}
+}
+
 func TestStructuredExtractionRequiresExtractScope(t *testing.T) {
 	server, token, _ := structuredTestServer(t, "structured:read")
 	transcriptID := "33333333-3333-4333-8333-333333333333"
