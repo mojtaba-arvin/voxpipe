@@ -138,14 +138,13 @@ func (s *PostgresStore) CreateStructuredExtraction(
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return map[string]any{
-		"extraction_id": workflowID,
-		"transcript_id": transcriptID,
-		"revision": revision,
-		"asset_id": assetID,
-		"language": language,
-		"state": "pending",
-	}, nil
+	status, err := s.GetStructuredExtraction(ctx, tenantID, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	status["asset_id"] = assetID
+	status["language"] = language
+	return status, nil
 }
 
 func (s *PostgresStore) GetStructuredExtraction(
