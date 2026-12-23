@@ -97,25 +97,29 @@ class LocalHybridRetrievalRuntime:
             hits = self.hybrid.search(
                 request["query"], filters=filters, limit=request.get("limit", 20),
             )
+        items = []
+        for hit in hits:
+            candidate = hit.candidate
+            item = {
+                "transcript_id": candidate.transcript_id,
+                "revision": candidate.revision,
+                "asset_id": candidate.asset_id,
+                "segment_id": candidate.segment_id,
+                "start_ms": candidate.start_ms,
+                "end_ms": candidate.end_ms,
+                "text": candidate.text,
+                "language": candidate.language,
+                "speaker_id": candidate.speaker_id,
+                "fused_score": hit.fused_score,
+                "lexical_rank": hit.lexical_rank,
+                "semantic_rank": hit.semantic_rank,
+            }
+            reference = candidate.evidence_reference
+            if reference is not None:
+                item["evidence_reference"] = reference
+            items.append(item)
         return {
             "model": self.model,
             "model_version": self.model_version,
-            "items": [
-                {
-                    "transcript_id": hit.candidate.transcript_id,
-                    "revision": hit.candidate.revision,
-                    "asset_id": hit.candidate.asset_id,
-                    "segment_id": hit.candidate.segment_id,
-                    "evidence_reference": hit.candidate.evidence_reference,
-                    "start_ms": hit.candidate.start_ms,
-                    "end_ms": hit.candidate.end_ms,
-                    "text": hit.candidate.text,
-                    "language": hit.candidate.language,
-                    "speaker_id": hit.candidate.speaker_id,
-                    "fused_score": hit.fused_score,
-                    "lexical_rank": hit.lexical_rank,
-                    "semantic_rank": hit.semantic_rank,
-                }
-                for hit in hits
-            ],
+            "items": items,
         }
