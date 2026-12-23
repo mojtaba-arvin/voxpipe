@@ -38,7 +38,7 @@ def probe_payload(
 
 
 def video_payload(*, format_name: str = "wav", has_video: bool = False) -> str:
-    streams = [{"index": 1, "codec_type": "video"}] if has_video else []
+    streams = [{"index": 0, "codec_type": "video"}] if has_video else []
     return json.dumps({"format": {"format_name": format_name}, "streams": streams})
 
 
