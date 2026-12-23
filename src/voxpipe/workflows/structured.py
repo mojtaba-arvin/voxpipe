@@ -129,7 +129,7 @@ class StructuredExtractionWorkflowHandler:
             api_key=env.get("VOXPIPE_STRUCTURED_LLM_API_KEY") or "",
             model_version=model_version,
             prompt_version=env.get("VOXPIPE_STRUCTURED_LLM_PROMPT_VERSION", "structured-fa-v17"),
-            timeout_seconds=float(env.get("VOXPIPE_STRUCTURED_LLM_TIMEOUT_SECONDS", "45")),
+            timeout_seconds=float(env.get("VOXPIPE_STRUCTURED_LLM_TIMEOUT_SECONDS", "120")),
             trusted_http_hosts=trusted_hosts,
         )
         return cls(
