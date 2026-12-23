@@ -88,6 +88,12 @@ class HybridRetrievalTests(unittest.TestCase):
         self.assertIs(semantic.call[2], filters)
         self.assertEqual(embeddings.text, "جلسه")
         self.assertEqual(len(hits), 2)
+        reference = hits[0].candidate.evidence_reference
+        self.assertEqual(reference["transcript_id"], TRANSCRIPT)
+        self.assertEqual(reference["transcript_revision"], 1)
+        self.assertEqual(reference["segment_id"], SEGMENT_A)
+        self.assertEqual(reference["quote"], hits[0].candidate.text)
+        self.assertEqual(reference["end_char"], len(hits[0].candidate.text))
 
     def test_service_rejects_missing_authenticated_scope_and_invalid_query(self):
         class Noop:

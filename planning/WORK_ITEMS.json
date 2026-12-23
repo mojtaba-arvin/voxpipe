@@ -2257,7 +2257,7 @@
       "title": "feat(evidence): deliver evidence resolution and audio source navigation (issue #621)",
       "phase": 14,
       "priority": 89,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0087"
@@ -2273,7 +2273,8 @@
         "OpenAPI, client-facing documentation, and examples describe the contract and its limitations."
       ],
       "evidence": [
-        "M2 tracking Issue #621 is assigned to milestone #8. Focused implementation Issues #622 (revision-bound evidence resolution API) and #623 (bounded tenant-authorized audio excerpts) are linked to the parent and sequenced so the resolver precedes excerpt delivery."
+        "M2 tracking Issue #621 is assigned to milestone #8. Focused implementation Issues #622 (revision-bound evidence resolution API) and #623 (bounded tenant-authorized audio excerpts) are linked to the parent and sequenced so the resolver precedes excerpt delivery.",
+        "Child Issue #622 is implemented in PR #632: canonical EvidenceReference/EvidenceResolution contracts, tenant-authenticated exact-revision resolver, source digest and retention/erasure checks, and shared references on extraction/search producers. Child #623 remains planned, so the M2 parent is not complete."
       ],
       "blocked_reason": null
     },
@@ -2705,7 +2706,7 @@
       "title": "Expose revision-bound evidence resolution API (issue #622)",
       "phase": 14,
       "priority": 110,
-      "status": "planned",
+      "status": "review",
       "depends_on": [
         "VP-0088",
         "VP-0087"
@@ -2720,7 +2721,10 @@
         "Cross-tenant and unauthorized references return a non-disclosing outcome; callers cannot distinguish a nonexistent source from a source owned by another tenant."
       ],
       "evidence": [
-        "Issue #622 is the focused implementation child of M2 tracking Issue #621."
+        "Implementation and review fixes are in PR #632 on feat/issue-622-evidence-resolution-api; review-fix code commit 863f1ce553edfc21f8687aabaa84940c73879bca validates exact character/word-span correspondence and monotonic word timing.",
+        "PostgreSQL integration coverage includes mismatched word spans, non-monotonic word timing, immutable asset-digest mismatch, active legal-hold read semantics, expired-source and erasure boundaries; OpenAPI and architecture docs now match the implemented legal-hold behavior and segment-time fallback.",
+        "Earlier exact-head checks passed on 8693ff1c68adffd57b643f2ae27b8ec492ece16a, but they predate the review fixes and are superseded; final verification must use the current PR head.",
+        "Final exact-head Python, Go, OpenAPI and PostgreSQL CI plus successful merge/read-back are required before closing Issue #622."
       ],
       "blocked_reason": null
     },

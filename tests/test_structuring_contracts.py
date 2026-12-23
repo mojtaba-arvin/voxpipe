@@ -34,6 +34,16 @@ class StructuredIntelligenceTests(unittest.TestCase):
     def test_exact_evidence_and_provenance_pass(self):
         self.validate(valid_result())
 
+    def test_evidence_span_exports_canonical_revision_bound_reference(self):
+        evidence = valid_result().events[0].evidence[0]
+        reference = evidence.to_reference(transcript_id=TRANSCRIPT, transcript_revision=3)
+        self.assertEqual(reference["schema_version"], "1.0.0")
+        self.assertEqual(reference["transcript_id"], TRANSCRIPT)
+        self.assertEqual(reference["transcript_revision"], 3)
+        self.assertEqual(reference["segment_id"], SEGMENT)
+        self.assertEqual(reference["quote"], evidence.quote)
+        self.assertEqual(reference["end_char"] - reference["start_char"], len(evidence.quote))
+
     def test_rejects_mismatched_asset_transcript_or_revision(self):
         result = valid_result()
         with self.assertRaises(StructuredIntelligenceValidationError):
