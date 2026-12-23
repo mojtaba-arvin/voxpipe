@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
+from referencing import Registry, Resource
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,10 +30,22 @@ class ContractSchemaTests(unittest.TestCase):
         cls.structured_schema = json.loads(
             (SCHEMAS / "structured-intelligence.v1.schema.json").read_text(encoding="utf-8")
         )
+        cls.evidence_reference_schema = json.loads(
+            (SCHEMAS / "evidence-reference.v1.schema.json").read_text(encoding="utf-8")
+        )
+        cls.evidence_resolution_schema = json.loads(
+            (SCHEMAS / "evidence-resolution.v1.schema.json").read_text(encoding="utf-8")
+        )
+        cls.schema_registry = Registry().with_resource(
+            cls.evidence_reference_schema["$id"],
+            Resource.from_contents(cls.evidence_reference_schema),
+        )
         Draft202012Validator.check_schema(cls.asset_schema)
         Draft202012Validator.check_schema(cls.session_schema)
         Draft202012Validator.check_schema(cls.transcript_schema)
         Draft202012Validator.check_schema(cls.structured_schema)
+        Draft202012Validator.check_schema(cls.evidence_reference_schema)
+        Draft202012Validator.check_schema(cls.evidence_resolution_schema)
         cls.asset_validator = Draft202012Validator(
             cls.asset_schema, format_checker=FormatChecker()
         )
@@ -43,7 +56,13 @@ class ContractSchemaTests(unittest.TestCase):
             cls.transcript_schema, format_checker=FormatChecker()
         )
         cls.structured_validator = Draft202012Validator(
-            cls.structured_schema, format_checker=FormatChecker()
+            cls.structured_schema, registry=cls.schema_registry, format_checker=FormatChecker()
+        )
+        cls.evidence_reference_validator = Draft202012Validator(
+            cls.evidence_reference_schema, format_checker=FormatChecker()
+        )
+        cls.evidence_resolution_validator = Draft202012Validator(
+            cls.evidence_resolution_schema, registry=cls.schema_registry, format_checker=FormatChecker()
         )
         cls.asset_example = json.loads(
             (EXAMPLES / "audio-asset.valid.json").read_text(encoding="utf-8")
@@ -60,6 +79,8 @@ class ContractSchemaTests(unittest.TestCase):
         Draft202012Validator.check_schema(self.session_schema)
         Draft202012Validator.check_schema(self.transcript_schema)
         Draft202012Validator.check_schema(self.structured_schema)
+        Draft202012Validator.check_schema(self.evidence_reference_schema)
+        Draft202012Validator.check_schema(self.evidence_resolution_schema)
 
     def test_valid_examples_pass(self) -> None:
         self.asset_validator.validate(self.asset_example)
@@ -75,8 +96,38 @@ class ContractSchemaTests(unittest.TestCase):
             "entities": [], "events": [], "topics": [], "relations": [], "action_items": []
         }
         self.structured_validator.validate(structured)
-        structured["events"] = [{"claim_id": "b0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "value": {"name": "سلام", "event_type": "meeting"}, "confidence": 0.9, "evidence": [{"segment_id": "a0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "start_char": 0, "end_char": 5, "quote": "سلام"}]}]
+        structured["events"] = [{"claim_id": "b0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "value": {"name": "سلام", "event_type": "meeting"}, "confidence": 0.9, "evidence": [{"segment_id": "a0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "start_char": 0, "end_char": 5, "quote": "سلام", "evidence_reference": {"schema_version": "1.0.0", "transcript_id": "8e45d7a1-9b7b-4c43-a2b4-4d88efc4c101", "transcript_revision": 1, "segment_id": "a0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101", "start_char": 0, "end_char": 5, "quote": "سلام"}}]}]
         self.structured_validator.validate(structured)
+
+    def test_evidence_reference_and_resolution_contracts_are_versioned_and_bounded(self) -> None:
+        reference = {
+            "schema_version": "1.0.0",
+            "transcript_id": "8e45d7a1-9b7b-4c43-a2b4-4d88efc4c101",
+            "transcript_revision": 1,
+            "segment_id": "a0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101",
+            "start_char": 0,
+            "end_char": 5,
+            "quote": "سلام",
+        }
+        self.evidence_reference_validator.validate(reference)
+        resolution = {
+            "schema_version": "1.0.0",
+            "reference": reference,
+            "source": {
+                "asset_id": "9d6eaa44-70c4-4d42-91d8-47d4d4c6f002",
+                "audio_sha256": "a" * 64,
+                "transcript_id": reference["transcript_id"],
+                "transcript_revision": 1,
+                "language": "fa-IR",
+                "provider": "local",
+                "model": "fixture",
+                "generated_at": "2026-11-20T12:00:00Z",
+            },
+            "time_range": {"start_ms": 0, "end_ms": 500, "interval": "half_open", "timebase": "milliseconds"},
+        }
+        self.evidence_resolution_validator.validate(resolution)
+        resolution["time_range"]["end_ms"] = 0
+        self.assertFalse(self.evidence_resolution_validator.is_valid(resolution))
 
     def test_stream_session_contract_is_valid(self) -> None:
         session = dict(self.session_example)
@@ -90,6 +141,8 @@ class ContractSchemaTests(unittest.TestCase):
         self.assertEqual(self.session_schema["$id"], "urn:voxpipe:schema:ingestion-session:1.0.0")
         self.assertEqual(self.transcript_schema["$id"], "urn:voxpipe:schema:transcript:1.0.0")
         self.assertEqual(self.structured_schema["$id"], "urn:voxpipe:schema:structured-intelligence:1.0.0")
+        self.assertEqual(self.evidence_reference_schema["$id"], "urn:voxpipe:schema:evidence-reference:1.0.0")
+        self.assertEqual(self.evidence_resolution_schema["$id"], "urn:voxpipe:schema:evidence-resolution:1.0.0")
         self.assertTrue({"transcript_id", "asset_id", "language", "segments", "speakers", "provenance"} <= set(self.transcript_schema["required"]))
         self.assertTrue({"asset_id", "tenant_id", "media", "integrity", "storage"} <= set(self.asset_schema["required"]))
         self.assertTrue({"session_id", "tenant_id", "mode", "state", "idempotency_key"} <= set(self.session_schema["required"]))
