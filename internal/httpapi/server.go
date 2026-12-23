@@ -15,18 +15,7 @@ import (
 	"unicode"
 )
 
-const (
-	scopeIngestionRead  = "ingestion:read"
-	scopeIngestionWrite = "ingestion:write"
-	scopeTranscriptRead = "transcript:read"
-	scopeTranscriptResultRead = "transcript:result:read"
-	scopeTranscriptExtract = "transcript:extract"
-	scopeStructuredRead = "structured:read"
-	scopeTranscriptIndex = "transcript:index"
-	scopeOperationsRead = "operations:read"
-	scopeOperationsAdmin = "operations:admin"
-	scopeIngestionErase = "ingestion:erase"
-)
+const (\n\tscopeIngestionRead        = "ingestion:read"\n\tscopeIngestionWrite       = "ingestion:write"\n\tscopeTranscriptRead       = "transcript:read"\n\tscopeTranscriptResultRead = "transcript:result:read"\n\tscopeTranscriptExtract    = "transcript:extract"\n\tscopeStructuredRead       = "structured:read"\n\tscopeTranscriptIndex      = "transcript:index"\n\tscopeOperationsRead       = "operations:read"\n\tscopeOperationsAdmin      = "operations:admin"\n\tscopeIngestionErase       = "ingestion:erase"\n)
 
 var (
 	idempotencyPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{16,128}$`)
