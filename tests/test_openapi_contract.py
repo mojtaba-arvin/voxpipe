@@ -102,10 +102,29 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
             ("/v1/transcripts/{transcript_id}/index", "post"): "transcript:index",
             ("/v1/operations/ingestion/summary", "get"): "operations:read",
             ("/v1/transcripts/{transcript_id}/extractions", "post"): "transcript:extract",
+            ("/v1/evidence/resolve", "post"): "transcript:read",
             ("/v1/extractions/{extraction_id}", "get"): "structured:read",
         }
         for (path, method), scope in expected_scopes.items():
             self.assertEqual(self.spec["paths"][path][method]["x-required-scope"], scope)
+
+    def test_evidence_resolution_reuses_one_versioned_reference_contract(self) -> None:
+        schemas = self.spec["components"]["schemas"]
+        reference = schemas["EvidenceReference"]
+        self.assertEqual(reference["properties"]["schema_version"]["const"], "1.0.0")
+        self.assertEqual(reference["properties"]["start_char"]["description"][:7], "Inclusi")
+        self.assertEqual(
+            schemas["TranscriptSearchItem"]["properties"]["evidence_reference"]["$ref"],
+            "#/components/schemas/EvidenceReference",
+        )
+        self.assertEqual(
+            schemas["HybridSearchResponse"]["properties"]["items"]["items"]["properties"]["evidence_reference"]["$ref"],
+            "#/components/schemas/EvidenceReference",
+        )
+        operation = self.spec["paths"]["/v1/evidence/resolve"]["post"]
+        self.assertEqual(operation["x-required-scope"], "transcript:read")
+        self.assertIn("410", operation["responses"])
+        self.assertIn("422", operation["responses"])
 
     def test_job_status_is_reachable_through_tenant_scoped_ingestion_status(self) -> None:
         status = self.spec["paths"]["/v1/ingestions/{session_id}"]["get"]
