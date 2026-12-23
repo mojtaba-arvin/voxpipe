@@ -1,4 +1,4 @@
-"""First-party VoxPipe CLI for batch ingestion, status, and transcript search."""
+"""First-party VoxPipe CLI for batch ingestion, status, transcript results, and search."""
 from __future__ import annotations
 import argparse, hashlib, json, os, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 from pathlib import Path
@@ -78,6 +78,43 @@ def ingest(client: APIClient, path: Path, source_kind: str, external_reference: 
         time.sleep(poll_interval)
     raise APIError("WAIT_TIMEOUT", f"Ingestion {session_id} did not complete before timeout")
 
+def get_result(client: APIClient, session_id: str, *, wait: bool = False,
+               poll_interval: float = 2.0, timeout: float = 1800.0,
+               limit: int = 100, offset: int = 0,
+               transcript_id: str | None = None, revision: int | None = None) -> dict[str, Any]:
+    try: session_id = str(uuid.UUID(session_id))
+    except (ValueError, TypeError, AttributeError): raise ValueError("session_id must be a UUID") from None
+    if (transcript_id is None) != (revision is None):
+        raise ValueError("transcript_id and revision must be supplied together")
+    if transcript_id is not None:
+        try: transcript_id = str(uuid.UUID(transcript_id))
+        except (ValueError, TypeError, AttributeError): raise ValueError("transcript_id must be a UUID") from None
+        if type(revision) is not int or revision < 1: raise ValueError("revision must be a positive integer")
+    if not 1 <= limit <= 100 or not 0 <= offset <= 10000: raise ValueError("limit or offset is outside allowed bounds")
+    if poll_interval <= 0 or timeout <= 0: raise ValueError("poll interval and timeout must be positive")
+    params = {"limit": limit, "offset": offset}
+    if transcript_id is not None:
+        params["transcript_id"] = transcript_id
+        params["revision"] = revision
+    path = f"/v1/ingestions/{session_id}/result?" + urllib.parse.urlencode(params)
+    deadline = time.monotonic() + timeout
+    while True:
+        response = client.request("GET", path)
+        state = response.get("state")
+        if state == "completed":
+            if not isinstance(response.get("result"), dict):
+                raise APIError("INVALID_API_RESPONSE", "Completed result response omitted transcript data")
+            return response
+        if state == "failed":
+            code = response.get("error_code", "TRANSCRIPTION_FAILED")
+            raise APIError(str(code), f"Speech workflow failed ({code})")
+        if state not in {"pending", "not_ready"}:
+            raise APIError("INVALID_API_RESPONSE", f"Unexpected transcript result state: {state}")
+        if not wait: return response
+        if time.monotonic() >= deadline:
+            raise APIError("RESULT_WAIT_TIMEOUT", f"Transcript for ingestion {session_id} is still {state}")
+        time.sleep(poll_interval)
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voxpipe", description="Upload audio and work with VoxPipe.")
     parser.add_argument("--api-url", default=os.environ.get("VOXPIPE_API_URL", "http://127.0.0.1:8080"))
@@ -87,10 +124,19 @@ def build_parser() -> argparse.ArgumentParser:
     upload.add_argument("file", type=Path)
     upload.add_argument("--source-kind", choices=("file_upload","device_capture","telephony","live_stream","import"), default="file_upload")
     upload.add_argument("--external-reference")
-    upload.add_argument("--wait", action="store_true")
+    upload.add_argument("--wait", action="store_true", help="Wait for ingestion and durable upload processing (not transcription)")
     upload.add_argument("--poll-interval", type=float, default=2.0)
     upload.add_argument("--wait-timeout", type=float, default=1800.0)
     upload.add_argument("--upload-timeout", type=float, default=1800.0)
+    result = commands.add_parser("result", help="Retrieve the transcript produced for an ingestion")
+    result.add_argument("session_id")
+    result.add_argument("--wait", action="store_true", help="Wait until the asynchronous speech workflow completes")
+    result.add_argument("--poll-interval", type=float, default=2.0)
+    result.add_argument("--wait-timeout", type=float, default=1800.0)
+    result.add_argument("--limit", type=int, default=100)
+    result.add_argument("--offset", type=int, default=0)
+    result.add_argument("--transcript-id")
+    result.add_argument("--revision", type=int)
     health = commands.add_parser("health", help="Read tenant-scoped ingestion and queue aggregates")
     health.add_argument("--window-hours", type=int, default=24)
     status = commands.add_parser("status", help="Read an ingestion session status")
@@ -107,6 +153,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "ingest":
             if args.poll_interval <= 0 or args.wait_timeout <= 0 or args.upload_timeout <= 0: raise ValueError("poll interval, wait timeout, and upload timeout must be positive")
             result = ingest(client, args.file, args.source_kind, args.external_reference, args.wait, args.poll_interval, args.wait_timeout, args.upload_timeout)
+        elif args.command == "result":
+            result = get_result(client, args.session_id, wait=args.wait, poll_interval=args.poll_interval,
+                                timeout=args.wait_timeout, limit=args.limit, offset=args.offset,
+                                transcript_id=args.transcript_id, revision=args.revision)
         elif args.command == "health":
             if not 1 <= args.window_hours <= 168: raise ValueError("window hours must be between 1 and 168")
             result = client.request("GET", "/v1/operations/ingestion/summary?window_hours=" + str(args.window_hours))
