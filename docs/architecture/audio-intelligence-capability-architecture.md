@@ -70,6 +70,30 @@ The following capability groups define the target product surface. Their inclusi
 | K. Runtime | Workflow and provider execution | Durable state, retries, routing and bounded budgets |
 | L. Governance | Security, privacy and quality | Tenant boundaries, retention, audit and evaluation evidence |
 
+### 2.1 Current repository implementation status (2026-12-23)
+
+The capability map above is the target product surface. This status matrix records what the repository already implements, what is partial, and what remains planned; it is not a production-readiness assertion.
+
+| Status | Capability | Repository evidence and boundary |
+|---|---|---|
+| Implemented | Batch media ingestion, validation, tenant-scoped persistence, durable jobs and local erasure | [Ingestion architecture](ingestion.md), [storage architecture](storage.md), [PostgreSQL architecture](postgres.md), and the versioned ingestion API. |
+| Implemented | Provider-neutral transcription, VAD, language identification, diarization and transcript provenance | [Speech intelligence contracts](speech-intelligence.md); model-quality and natural-conversation limitations remain explicit. |
+| Implemented | PostgreSQL-native durable workflows, retries, leases, cancellation and provider routing | [Durable workflows](durable-workflows.md), [adaptive model routing](adaptive-model-routing.md), and the runtime operations documentation. |
+| Implemented | Tenant-scoped structured extraction with evidence validation, durable workflow and Consumer API | [Structured intelligence](structured-intelligence.md), the OpenAPI contract and completed [Issue #594](https://github.com/mojtaba-arvin/voxpipe/issues/594) / [PR #596](https://github.com/mojtaba-arvin/voxpipe/pull/596). |
+| Implemented | Lexical and pgvector-backed semantic hybrid transcript retrieval | [Hybrid retrieval](hybrid-retrieval.md). Semantic model provisioning remains opt-in; this does not imply a human-judged relevance score. |
+| Implemented | First-party CLI/MCP surfaces and privacy-safe observability | [CLI architecture](cli.md), [MCP capabilities](mcp-capabilities.md), and [operational view](operational-view.md). |
+| Partial | General-purpose evidence resolution and bounded audio source navigation | Extraction evidence is validated and persisted, but a general authorized resolver/excerpt API is still planned in [M2, Issue #621](https://github.com/mojtaba-arvin/voxpipe/issues/621). |
+| Partial | Word timing, alignment and speaker attribution as inputs to conversation structure | Existing transcript and diarization contracts provide source signals; the overlap-aware queryable timeline and temporal annotations remain [M3, Issue #601](https://github.com/mojtaba-arvin/voxpipe/issues/601). |
+| Partial | Hybrid retrieval lifecycle and structured entity filtering | Lexical/semantic retrieval exists; entity filters deliberately fail closed and immutable index-generation activation/rollback are not yet implemented. Tracked by [M5, Issue #603](https://github.com/mojtaba-arvin/voxpipe/issues/603). |
+| Partial | Typed client and SDK ergonomics | OpenAPI, CLI and MCP exist; a demand-based generated-client strategy and shared conformance policy remain [M6, Issue #604](https://github.com/mojtaba-arvin/voxpipe/issues/604). |
+| Partial | Multi-tenant capacity, fairness and overload qualification | Durable queue controls exist, but repository-owned mixed-tenant capacity/fairness evidence remains [M9, Issue #607](https://github.com/mojtaba-arvin/voxpipe/issues/607). Production capacity is a separate operator concern. |
+| Missing | Overlap-aware conversation timeline and source-linked pause/interruption/response-latency annotations | [M3, Issue #601](https://github.com/mojtaba-arvin/voxpipe/issues/601). |
+| Missing | Measurable fluency/pronunciation features with explicit uncertainty and abstention | [M4, Issue #602](https://github.com/mojtaba-arvin/voxpipe/issues/602); no universal proficiency score is planned. |
+| Missing | Signed tenant-scoped webhooks and durable retry/dead-letter delivery | [M7, Issue #605](https://github.com/mojtaba-arvin/voxpipe/issues/605). |
+| Missing | Versioned real-time speech streaming with bounded buffers and reconnect semantics | [M8, Issue #606](https://github.com/mojtaba-arvin/voxpipe/issues/606). |
+| Deferred / non-gating | Human-judged retrieval relevance and representative natural-conversation evaluation corpora | These remain optional until suitable licensed/consented data and an explicit acceptance target exist; synthetic/read-speech fixtures do not substitute for them. |
+| Deferred / non-gating | Hosted-provider activation, production deployment, live customer traffic, operator RPO/RTO and deployment-specific SLO acceptance | These require separately authorized credentials, spend, target environments and accountable operators; they are not repository software merge gates. |
+
 ## 3. Canonical domain model and data contracts
 
 ### 3.1 Core entities
