@@ -2274,7 +2274,7 @@
       ],
       "evidence": [
         "M2 tracking Issue #621 is assigned to milestone #8. Focused implementation Issues #622 (revision-bound evidence resolution API) and #623 (bounded tenant-authorized audio excerpts) are linked to the parent and sequenced so the resolver precedes excerpt delivery.",
-        "Child Issue #622 is complete: PR #632 merged as a5988b7f84bbc752912f0752e0380d4313d0cb28 with exact-head Go, Python, PostgreSQL, storage, runtime and Qwen3 validation. Child #623 is now in progress; the M2 parent remains open until excerpt delivery is complete."
+        "Child Issue #622 is implemented in PR #632: canonical EvidenceReference/EvidenceResolution contracts, tenant-authenticated exact-revision resolver, source digest and retention/erasure checks, and shared references on extraction/search producers. Child #623 remains planned, so the M2 parent is not complete."
       ],
       "blocked_reason": null
     },
@@ -2706,7 +2706,7 @@
       "title": "Expose revision-bound evidence resolution API (issue #622)",
       "phase": 14,
       "priority": 110,
-      "status": "done",
+      "status": "review",
       "depends_on": [
         "VP-0088",
         "VP-0087"
@@ -2721,11 +2721,10 @@
         "Cross-tenant and unauthorized references return a non-disclosing outcome; callers cannot distinguish a nonexistent source from a source owned by another tenant."
       ],
       "evidence": [
-        "PR #632 merged as a5988b7f84bbc752912f0752e0380d4313d0cb28; a fresh main-ref read confirmed the same SHA, and the feature branch was automatically deleted and verified absent.",
-        "Exact PR-head validation used 03067f434ed61399d7fe538acb460bb7b3147b24. make check passed with 887 Python tests (1 policy skip); make go-check passed go vet ./... and go test -race ./....",
-        "PostgreSQL backup/restore, OpenTelemetry runtime and Collector/Prometheus, S3 adapter Go/Python interoperability, Guided Local Quickstart, and Optional Retrieval Dependency Runtime checks passed.",
-        "Qwen3 local-only structured extraction smoke passed 4/4 synthetic samples and 13 claims, with evidence validation rate 1.0, exact event F1 1.0, micro F1 1.0, and prompt-injection test passed.",
-        "Review fix commit 73396c5c1b06292dfe5d86a3900da24e4e00e272 aligned resolver reads with tenant/session/asset destructive locks; PostgreSQL integration tests verify that resolution waits for concurrent erasure locks."
+        "Implementation and review fixes are in PR #632 on feat/issue-622-evidence-resolution-api; review-fix code commit 863f1ce553edfc21f8687aabaa84940c73879bca validates exact character/word-span correspondence and monotonic word timing.",
+        "PostgreSQL integration coverage includes mismatched word spans, non-monotonic word timing, immutable asset-digest mismatch, active legal-hold read semantics, expired-source and erasure boundaries; OpenAPI and architecture docs now match the implemented legal-hold behavior and segment-time fallback.",
+        "Earlier exact-head checks passed on 8693ff1c68adffd57b643f2ae27b8ec492ece16a, but they predate the review fixes and are superseded; final verification must use the current PR head.",
+        "Final exact-head Python, Go, OpenAPI and PostgreSQL CI plus successful merge/read-back are required before closing Issue #622."
       ],
       "blocked_reason": null
     },
@@ -2734,7 +2733,7 @@
       "title": "Serve bounded tenant-authorized audio excerpts (issue #623)",
       "phase": 14,
       "priority": 111,
-      "status": "in_progress",
+      "status": "planned",
       "depends_on": [
         "VP-0088",
         "VP-0110"
@@ -2749,9 +2748,7 @@
         "Per-tenant request budgets and codec allowlists are enforced before media reads or transcoding."
       ],
       "evidence": [
-        "Issue #623 is now in progress on feat/issue-623-bounded-evidence-excerpts, created from verified main SHA a5988b7f84bbc752912f0752e0380d4313d0cb28 after prerequisite VP-0110 merged.",
-        "Active legal holds remain preservation controls and do not independently deny otherwise authorized excerpt reads; the excerpt path must hold tenant/session/asset read locks through storage access, extraction, and response streaming.",
-        "Implementation and validation are pending; no completion or runtime acceptance is claimed yet."
+        "Issue #623 is the second M2 implementation child and depends on the resolver contract in #622."
       ],
       "blocked_reason": null
     },
