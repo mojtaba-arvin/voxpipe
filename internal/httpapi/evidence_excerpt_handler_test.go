@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"strings"
@@ -197,7 +196,7 @@ func TestEvidenceExcerptHandlerRejectsOversizedSourceBeforeOpen(t *testing.T) {
 }
 
 func TestEvidenceExcerptHandlerRejectsDigestMismatchBeforeTranscoding(t *testing.T) {
-	server, _, _, token, store, reader, processor := excerptFixture(t)
+	server, _, _, token, store, _, processor := excerptFixture(t)
 	store.guard.Object.SHA256 = strings.Repeat("a", 64)
 	response := request(server.Handler(), "POST", "/v1/evidence/excerpt", token, excerptRequestBody(t))
 	if response.Code != 410 {
