@@ -646,6 +646,8 @@ Deliverables:
 - retention/erasure-aware unavailable states;
 - authorization, audit and tenant-isolation tests.
 
+Implementation note: the initial reference resolver and shared producer schema are documented in [evidence resolution](evidence-resolution.md); the bounded audio excerpt endpoint remains the next M2 child (#623).
+
 Exit:
 - every supported evidence reference resolves to the exact immutable revision;
 - invalid, expired, erased and cross-tenant references fail safely;
