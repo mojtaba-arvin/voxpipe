@@ -38,7 +38,9 @@ def valid_ledger() -> dict:
 
 class ValidateRepoTests(unittest.TestCase):
     def run_validator(
-        self, ledger: dict | str, *, skill_content: str | None = None, agent_content: str | None = None,\n        gateway_config: dict | None = None, gateway_lock: dict | None = None, gateway_capabilities: str | None = None\n    ) -> subprocess.CompletedProcess[str]:
+        self, ledger: dict | str, *, skill_content: str | None = None, agent_content: str | None = None,
+        gateway_config: dict | None = None, gateway_lock: dict | None = None, gateway_capabilities: str | None = None
+    ) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "planning").mkdir()
