@@ -2244,7 +2244,7 @@
         "All new milestone, label, and issue records are read back through the central Gateway."
       ],
       "evidence": [
-        "Issue #599 is the M0 architecture and executable-backlog baseline; implementation is under PR #600.",
+        "Issue #599 is the M0 architecture and executable-backlog baseline; implementation is under PR #624.",
         "Exact PR-head Repository Validate run #51331234770 and Runtime Integration run #51331234950 passed on 669b0bd57e8a49d59cb56a6eb3e3e7172e02b922. Architecture status reconciliation and exact-head reruns remain required before done."
       ],
       "blocked_reason": null
