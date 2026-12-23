@@ -10,7 +10,7 @@ Run:
 python scripts/dev_quickstart.py up
 ```
 
-The quickstart starts PostgreSQL, the Consumer API, the ingestion worker, model provisioning and the workflow worker. It generates a short eSpeak WAV sample inside the local worker image, submits it through Consumer API v1, and waits for the real local Faster-Whisper result. The sample is synthetic speech audio; the transcript is produced by the actual model, not a fixture or fake provider.
+The quickstart starts PostgreSQL, the Consumer API, the ingestion worker, model provisioning and the workflow worker. It generates a short eSpeak WAV sample inside the local worker image, submits it through Consumer API v1, waits for durable ingestion, then polls the tenant-scoped transcript result endpoint until the real local Faster-Whisper result is available and prints it. The sample is synthetic speech audio; the transcript is produced by the actual model, not a fixture or fake provider.
 
 Stop the stack without deleting data:
 
