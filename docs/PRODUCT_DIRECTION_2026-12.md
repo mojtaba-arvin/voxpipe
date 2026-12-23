@@ -17,7 +17,7 @@ It does **not** own end-user accounts, mobile device registration, recording-lib
 
 The current capability architecture and M0–M9 delivery plan are maintained in [Audio Intelligence capability architecture](architecture/audio-intelligence-capability-architecture.md), with milestone tracking in [the executable roadmap](ROADMAP.md). This is an additive capability expansion over the completed ingestion, speech, structured-extraction, retrieval and runtime foundations above; it does not reopen their completed acceptance evidence.
 
-- M0 architecture and executable-backlog baseline: [Issue #599](https://github.com/mojtaba-arvin/voxpipe/issues/599), [PR #624](https://github.com/mojtaba-arvin/voxpipe/pull/624), in review.
+- M0 architecture and executable-backlog baseline: complete through [Issue #599](https://github.com/mojtaba-arvin/voxpipe/issues/599) / [PR #624](https://github.com/mojtaba-arvin/voxpipe/pull/624), merged as `5bc34408cc7c1267bfaefcb4f8f53a522a7017e9`.
 - M1 structured extraction: [Issue #594](https://github.com/mojtaba-arvin/voxpipe/issues/594) / [PR #596](https://github.com/mojtaba-arvin/voxpipe/pull/596), complete.
 - M2 evidence resolution and bounded source navigation: [#621](https://github.com/mojtaba-arvin/voxpipe/issues/621), with implementation work [#622](https://github.com/mojtaba-arvin/voxpipe/issues/622) and [#623](https://github.com/mojtaba-arvin/voxpipe/issues/623), planned.
 - M3–M9 are dependency-ordered in the executable roadmap. Optional human-judged quality research, natural-conversation data acquisition, live hosted inference, production deployment and operator-owned evidence remain separate from repository software completion.

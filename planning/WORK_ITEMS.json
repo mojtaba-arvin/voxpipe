@@ -2229,7 +2229,7 @@
       "title": "chore(roadmap): reconcile audio intelligence architecture roadmap and backlog (issue #599)",
       "phase": 13,
       "priority": 88,
-      "status": "review",
+      "status": "done",
       "depends_on": [
         "VP-0087"
       ],
@@ -2244,8 +2244,11 @@
         "All new milestone, label, and issue records are read back through the central Gateway."
       ],
       "evidence": [
-        "Issue #599 is the M0 architecture and executable-backlog baseline; implementation is under PR #624.",
-        "Exact PR-head Repository Validate run #51331234770 and Runtime Integration run #51331234950 passed on 669b0bd57e8a49d59cb56a6eb3e3e7172e02b922. Architecture status reconciliation and exact-head reruns remain required before done."
+        "Issue #599 M0 architecture and executable-backlog baseline merged to protected main by PR #624 from issue-linked branch docs/issue-599-audio-intelligence-roadmap as 5bc34408cc7c1267bfaefcb4f8f53a522a7017e9.",
+        "Exact PR-head Repository Validate #51378580573 and Runtime Integration #51378581029 passed on 14491737c54d1123e4caffd2373694efbe17785a.",
+        "Gateway GH-022 qualification #13574 returned GATEWAY_INSTANCE_QUALIFIED for Gateway commit 3a4c433942f0f35d253efb3114a7ec351d3f075b, Skill 0.2.0, target repository 1463542177, and installation 189590100.",
+        "Gateway read-backs completed successfully for M0-M9 milestones (#13613), repository labels (#13614), and the issue inventory (#13615).",
+        "Protected main was read back at merge commit 5bc34408cc7c1267bfaefcb4f8f53a522a7017e9 with the canonical architecture document and M0-M9 backlog present."
       ],
       "blocked_reason": null
     },
@@ -2721,7 +2724,8 @@
         "Invalid offsets, stale revisions, expired/erased assets and cross-tenant references fail safely.",
         "Tenant scope comes only from authenticated identity and is enforced in PostgreSQL/RLS.",
         "Extraction claims and retrieval results share the canonical evidence reference and privacy-minimized audit semantics.",
-        "OpenAPI, Go/Python adapters, schema conformance and PostgreSQL integration tests pass."
+        "OpenAPI, Go/Python adapters, schema conformance and PostgreSQL integration tests pass.",
+        "Cross-tenant and unauthorized references return a non-disclosing outcome; callers cannot distinguish a nonexistent source from a source owned by another tenant."
       ],
       "evidence": [
         "Issue #622 is the focused implementation child of M2 tracking Issue #621."
@@ -2744,7 +2748,8 @@
         "Caller-controlled paths, object keys, hosts, redirects and provider URLs are never fetched.",
         "Expired, erased, legally held and cross-tenant assets follow safe outcomes.",
         "No permanent public URL, internal storage path, credential or transcript content is exposed in logs.",
-        "Storage, range-boundary, concurrent-erasure and tenant-isolation tests pass."
+        "Storage, range-boundary, concurrent-erasure and tenant-isolation tests pass.",
+        "Per-tenant request budgets and codec allowlists are enforced before media reads or transcoding."
       ],
       "evidence": [
         "Issue #623 is the second M2 implementation child and depends on the resolver contract in #622."
