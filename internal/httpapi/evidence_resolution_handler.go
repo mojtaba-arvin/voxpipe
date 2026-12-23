@@ -95,3 +95,81 @@ func (s *Server) resolveEvidence(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, result)
 }
+
+func evidenceReferenceForSegment(transcriptID string, revisionValue any, segmentID, quote string, startChar int) map[string]any {
+	revision64, ok := numberInt64(revisionValue)
+	if !ok || revision64 < 1 || !isUUID(transcriptID) || !isUUID(segmentID) {
+		return nil
+	}
+	length := len([]rune(quote))
+	if length < 1 || length > 4096 || startChar < 0 {
+		return nil
+	}
+	return map[string]any{
+		"schema_version": "1.0.0",
+		"transcript_id": strings.ToLower(transcriptID),
+		"transcript_revision": int(revision64),
+		"segment_id": strings.ToLower(segmentID),
+		"start_char": startChar,
+		"end_char": startChar + length,
+		"quote": quote,
+	}
+}
+
+func attachStructuredEvidenceReferences(response map[string]any) {
+	result, ok := response["result"].(map[string]any)
+	if !ok {
+		return
+	}
+	transcriptID, _ := response["transcript_id"].(string)
+	revision := response["revision"]
+	for _, collection := range []string{"entities", "events", "topics", "relations", "action_items"} {
+		claims, _ := result[collection].([]any)
+		for _, rawClaim := range claims {
+			claim, ok := rawClaim.(map[string]any)
+			if !ok { continue }
+			evidence, _ := claim["evidence"].([]any)
+			for _, rawSpan := range evidence {
+				span, ok := rawSpan.(map[string]any)
+				if !ok { continue }
+				segmentID, _ := span["segment_id"].(string)
+				quote, _ := span["quote"].(string)
+				start64, startOK := numberInt64(span["start_char"])
+				end64, endOK := numberInt64(span["end_char"])
+				if !startOK || !endOK || start64 < 0 || end64 <= start64 || end64-start64 > 4096 {
+					continue
+				}
+				reference := evidenceReferenceForSegment(transcriptID, revision, segmentID, quote, int(start64))
+				if reference == nil || int64(reference["end_char"].(int)) != end64 {
+					continue
+				}
+				if startWord, exists := span["word_start_index"]; exists {
+					endWord, hasEnd := span["word_end_index"]
+					startIndex, startValid := numberInt64(startWord)
+					endIndex, endValid := numberInt64(endWord)
+					if !hasEnd || !startValid || !endValid || startIndex < 0 || endIndex <= startIndex || endIndex-startIndex > 1000 {
+						continue
+					}
+					reference["word_start_index"] = int(startIndex)
+					reference["word_end_index"] = int(endIndex)
+				}
+				span["evidence_reference"] = reference
+			}
+		}
+	}
+}
+
+func attachRetrievalEvidenceReferences(response map[string]any) {
+	items, _ := response["items"].([]any)
+	for _, rawItem := range items {
+		item, ok := rawItem.(map[string]any)
+		if !ok { continue }
+		transcriptID, _ := item["transcript_id"].(string)
+		segmentID, _ := item["segment_id"].(string)
+		quote, _ := item["text"].(string)
+		reference := evidenceReferenceForSegment(transcriptID, item["revision"], segmentID, quote, 0)
+		if reference != nil {
+			item["evidence_reference"] = reference
+		}
+	}
+}
