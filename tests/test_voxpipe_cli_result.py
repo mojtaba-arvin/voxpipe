@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import unittest
+from unittest.mock import patch
+
+from scripts.voxpipe_cli import APIError, get_result
+
+
+SESSION = "11111111-1111-4111-8111-111111111111"
+TRANSCRIPT = "22222222-2222-4222-8222-222222222222"
+
+
+class FakeClient:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.paths = []
+
+    def request(self, method, path):
+        self.paths.append((method, path))
+        value = self.responses.pop(0)
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+
+class TranscriptResultCLITests(unittest.TestCase):
+    def test_completed_result_returns_transcript(self):
+        payload = {"session_id": SESSION, "state": "completed", "result": {"text": "hello", "segments": []}}
+        client = FakeClient([payload])
+        self.assertEqual(get_result(client, SESSION), payload)
+        self.assertEqual(client.paths, [("GET", f"/v1/ingestions/{SESSION}/result?limit=100&offset=0")])
+
+    def test_wait_polls_pending_until_transcript_is_ready(self):
+        pending = {"session_id": SESSION, "state": "pending", "error_code": "TRANSCRIPT_NOT_READY"}
+        complete = {"session_id": SESSION, "state": "completed", "result": {"text": "hello"}}
+        client = FakeClient([pending, complete])
+        with patch("scripts.voxpipe_cli.time.sleep"):
+            result = get_result(client, SESSION, wait=True, poll_interval=0.01, timeout=1)
+        self.assertEqual(result, complete)
+        self.assertEqual(len(client.paths), 2)
+
+    def test_nonblocking_result_returns_pending_without_retry(self):
+        client = FakeClient([{"session_id": SESSION, "state": "not_ready"}])
+        result = get_result(client, SESSION)
+        self.assertEqual(result["state"], "not_ready")
+        self.assertEqual(len(client.paths), 1)
+
+    def test_terminal_workflow_failure_is_reported(self):
+        client = FakeClient([{"session_id": SESSION, "state": "failed", "error_code": "STT_MODEL_UNAVAILABLE"}])
+        with self.assertRaises(APIError) as raised:
+            get_result(client, SESSION, wait=True)
+        self.assertEqual(raised.exception.code, "STT_MODEL_UNAVAILABLE")
+
+    def test_wait_timeout_does_not_cancel_or_hide_pending_work(self):
+        client = FakeClient([{"session_id": SESSION, "state": "pending"}])
+        with patch("scripts.voxpipe_cli.time.monotonic", side_effect=[10.0, 10.0, 12.0]):
+            with self.assertRaises(APIError) as raised:
+                get_result(client, SESSION, wait=True, poll_interval=0.01, timeout=1)
+        self.assertEqual(raised.exception.code, "RESULT_WAIT_TIMEOUT")
+        self.assertEqual(len(client.paths), 1)
+
+    def test_pagination_can_pin_an_immutable_transcript_revision(self):
+        client = FakeClient([{"session_id": SESSION, "state": "completed", "result": {"text": "page"}}])
+        get_result(client, SESSION, limit=25, offset=50, transcript_id=TRANSCRIPT, revision=3)
+        self.assertEqual(client.paths[0][1], (
+            f"/v1/ingestions/{SESSION}/result?limit=25&offset=50&transcript_id={TRANSCRIPT}&revision=3"
+        ))
+
+    def test_transcript_selector_requires_both_id_and_revision(self):
+        client = FakeClient([])
+        with self.assertRaises(ValueError):
+            get_result(client, SESSION, transcript_id=TRANSCRIPT)
+        self.assertEqual(client.paths, [])
+
+    def test_invalid_identifiers_and_bounds_are_rejected_before_network(self):
+        client = FakeClient([])
+        for kwargs in ({"limit": 0}, {"offset": 10001}, {"revision": 0, "transcript_id": TRANSCRIPT}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                get_result(client, SESSION, **kwargs)
+        with self.assertRaises(ValueError):
+            get_result(client, "not-a-uuid")
+        self.assertEqual(client.paths, [])
+
+    def test_completed_response_must_include_result_object(self):
+        client = FakeClient([{"session_id": SESSION, "state": "completed"}])
+        with self.assertRaises(APIError) as raised:
+            get_result(client, SESSION)
+        self.assertEqual(raised.exception.code, "INVALID_API_RESPONSE")
+
+
+if __name__ == "__main__":
+    unittest.main()
