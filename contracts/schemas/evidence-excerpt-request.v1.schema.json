@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:schema:evidence-excerpt-request:1.0.0",
+  "title": "VoxPipe Evidence Excerpt Request v1",
+  "description": "A bounded request to stream an audio excerpt for a canonical tenant-authorized evidence reference. It contains no storage locator or URL.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "evidence_reference"
+  ],
+  "properties": {
+    "evidence_reference": {
+      "$ref": "evidence-reference.v1.schema.json"
+    },
+    "padding_before_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5000,
+      "default": 0
+    },
+    "padding_after_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5000,
+      "default": 0
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "wav",
+        "mp3"
+      ],
+      "default": "wav"
+    }
+  }
+}

@@ -17,15 +17,16 @@ Use separate runtime identities:
 
 | Process | Credential variables | Allowed object scope |
 |---|---|---|
-| Go API | `VOXPIPE_S3_STAGING_ACCESS_KEY_ID`, `VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY` | `staging/v1/*` only |
+| Go API staging | `VOXPIPE_S3_STAGING_ACCESS_KEY_ID`, `VOXPIPE_S3_STAGING_SECRET_ACCESS_KEY` | `staging/v1/*` only |
+| Go API excerpt reader | `VOXPIPE_S3_AUDIO_READ_ACCESS_KEY_ID`, `VOXPIPE_S3_AUDIO_READ_SECRET_ACCESS_KEY` | `s3:GetObject` on `tenant/*` only; no list/write/delete |
 | Python worker | `VOXPIPE_S3_ACCESS_KEY_ID`, `VOXPIPE_S3_SECRET_ACCESS_KEY` | `staging/v1/*` and `tenant/*` |
 | Provisioner | Provider/admin identity outside VoxPipe runtime | Bucket, lifecycle, versioning and identity administration |
 
 The API rejects half-configured static credential pairs. If its staging pair is absent, the Go SDK uses the API process's own workload/default credential chain; it never falls back to the worker's VoxPipe credential variables. The worker similarly uses its own pair or workload identity.
 
-The API policy needs Put/Get/Delete under staging/v1/, plus s3:ListBucketVersions on the bucket ARN conditioned to staging/v1/* and s3:DeleteObjectVersion on staging/v1/* so API-owned staging cleanup hard-deletes every version and delete marker. It must not access tenant/ durable assets. The worker needs s3:ListBucketVersions on the bucket ARN conditioned to staging/v1/* and tenant/*, plus s3:DeleteObjectVersion on both object prefixes for terminal reconciliation and durable erasure. Do not grant runtime identities bucket administration, lifecycle, versioning configuration or policy-management permissions.
+The API staging policy needs Put/Get/Delete under staging/v1/, plus s3:ListBucketVersions on the bucket ARN conditioned to staging/v1/* and s3:DeleteObjectVersion on staging/v1/* so API-owned staging cleanup hard-deletes every version and delete marker. It must not access tenant/ durable assets. The separate API audio-read policy grants only s3:GetObject on tenant/*; HeadObject is covered by that action, and it cannot list, write, delete or access staging. With SSE-KMS, grant this identity kms:Decrypt only on the configured media key. The worker needs s3:ListBucketVersions on the bucket ARN conditioned to staging/v1/* and tenant/*, plus s3:DeleteObjectVersion on both object prefixes for terminal reconciliation and durable erasure. Do not grant runtime identities bucket administration, lifecycle, versioning configuration or policy-management permissions.
 
-The disposable Silo CI provisions independent API and worker users and proves that the API identity is denied read, write and delete operations on a durable tenant object. Production policies must preserve the same prefix boundary.
+The disposable Silo CI provisions independent API staging, API audio-read, worker and audit users. It proves the staging identity is denied durable-object access, the audio-read identity can read durable objects but cannot list/write/delete or access staging, and the worker retains the required durable operations. Production policies must preserve these boundaries. See `deploy/s3/policies/api-audio-readonly.json`.
 
 ## TLS, encryption and checksums
 
