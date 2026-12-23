@@ -92,6 +92,7 @@ func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t 
 	sessionID, _ := newUUID()
 	transcriptID, _ := newUUID()
 	segmentID, _ := newUUID()
+	nonMonotonicSegmentID, _ := newUUID()
 	now := time.Now().UTC()
 	digest := strings.Repeat("a", 64)
 	asset := map[string]any{
@@ -150,6 +151,20 @@ func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t 
 		(tenant_id,transcript_id,revision,segment_id,word_index,start_ms,end_ms,text)
 		VALUES ($1,$2,1,$3,0,100,500,'سلام'),($1,$2,1,$3,1,500,900,'جلسه')`,
 		tenantID, transcriptID, segmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_segments
+		(tenant_id,transcript_id,revision,segment_id,start_ms,end_ms,text)
+		VALUES ($1,$2,1,$3,100,900,'سلام جلسه')`,
+		tenantID, transcriptID, nonMonotonicSegmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_words
+		(tenant_id,transcript_id,revision,segment_id,word_index,start_ms,end_ms,text)
+		VALUES ($1,$2,1,$3,0,100,500,'سلام'),($1,$2,1,$3,1,200,300,'جلسه')`,
+		tenantID, transcriptID, nonMonotonicSegmentID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,32 +278,10 @@ func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t 
 		t.Fatalf("unexpected full-segment word time range: %#v", fullSegmentTime)
 	}
 
-	nonMonotonicTx, err := store.beginTenant(ctx, tenantID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = nonMonotonicTx.Exec(ctx, "UPDATE transcript_words SET start_ms=200,end_ms=300 WHERE tenant_id=$1::uuid AND transcript_id=$2::uuid AND revision=1 AND segment_id=$3::uuid AND word_index=1", tenantID, transcriptID, segmentID)
-	if err != nil {
-		nonMonotonicTx.Rollback(ctx)
-		t.Fatal(err)
-	}
-	if err := nonMonotonicTx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.ResolveEvidence(ctx, tenantID, fullSegmentReference); err != ErrEvidenceInvalid {
+	nonMonotonicReference := fullSegmentReference
+	nonMonotonicReference.SegmentID = nonMonotonicSegmentID
+	if _, err := store.ResolveEvidence(ctx, tenantID, nonMonotonicReference); err != ErrEvidenceInvalid {
 		t.Fatalf("non-monotonic word timings must be rejected: %v", err)
-	}
-	restoreWordsTx, err := store.beginTenant(ctx, tenantID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = restoreWordsTx.Exec(ctx, "UPDATE transcript_words SET start_ms=500,end_ms=900 WHERE tenant_id=$1::uuid AND transcript_id=$2::uuid AND revision=1 AND segment_id=$3::uuid AND word_index=1", tenantID, transcriptID, segmentID)
-	if err != nil {
-		restoreWordsTx.Rollback(ctx)
-		t.Fatal(err)
-	}
-	if err := restoreWordsTx.Commit(ctx); err != nil {
-		t.Fatal(err)
 	}
 
 	holdID, _ := newUUID()
