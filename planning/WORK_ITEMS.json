@@ -2269,7 +2269,9 @@
         "Contract, API, authorization, audit, and PostgreSQL/RLS tests cover success and failure paths.",
         "OpenAPI, client-facing documentation, and examples describe the contract and its limitations."
       ],
-      "evidence": [],
+      "evidence": [
+        "M2 tracking Issue #621 is assigned to milestone #8. Focused implementation Issues #622 (revision-bound evidence resolution API) and #623 (bounded tenant-authorized audio excerpts) are linked to the parent and sequenced so the resolver precedes excerpt delivery."
+      ],
       "blocked_reason": null
     },
     {
@@ -2721,7 +2723,9 @@
         "Extraction claims and retrieval results share the canonical evidence reference and privacy-minimized audit semantics.",
         "OpenAPI, Go/Python adapters, schema conformance and PostgreSQL integration tests pass."
       ],
-      "evidence": [],
+      "evidence": [
+        "Issue #622 is the focused implementation child of M2 tracking Issue #621."
+      ],
       "blocked_reason": null
     },
     {
@@ -2742,7 +2746,9 @@
         "No permanent public URL, internal storage path, credential or transcript content is exposed in logs.",
         "Storage, range-boundary, concurrent-erasure and tenant-isolation tests pass."
       ],
-      "evidence": [],
+      "evidence": [
+        "Issue #623 is the second M2 implementation child and depends on the resolver contract in #622."
+      ],
       "blocked_reason": null
     }
   ]
