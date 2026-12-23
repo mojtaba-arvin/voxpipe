@@ -101,11 +101,11 @@ func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t 
 		"tenant_id": tenantID,
 		"source": map[string]any{"kind": "file_upload"},
 		"media": map[string]any{
-			"mime_type": "audio/wav", "container_format": "wav", "duration_ms": 1000,
+			"mime_type": "audio/wav", "container_format": "wav", "codec": "pcm_s16le", "duration_ms": 1000,
 			"size_bytes": 100, "sample_rate_hz": 16000, "channels": 1,
 		},
 		"integrity": map[string]any{"algorithm": "sha256", "digest": digest},
-		"storage": map[string]any{"provider": "local", "object_key": tenantID + "/" + assetID + "/source"},
+		"storage": map[string]any{"provider": "local", "object_key": "tenant/" + tenantID + "/assets/" + assetID + "/source"},
 		"state": "accepted",
 		"created_at": now.Format(time.RFC3339Nano),
 		"updated_at": now.Format(time.RFC3339Nano),

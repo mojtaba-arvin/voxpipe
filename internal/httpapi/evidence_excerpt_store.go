@@ -166,7 +166,7 @@ func (s *PostgresStore) AcquireEvidenceReadGuard(ctx context.Context, tenantID s
 	err = tx.QueryRow(ctx, `SELECT session_id::text FROM ingestion_sessions
 		WHERE tenant_id=$1::uuid AND payload->>'asset_id'=$2
 		ORDER BY updated_at DESC LIMIT 1`, tenantID, assetID).Scan(&sessionID)
-	if errors.Is(err, pgx.ErrNoRows) || sessionID == "" {
+	if errors.Is(err, pgx.ErrNoRows) || sessionID == "" || !isUUID(sessionID) || !isUUID(assetID) {
 		_ = tx.Rollback(ctx)
 		return fail(ErrEvidenceUnavailable)
 	}
@@ -244,8 +244,7 @@ func evidenceAudioObjectFromPayload(asset map[string]any, tenantID, assetID stri
 	}
 	integrity, _ := asset["integrity"].(map[string]any)
 	digest, _ := integrity["digest"].(string)
-	sizeBytes, sizeOK := numberInt64(integrity["size_bytes"])
-	if !sizeOK || sizeBytes < 1 || len(digest) != 64 {
+	if len(digest) != 64 {
 		return EvidenceAudioObject{}, ErrEvidenceUnavailable
 	}
 	if _, err := hex.DecodeString(digest); err != nil {
@@ -256,7 +255,11 @@ func evidenceAudioObjectFromPayload(asset map[string]any, tenantID, assetID stri
 		return EvidenceAudioObject{}, ErrEvidenceUnavailable
 	}
 	media, _ := asset["media"].(map[string]any)
+	sizeBytes, sizeOK := numberInt64(media["size_bytes"])
 	durationMS, durationOK := numberInt64(media["duration_ms"])
+	if !sizeOK || sizeBytes < 1 {
+		return EvidenceAudioObject{}, ErrEvidenceUnavailable
+	}
 	codec, _ := media["codec"].(string)
 	container, _ := media["container_format"].(string)
 	mimeType, _ := media["mime_type"].(string)
