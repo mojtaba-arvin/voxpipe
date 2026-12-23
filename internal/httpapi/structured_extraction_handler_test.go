@@ -1,0 +1,86 @@
+package httpapi
+
+import (
+    "context"
+    "crypto/sha256"
+    "encoding/hex"
+    "net/http"
+    "testing"
+    "time"
+)
+
+type structuredMemoryStore struct {
+    *memoryStore
+    created map[string]any
+    fetched map[string]any
+    createErr error
+    fetchErr error
+}
+
+func (m *structuredMemoryStore) CreateStructuredExtraction(_ context.Context, tenant, transcript string, revision int) (map[string]any, error) {
+    if m.createErr != nil { return nil, m.createErr }
+    if tenant == "" || transcript == "" || revision < 1 { return nil, ErrConflict }
+    return cloneMap(m.created), nil
+}
+func (m *structuredMemoryStore) GetStructuredExtraction(_ context.Context, tenant, extraction string) (map[string]any, error) {
+    if m.fetchErr != nil { return nil, m.fetchErr }
+    if tenant == "" || extraction == "" { return nil, ErrNotFound }
+    return cloneMap(m.fetched), nil
+}
+
+func structuredTestServer(t *testing.T, scopes string) (*Server, string, string) {
+    t.Helper()
+    tenant := "11111111-1111-4111-8111-111111111111"
+    token := "voxpipe-structured-test-token"
+    digest := sha256.Sum256([]byte(token))
+    auth, err := NewStaticTokenAuthenticator([]string{hex.EncodeToString(digest[:]) + ":" + tenant + ":" + scopes})
+    if err != nil { t.Fatal(err) }
+    stager, err := NewLocalStager(t.TempDir())
+    if err != nil { t.Fatal(err) }
+    store := &structuredMemoryStore{
+        memoryStore: newMemoryStore(),
+        created: map[string]any{"extraction_id":"22222222-2222-4222-8222-222222222222","transcript_id":"33333333-3333-4333-8333-333333333333","revision":float64(2),"state":"pending"},
+        fetched: map[string]any{"extraction_id":"22222222-2222-4222-8222-222222222222","state":"completed","result":map[string]any{"entities":[]any{},"events":[]any{},"topics":[]any{},"relations":[]any{},"action_items":[]any{}}},
+    }
+    server, err := NewServer(store, auth, stager, 1024, time.Hour, 3)
+    if err != nil { t.Fatal(err) }
+    return server, token, tenant
+}
+
+func TestStructuredExtractionCreateAndGetRequireDedicatedScopes(t *testing.T) {
+    server, token, _ := structuredTestServer(t, "transcript:extract,structured:read")
+    handler := server.Handler()
+    transcriptID := "33333333-3333-4333-8333-333333333333"
+    created := request(handler, http.MethodPost, "/v1/transcripts/"+transcriptID+"/extractions", token, []byte(`{"revision":2}`))
+    if created.Code != http.StatusAccepted { t.Fatalf("create status=%d body=%s", created.Code, created.Body.String()) }
+    createdBody := decodeResponse(t, created)
+    extractionID, _ := createdBody["extraction_id"].(string)
+    if extractionID != "22222222-2222-4222-8222-222222222222" || createdBody["state"] != "pending" {
+        t.Fatalf("unexpected create response: %#v", createdBody)
+    }
+    fetched := request(handler, http.MethodGet, "/v1/extractions/"+extractionID, token, nil)
+    if fetched.Code != http.StatusOK { t.Fatalf("get status=%d body=%s", fetched.Code, fetched.Body.String()) }
+    fetchedBody := decodeResponse(t, fetched)
+    if fetchedBody["state"] != "completed" || fetchedBody["result"] == nil {
+        t.Fatalf("unexpected extraction response: %#v", fetchedBody)
+    }
+}
+
+func TestStructuredExtractionRejectsInvalidRequestAndMissingScopes(t *testing.T) {
+    server, token, _ := structuredTestServer(t, "transcript:extract")
+    handler := server.Handler()
+    transcriptID := "33333333-3333-4333-8333-333333333333"
+    for _, body := range [][]byte{[]byte(`{}`), []byte(`{"revision":0}`), []byte(`{"revision":1,"tenant_id":"bad"}`), []byte(`{"revision":1} {}`)} {
+        response := request(handler, http.MethodPost, "/v1/transcripts/"+transcriptID+"/extractions", token, body)
+        if response.Code != http.StatusBadRequest { t.Fatalf("body=%s status=%d", body, response.Code) }
+    }
+    denied := request(handler, http.MethodGet, "/v1/extractions/22222222-2222-4222-8222-222222222222", token, nil)
+    if denied.Code != http.StatusForbidden { t.Fatalf("missing structured:read scope status=%d", denied.Code) }
+}
+
+func TestStructuredExtractionRequiresExtractScope(t *testing.T) {
+    server, token, _ := structuredTestServer(t, "structured:read")
+    transcriptID := "33333333-3333-4333-8333-333333333333"
+    response := request(server.Handler(), http.MethodPost, "/v1/transcripts/"+transcriptID+"/extractions", token, []byte(`{"revision":1}`))
+    if response.Code != http.StatusForbidden { t.Fatalf("missing transcript:extract scope status=%d", response.Code) }
+}
