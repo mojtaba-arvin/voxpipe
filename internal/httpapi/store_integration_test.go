@@ -1203,8 +1203,8 @@ func TestPostgresEvidenceExcerptReadGuardBlocksErasureAndEnforcesTenantBudget(t 
 		VALUES ($1,$2,$3,1,'en','hello','test','test-model',$4,$5)`, tenantID, transcriptID, assetID, digest, now)
 	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
 	_, err = tx.Exec(ctx, `INSERT INTO transcript_segments
-		(tenant_id, transcript_id, revision, segment_id, segment_index, start_ms, end_ms, text)
-		VALUES ($1,$2,1,$3,0,100,600,'hello')`, tenantID, transcriptID, segmentID)
+		(tenant_id, transcript_id, revision, segment_id, start_ms, end_ms, text)
+		VALUES ($1,$2,1,$3,100,600,'hello')`, tenantID, transcriptID, segmentID)
 	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
 	if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
 
