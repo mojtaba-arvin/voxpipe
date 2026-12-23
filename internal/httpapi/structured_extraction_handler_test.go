@@ -60,12 +60,14 @@ func structuredTestServer(t *testing.T, scopes string) (*Server, string, string)
 		memoryStore: newMemoryStore(),
 		created: map[string]any{
 			"extraction_id": "22222222-2222-4222-8222-222222222222",
+			"asset_id": "44444444-4444-4444-8444-444444444444",
 			"transcript_id": "33333333-3333-4333-8333-333333333333",
 			"revision": float64(2),
 			"state": "pending",
 		},
 		fetched: map[string]any{
 			"extraction_id": "22222222-2222-4222-8222-222222222222",
+			"asset_id": "44444444-4444-4444-8444-444444444444",
 			"state": "completed",
 			"result": map[string]any{
 				"entities": []any{}, "events": []any{}, "topics": []any{},
@@ -116,6 +118,14 @@ func TestStructuredExtractionCreateAndGetRequireDedicatedScopes(t *testing.T) {
 	fetchedBody := decodeResponse(t, fetched)
 	if fetchedBody["state"] != "completed" || fetchedBody["result"] == nil {
 		t.Fatalf("unexpected extraction response: %#v", fetchedBody)
+	}
+	store := server.store.(*structuredMemoryStore)
+	if len(store.auditEvents) != 2 {
+		t.Fatalf("expected request and read audit events, got %#v", store.auditEvents)
+	}
+	if store.auditEvents[0]["event_type"] != "structured_extraction.request" ||
+		store.auditEvents[1]["event_type"] != "structured_extraction.read" {
+		t.Fatalf("unexpected extraction audit events: %#v", store.auditEvents)
 	}
 }
 
