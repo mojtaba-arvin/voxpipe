@@ -56,9 +56,9 @@ VoxPipe may verify immutable consumer pins against its public API and processing
 
 ## Delivery roadmap
 
-### V0 — M1 automated evaluation (complete)
+### V0 — Legacy M1 automated evaluation (complete)
 
-The repository-controlled M1 path is complete. PR #248 merged the independent Persian LID, Qwen3-ASR and same-manifest WhisperX workflow after trusted exact-head run #46998678744 succeeded. The run accepted 50/50 clips, generated 50 hypotheses and aligned all 50 exact same pairs (334/334 words, no timestamp failures). It uploaded aggregate/provenance JSON only and removed temporary audio/text/intermediates.
+The historical quality-evaluation workstream's M1 path is complete; its M1 label is distinct from the current Audio Intelligence M1 structured-extraction milestone. PR #248 merged the independent Persian LID, Qwen3-ASR and same-manifest WhisperX workflow after trusted exact-head run #46998678744 succeeded. The run accepted 50/50 clips, generated 50 hypotheses and aligned all 50 exact same pairs (334/334 words, no timestamp failures). It uploaded aggregate/provenance JSON only and removed temporary audio/text/intermediates.
 
 The measured WER 0.740741 and CER 0.341772 are high and remain diagnostic; they are not a quality threshold pass, representative sample, human-gold score or product-quality claim. Common Voice is scripted read-speech, and diarization remains unevaluated. Issues #176/#177/#178/#180/#181/#236 are closed.
 
@@ -108,7 +108,7 @@ Do not prioritize a Rust rewrite or Ghif-specific integration before measured ev
 ## Branch and change policy
 
 - Keep `main` protected and merge via PR.
-- M1 implementation PR #248 is merged; do not describe it as Draft or keep its exact-head evidence gate open.
+- Legacy evaluation M1 implementation PR #248 is merged; do not describe it as Draft or keep its exact-head evidence gate open.
 - PR #295/#309 (OCI) and #322 (retention contract) are merged.
 - Issue #282 records historical divergent-branch reconciliation; it is not a live branch inventory. The live 2026-12-17 inventory contains nine non-default refs, no open PRs, and nine terminal cleanup candidates whose useful changes are represented by merged PRs #493, #498 and #510. Exact refs, SHAs, path/blob proofs and workflow outcomes are recorded in Issues #490/#496 and PR #510. User authorization covers deletion only after verifying that useful content is integrated; use Gateway GH-005 and preserve its exact-SHA and preflight checks. The non-atomic SHA-preflight/delete race-window acknowledgement remains outstanding. Never force-push, reset or rebase shared refs.
 - CI is evidence only for the checks and commit it actually ran. The Common Voice full-data result is tied to exact head `5092676595317c623752500df873a9417626c08d`; do not generalize it to natural conversation or human-gold quality.
