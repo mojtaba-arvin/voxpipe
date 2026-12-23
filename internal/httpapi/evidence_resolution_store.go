@@ -164,6 +164,8 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 		}
 		words := make([]string, 0, *reference.WordEndIndex-*reference.WordStartIndex)
 		expectedIndex := *reference.WordStartIndex
+		quoteCursor := 0
+		quoteLower := strings.ToLower(quote)
 		for rows.Next() {
 			var index int
 			var wordStart, wordEnd int64
@@ -172,11 +174,13 @@ func (s *PostgresStore) ResolveEvidence(ctx context.Context, tenantID string, re
 				rows.Close()
 				return nil, queryErr
 			}
-			if index != expectedIndex || wordStart < segmentStart || wordEnd > segmentEnd || wordEnd <= wordStart ||
-				!strings.Contains(strings.ToLower(quote), strings.ToLower(wordText)) {
+			wordLower := strings.ToLower(wordText)
+			wordOffset := strings.Index(quoteLower[quoteCursor:], wordLower)
+			if index != expectedIndex || wordStart < segmentStart || wordEnd > segmentEnd || wordEnd <= wordStart || wordOffset < 0 {
 				rows.Close()
 				return nil, ErrEvidenceInvalid
 			}
+			quoteCursor += wordOffset + len(wordLower)
 			if len(words) == 0 {
 				startMS = wordStart
 			}
