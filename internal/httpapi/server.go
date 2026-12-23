@@ -47,6 +47,11 @@ type Server struct {
 	uploadMaxDuration time.Duration
 	clock        func() time.Time
 	retrieval    HybridRetrievalClient
+
+	evidenceExcerptReader    AudioObjectReader
+	evidenceExcerptProcessor AudioExcerptProcessor
+	evidenceExcerptLimits    EvidenceExcerptLimits
+	evidenceExcerptSlots     chan struct{}
 }
 
 type TenantLimits struct {
@@ -131,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/assets/search", s.searchAssets)
 	mux.HandleFunc("GET /v1/transcripts/search", s.searchTranscripts)
 	mux.HandleFunc("POST /v1/evidence/resolve", s.resolveEvidence)
+	mux.HandleFunc("POST /v1/evidence/excerpt", s.excerptEvidence)
 	mux.HandleFunc("POST /v1/retrieval/hybrid-search", s.hybridSearch)
 	mux.HandleFunc("POST /v1/transcripts/{transcript_id}/index", s.indexTranscript)
 	mux.HandleFunc("POST /v1/transcripts/{transcript_id}/extractions", s.createStructuredExtraction)

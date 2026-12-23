@@ -44,6 +44,7 @@ type EvidenceReadGuard struct {
 	sessionLocked bool
 	assetLocked  bool
 	closed       bool
+	SessionID    string
 	Resolution   map[string]any
 	Object       EvidenceAudioObject
 }
@@ -177,6 +178,7 @@ func (s *PostgresStore) AcquireEvidenceReadGuard(ctx context.Context, tenantID s
 		return fail(err)
 	}
 	sessionID = strings.ToLower(sessionID)
+	guard.SessionID = sessionID
 	guard.sessionKey = tenantID + ":session:" + sessionID
 	guard.assetKey = tenantID + ":asset:" + assetID
 	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock_shared(hashtextextended($1, 0))", guard.sessionKey); err != nil {

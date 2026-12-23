@@ -12,6 +12,8 @@ import (
 
 var ErrUnauthenticated = errors.New("unauthenticated")
 
+const scopeEvidenceExcerptRead = "evidence:excerpt:read"
+
 type Principal struct {
 	TenantID string
 	ActorRef string
@@ -70,7 +72,7 @@ func NewStaticTokenAuthenticator(entries []string) (*StaticTokenAuthenticator, e
 				if scope == scopeOperationsAdmin && !hasActorGrant {
 					return nil, fmt.Errorf("operations:admin requires a stable static operator grant identifier")
 				}
-				if scope != "ingestion:read" && scope != "ingestion:write" && scope != "transcript:read" && scope != "transcript:index" && scope != "transcript:result:read" && scope != "transcript:extract" && scope != "structured:read" && scope != "operations:read" && scope != "operations:admin" && scope != "ingestion:erase" { return nil, fmt.Errorf("unsupported token scope") }
+				if scope != "ingestion:read" && scope != "ingestion:write" && scope != "transcript:read" && scope != "transcript:index" && scope != "transcript:result:read" && scope != "transcript:extract" && scope != "structured:read" && scope != "operations:read" && scope != "operations:admin" && scope != "ingestion:erase" && scope != scopeEvidenceExcerptRead { return nil, fmt.Errorf("unsupported token scope") }
 				scopes[scope] = struct{}{}
 			}
 		}
