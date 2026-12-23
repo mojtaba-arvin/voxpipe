@@ -2204,7 +2204,7 @@
       "title": "Expose structured extraction through tenant-facing API and durable workflow (issue #594)",
       "phase": 12,
       "priority": 79,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0027",
         "VP-0028"
@@ -2219,7 +2219,8 @@
       ],
       "evidence": [
         "Issue #594 defines the repository-owned Consumer API, durable workflow, local provider and CLI deliverables.",
-        "PR #596 implements the API/worker/CLI/OpenAPI/docs slice; exact-head CI and runtime integration are pending."
+        "PR #596 implements the API/worker/CLI/OpenAPI/docs slice; exact-head CI and runtime integration are pending.",
+        "2026-12-23: PR #596 merged to protected main at f7f97426ea1bdb40c982184906eb547fe34bf47a; Issue #594 closed as completed. Exact PR-head Repository Validate #51311159750, Runtime Integration #51311159783, S3 smoke #51311159784, and local Ollama structured extraction smoke #51311159782 all passed. Post-merge main validation is running separately."
       ],
       "blocked_reason": null
     }
