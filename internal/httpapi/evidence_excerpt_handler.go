@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
+	"math"
+	"net/http"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
