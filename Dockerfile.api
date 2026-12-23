@@ -30,6 +30,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        > /etc/apt/sources.list.d/debian.sources \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends ffmpeg \
     && for package in libc-bin libc6; do \
          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.36-9+deb12u15'; \
        done \
@@ -43,8 +44,9 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 voxpipe \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin voxpipe \
-    && mkdir -p /var/lib/voxpipe/staging \
-    && chown -R 10001:10001 /var/lib/voxpipe
+    && mkdir -p /var/lib/voxpipe/staging /var/lib/voxpipe/excerpts \
+    && chown -R 10001:10001 /var/lib/voxpipe \
+    && chmod 0700 /var/lib/voxpipe/staging /var/lib/voxpipe/excerpts
 COPY --from=build /out/voxpipe-api /usr/local/bin/voxpipe-api
 USER 10001:10001
 EXPOSE 8080
