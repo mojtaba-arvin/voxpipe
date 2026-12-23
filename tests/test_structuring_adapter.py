@@ -54,7 +54,8 @@ class AdapterTests(unittest.TestCase):
    OpenAICompatibleStructuredAdapter(endpoint="http://host.docker.internal:11434/v1",model="m",model_version="v1")
   with self.assertRaises(ValueError):
    OpenAICompatibleStructuredAdapter(endpoint="http://other.internal/v1",model="m",model_version="v1",trusted_http_hosts=("host.docker.internal",))
-\n def test_requires_https_and_key(self):
+
+ def test_requires_https_and_key(self):
   with self.assertRaises(ValueError): OpenAICompatibleStructuredAdapter(endpoint="http://remote.example/v1",model="m",model_version="v1",api_key="x")
   with self.assertRaises(ValueError): OpenAICompatibleStructuredAdapter(endpoint="https://x",model="m",model_version="test-1",api_key="")
   with self.assertRaises(ValueError): OpenAICompatibleStructuredAdapter(endpoint="https://x",model="m",api_key="x")
