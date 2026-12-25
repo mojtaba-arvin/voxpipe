@@ -69,6 +69,8 @@ def derive_timing_annotations(
             "start_ms": start,
             "end_ms": end,
             "duration_ms": end - start,
+            "confidence": None,
+            "confidence_state": "not_calibrated",
             "source_turn_ids": source_turn_ids,
             "source_segment_ids": source_segment_ids,
             **extra,
@@ -111,6 +113,7 @@ def derive_timing_annotations(
                         if left["start_ms"] == right["start_ms"]
                         else "overlapping_entry"
                     ),
+                    derivation="intersection of overlapping turns from different assigned speakers",
                 )
 
     for previous, current in zip(turns, turns[1:]):
@@ -138,6 +141,7 @@ def derive_timing_annotations(
                 [previous, current],
                 availability="unavailable",
                 reason_code="SHORT_CLIP",
+                derivation="response latency requires a source clip of at least 1,000 ms",
             )
             continue
         if latency > max_response_latency_ms:
@@ -150,6 +154,7 @@ def derive_timing_annotations(
             "response_latency", previous["end_ms"], current["start_ms"], [previous, current],
             availability="available",
             speaker_ids=[previous["speaker_id"], current["speaker_id"]],
+            derivation="gap from previous turn end to immediately following different-speaker turn start",
         )
 
     annotations.sort(key=lambda item: (
