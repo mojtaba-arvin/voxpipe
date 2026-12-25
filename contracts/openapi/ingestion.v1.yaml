@@ -850,6 +850,103 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /v1/transcripts/{transcript_id}/conversation-timeline:
+    get:
+      operationId: getConversationTimeline
+      summary: Get a paginated conversation timeline
+      parameters:
+        - name: transcript_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: revision
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: speaker_id
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: start_ms
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0}
+        - name: end_ms
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 500, default: 100}
+        - name: offset
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 10000, default: 0}
+      responses:
+        '200':
+          description: Paginated timeline turns with revision-bound evidence references
+          content:
+            application/json:
+              schema:
+                type: object
+        '400': {description: Invalid request}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden}
+        '404': {description: Transcript revision not found}
+        '500': {description: Timeline read or audit failed}
+        '503': {description: Timeline store unavailable}
+  /v1/transcripts/{transcript_id}/timing-annotations:
+    get:
+      operationId: getConversationTimingAnnotations
+      summary: Get revision-bound conversation timing annotations
+      parameters:
+        - name: transcript_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: revision
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: type
+          in: query
+          required: false
+          schema: {type: string, enum: [pause, silence, overlap, response_latency]}
+        - name: speaker_id
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: start_ms
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0}
+        - name: end_ms
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 10000, default: 0}
+      responses:
+        '200':
+          description: Paginated timing annotations with source evidence references
+          content:
+            application/json:
+              schema:
+                type: object
+        '400': {description: Invalid request}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden}
+        '404': {description: Transcript revision not found}
+        '500': {description: Timeline read or audit failed}
+        '503': {description: Timeline store unavailable}
+
 components:
   securitySchemes:
     bearerAuth:
