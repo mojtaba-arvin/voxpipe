@@ -183,16 +183,15 @@ def assess_speech_features(
         1 for word, _ in words if normalize_token(word.text) in ENGLISH_FILLERS
     )
     repetition_candidates = 0
-    for intervals in by_speaker.values():
+    for speaker_id in by_speaker:
         ordered = sorted(
-            [(word.start_ms, word.end_ms, normalize_token(word.text)) for word, segment in words
-             if segment.speaker_id is not None and (word, segment) in words],
+            [(word.start_ms, word.end_ms, normalize_token(word.text))
+             for word, segment in words if segment.speaker_id == speaker_id],
             key=lambda item: (item[0], item[1], item[2]),
         )
         for previous, current in zip(ordered, ordered[1:]):
             if previous[2] and previous[2] == current[2] and 0 <= current[0] - previous[1] <= 500:
                 repetition_candidates += 1
-        break
     repetition_available = disfluency_available and bool(by_speaker)
     repetition_reason = disfluency_reason or ("SPEAKER_UNAVAILABLE" if not by_speaker else None)
 
