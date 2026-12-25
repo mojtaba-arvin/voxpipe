@@ -22,3 +22,7 @@ Speaking rate and articulation rate are word-alignment-only measurements. They d
 ## Evaluation boundary
 
 Synthetic fixtures verify deterministic calculations and abstention behavior only. They are not natural-speech accuracy evidence. Read-speech results, when available, must identify their exact corpus, language, source revision and environment; they cannot be generalized to natural conversation.
+
+## API
+
+The authenticated endpoint is `GET /v1/transcripts/{transcript_id}/assessment` and requires `transcript:read`. It selects the latest immutable transcript revision by default, supports an explicit revision and one feature filter, and audits successful reads. The API reports audio quality as unknown unless a trusted upstream quality state is persisted; clients cannot supply or override that state.
