@@ -18,3 +18,11 @@ The v1 conversation identifier is the stable transcript ID. Each transcript segm
 Pause annotations use a 300 ms minimum same-speaker gap. Response latency is available only for adjacent, assigned, different speakers, with no overlap and a gap no greater than 10,000 ms. Unknown speakers, overlap and excessive gaps return unavailable states. Cross-speaker overlap is reported as a temporal fact only, never as proof of intent to interrupt.
 
 Every annotation includes algorithm/version, immutable transcript revision, source turn/segment IDs and revision-bound evidence references. Successful reads are audited. Synthetic fixtures establish deterministic behavior only; they do not prove natural-conversation accuracy.
+
+## Conversation timeline endpoint
+
+The authenticated timeline endpoint is:
+
+`GET /v1/transcripts/{transcript_id}/conversation-timeline`
+
+It uses the same transcript:read tenant boundary and immutable revision selection. The v1 conversation ID equals the stable transcript ID. It supports speaker and half-open time-range filters plus bounded pagination (limit 1–500; offset 0–10,000). Each returned turn includes its source segment IDs and revision-bound evidence references. A transcript with no speech segments returns an empty timeline page rather than fabricated turns or a missing-transcript error.
