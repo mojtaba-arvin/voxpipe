@@ -20,14 +20,17 @@ class PostgresSemanticSearchAdapter:
     DIMENSIONS = 384
     SCHEMA_VERSION = "1.0.0"
 
-    def __init__(self, dsn: str, *, model: str, model_version: str) -> None:
+    def __init__(self, dsn: str, *, model: str, model_version: str,
+                 provider: str = "local-sentence-transformers") -> None:
         if not isinstance(dsn, str) or not dsn.strip():
             raise ValueError("PostgreSQL DSN is required")
         if not isinstance(model, str) or not model.strip() or len(model) > 128:
             raise ValueError("model must be a non-empty bounded string")
         if not isinstance(model_version, str) or not model_version.strip() or len(model_version) > 128:
             raise ValueError("model_version must be a non-empty bounded string")
-        self._dsn, self.model, self.model_version = dsn, model, model_version
+        if not isinstance(provider, str) or not provider.strip() or len(provider) > 64:
+            raise ValueError("provider must be a non-empty bounded string")
+        self._dsn, self.model, self.model_version, self.provider = dsn, model, model_version, provider
 
     @contextmanager
     def _tenant_connection(self, tenant_id: str):
@@ -101,6 +104,7 @@ class PostgresSemanticSearchAdapter:
                 "transcript_id": transcript,
                 "revision": revision,
                 "source_snapshot_sha256": snapshot,
+                "embedding_provider": self.provider,
                 "embedding_model": self.model,
                 "embedding_version": self.model_version,
                 "schema_version": self.SCHEMA_VERSION,
@@ -138,12 +142,12 @@ class PostgresSemanticSearchAdapter:
             connection.execute(
                 """INSERT INTO retrieval_index_generations
                        (tenant_id, generation_id, transcript_id, revision,
-                        source_snapshot_sha256, identity_sha256, embedding_model,
+                        source_snapshot_sha256, identity_sha256, embedding_provider, embedding_model,
                         embedding_version, schema_version, config_sha256,
                         expected_segment_count, state, previous_generation_id)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'building',%s)""",
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'building',%s)""",
                 (tenant, generation_id, transcript, revision, snapshot, identity,
-                 self.model, self.model_version, self.SCHEMA_VERSION, config_sha256,
+                 self.provider, self.model, self.model_version, self.SCHEMA_VERSION, config_sha256,
                  len(source), str(active["generation_id"]) if active else None),
             )
         return {
@@ -167,7 +171,7 @@ class PostgresSemanticSearchAdapter:
         vector = self._vector_literal(embedding)
         with self._tenant_connection(tenant) as connection:
             row = connection.execute(
-                """SELECT transcript_id, revision, state, embedding_model, embedding_version
+                """SELECT transcript_id, revision, state, embedding_provider, embedding_model, embedding_version
                    FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
@@ -178,6 +182,7 @@ class PostgresSemanticSearchAdapter:
                 raise ValueError("embeddings can only be written to a building generation")
             if (str(row["transcript_id"]) != candidate.transcript_id
                     or row["revision"] != candidate.revision
+                    or row["embedding_provider"] != self.provider
                     or row["embedding_model"] != embedding.model
                     or row["embedding_version"] != embedding.model_version):
                 raise ValueError("candidate or embedding does not match the generation identity")
@@ -208,7 +213,7 @@ class PostgresSemanticSearchAdapter:
     def _verify_generation(self, connection, tenant: str, generation: str) -> dict:
         row = connection.execute(
             """SELECT transcript_id, revision, source_snapshot_sha256, expected_segment_count,
-                      state, embedding_model, embedding_version
+                      state, embedding_provider, embedding_model, embedding_version
                FROM retrieval_index_generations
                WHERE tenant_id=%s AND generation_id=%s""",
             (tenant, generation),
@@ -279,9 +284,23 @@ class PostgresSemanticSearchAdapter:
             if row["state"] == "building":
                 connection.execute(
                     """UPDATE retrieval_index_generations
-                       SET state='validated', validated_at=now(), updated_at=now()
+                       SET state='validated', validated_at=now(), updated_at=now(),
+                           resource_metadata=%s::jsonb, quality_metadata=%s::jsonb
                        WHERE tenant_id=%s AND generation_id=%s""",
-                    (tenant, generation),
+                    (json.dumps({
+                        "vector_dimension": self.DIMENSIONS,
+                        "segment_count": verified["expected_segment_count"],
+                        "embedding_provider": verified["embedding_provider"],
+                        "embedding_model": verified["embedding_model"],
+                        "embedding_version": verified["embedding_version"],
+                    }, sort_keys=True),
+                     json.dumps({
+                        "source_snapshot_verified": True,
+                        "source_text_hash_mismatches": 0,
+                        "vector_coverage": 1.0,
+                        "quality_scope": "technical_conformance_only",
+                        "schema_version": self.SCHEMA_VERSION,
+                    }, sort_keys=True), tenant, generation),
                 )
             return {
                 "generation_id": generation,
@@ -492,7 +511,8 @@ class PostgresSemanticSearchAdapter:
             row = connection.execute(
                 """SELECT generation_id, transcript_id, revision, state, identity_sha256,
                           source_snapshot_sha256, expected_segment_count, previous_generation_id,
-                          failure_code, created_at, validated_at, activated_at, retired_at
+                          failure_code, resource_metadata, quality_metadata,
+                          created_at, validated_at, activated_at, retired_at
                    FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s""",
                 (tenant, generation),
@@ -526,7 +546,8 @@ class PostgresSemanticSearchAdapter:
                     AND a.generation_id=e.generation_id
                    JOIN retrieval_index_generations AS g
                      ON g.tenant_id=e.tenant_id AND g.generation_id=e.generation_id
-                    AND g.state='active' AND g.embedding_model=%s AND g.embedding_version=%s
+                    AND g.state='active' AND g.embedding_provider=%s
+                    AND g.embedding_model=%s AND g.embedding_version=%s
                    JOIN transcript_segments AS s
                      ON s.tenant_id=e.tenant_id AND s.transcript_id=e.transcript_id
                     AND s.revision=e.revision AND s.segment_id=e.segment_id
@@ -543,7 +564,7 @@ class PostgresSemanticSearchAdapter:
                      AND (%s::bigint IS NULL OR s.start_ms<%s::bigint)
                    ORDER BY e.embedding <=> %s::vector, s.start_ms, s.segment_id
                    LIMIT %s""",
-                (self.model, self.model_version, tenant,
+                (self.provider, self.model, self.model_version, tenant,
                  filters.transcript_id, filters.transcript_id, filters.asset_id, filters.asset_id,
                  filters.revision, filters.revision, filters.language, filters.language,
                  filters.speaker_id, filters.speaker_id, filters.start_ms, filters.start_ms,
@@ -566,8 +587,8 @@ class PostgresSemanticSearchAdapter:
                 """DELETE FROM retrieval_index_active_generations AS a
                    USING retrieval_index_generations AS g
                    WHERE a.tenant_id=g.tenant_id AND a.generation_id=g.generation_id
-                     AND g.tenant_id=%s AND g.embedding_model=%s AND g.embedding_version=%s""",
-                (tenant, model, model_version),
+                     AND g.tenant_id=%s AND g.embedding_provider=%s AND g.embedding_model=%s AND g.embedding_version=%s""",
+                (tenant, self.provider, model, model_version),
             )
             connection.execute(
                 """DELETE FROM retrieval_index_generation_segments AS e
@@ -579,9 +600,9 @@ class PostgresSemanticSearchAdapter:
             cursor = connection.execute(
                 """UPDATE retrieval_index_generations
                    SET state='erased', retired_at=coalesce(retired_at, now()), updated_at=now()
-                   WHERE tenant_id=%s AND embedding_model=%s AND embedding_version=%s
+                   WHERE tenant_id=%s AND embedding_provider=%s AND embedding_model=%s AND embedding_version=%s
                      AND state <> 'erased'""",
-                (tenant, model, model_version),
+                (tenant, self.provider, model, model_version),
             )
             connection.execute(
                 """DELETE FROM transcript_segment_embeddings
@@ -599,11 +620,12 @@ class PostgresSemanticSearchAdapter:
                        FROM retrieval_index_active_generations AS a
                        JOIN retrieval_index_generations AS g
                          ON g.tenant_id=a.tenant_id AND g.generation_id=a.generation_id
-                        AND g.state='active' AND g.embedding_model=%s AND g.embedding_version=%s
+                        AND g.state='active' AND g.embedding_provider=%s
+                        AND g.embedding_model=%s AND g.embedding_version=%s
                        JOIN retrieval_index_generation_segments AS e
                          ON e.tenant_id=g.tenant_id AND e.generation_id=g.generation_id
                        WHERE a.tenant_id=%s
                    ) AS available""",
-                (self.model, self.model_version, tenant),
+                (self.provider, self.model, self.model_version, tenant),
             ).fetchone()
         return bool(row["available"])
