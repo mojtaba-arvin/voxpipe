@@ -57,6 +57,7 @@ class LocalHybridRetrievalRuntime:
             raise ValueError("transcript revision exceeds the 5000-segment indexing limit")
         config_sha256 = hashlib.sha256(json.dumps({
             "dimensions": 384,
+            "normalization": "l2",
             "query_prefix": self.query_prefix,
             "document_prefix": self.document_prefix,
         }, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
