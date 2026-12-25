@@ -6,7 +6,6 @@ speaker intent, emotion, personality, or conversational meaning.
 from __future__ import annotations
 
 from typing import Any
-from uuid import NAMESPACE_URL, uuid5
 
 from voxpipe.speech.conversation import validate_conversation_timeline
 
@@ -55,21 +54,23 @@ def derive_timing_annotations(
             for turn in sources
             for segment_id in turn["source_segment_ids"]
         })
-        identity = "|".join([
+        identity = ":".join([
             timeline["transcript_id"],
             str(timeline["transcript_revision"]),
             kind,
             str(start),
             str(end),
-            *source_turn_ids,
+            ":".join(source_turn_ids),
         ])
         annotations.append({
             **common,
-            "annotation_id": str(uuid5(NAMESPACE_URL, "voxpipe:timing:" + identity)),
+            "annotation_id": identity,
             "annotation_type": kind,
             "start_ms": start,
             "end_ms": end,
             "duration_ms": end - start,
+            "confidence": None,
+            "confidence_state": "not_calibrated",
             "source_turn_ids": source_turn_ids,
             "source_segment_ids": source_segment_ids,
             **extra,
@@ -87,7 +88,21 @@ def derive_timing_annotations(
                 add(
                     "pause", previous["end_ms"], current["start_ms"], [previous, current],
                     speaker_id=speaker_id, availability="available",
+                    derivation="same-speaker gap between consecutive turns >= 300 ms",
                 )
+
+    # Global silence is distinct from a same-speaker pause. V1 uses transcript
+    # gaps as a proxy because frame-level VAD intervals are not persisted.
+    for previous, current in zip(turns, turns[1:]):
+        gap_start = previous["end_ms"]
+        gap_end = current["start_ms"]
+        if gap_end - gap_start >= 300:
+            add(
+                "silence", gap_start, gap_end, [previous, current],
+                availability="available",
+                interpretation="transcript_gap_proxy",
+                derivation="gap between consecutive transcript turns >= 300 ms; not frame-level VAD",
+            )
 
     # Overlap is observable; timing alone cannot establish intent to interrupt.
     for index, left in enumerate(turns):
@@ -107,6 +122,12 @@ def derive_timing_annotations(
                     speaker_ids=[left["speaker_id"], right["speaker_id"]],
                     availability="available",
                     interpretation="temporal_overlap_only",
+                    overlap_kind=(
+                        "simultaneous_speech"
+                        if left["start_ms"] == right["start_ms"]
+                        else "overlapping_entry"
+                    ),
+                    derivation="intersection of overlapping turns from different assigned speakers",
                 )
 
     for previous, current in zip(turns, turns[1:]):
@@ -115,6 +136,7 @@ def derive_timing_annotations(
                 "response_latency", previous["end_ms"],
                 max(previous["end_ms"], current["start_ms"]), [previous, current],
                 availability="unavailable", reason_code="SPEAKER_UNAVAILABLE",
+                derivation="requires adjacent turns with two assigned, different speakers",
             )
             continue
         if previous["speaker_id"] == current["speaker_id"]:
@@ -123,19 +145,33 @@ def derive_timing_annotations(
             add(
                 "response_latency", current["start_ms"], previous["end_ms"], [previous, current],
                 availability="unavailable", reason_code="OVERLAPPING_TURNS",
+                derivation="response latency is undefined for overlapping adjacent turns",
             )
             continue
         latency = current["start_ms"] - previous["end_ms"]
+        if timeline["duration_ms"] < 1_000:
+            add(
+                "response_latency",
+                previous["end_ms"],
+                current["start_ms"],
+                [previous, current],
+                availability="unavailable",
+                reason_code="SHORT_CLIP",
+                derivation="response latency requires a source clip of at least 1,000 ms",
+            )
+            continue
         if latency > max_response_latency_ms:
             add(
                 "response_latency", previous["end_ms"], current["start_ms"], [previous, current],
                 availability="unavailable", reason_code="GAP_EXCEEDS_BOUND",
+                derivation="response latency is bounded to 10,000 ms",
             )
             continue
         add(
             "response_latency", previous["end_ms"], current["start_ms"], [previous, current],
             availability="available",
             speaker_ids=[previous["speaker_id"], current["speaker_id"]],
+            derivation="gap from previous turn end to immediately following different-speaker turn start",
         )
 
     annotations.sort(key=lambda item: (
