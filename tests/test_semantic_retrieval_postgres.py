@@ -172,7 +172,7 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
             )
 
     def test_model_version_cleanup_erases_generation_and_vectors(self):
-        generation_id = self.build_generation(candidates=(self.candidate_a,))
+        generation_id = self.build_generation()
         self.assertEqual(self.adapter.delete_model_version(
             self.tenant, model=MODEL, model_version=MODEL_VERSION
         ), 1)
