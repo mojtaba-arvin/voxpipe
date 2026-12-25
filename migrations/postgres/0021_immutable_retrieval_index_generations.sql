@@ -96,6 +96,13 @@ WITH grouped AS (
       ON s.tenant_id=e.tenant_id AND s.transcript_id=e.transcript_id
      AND s.revision=e.revision AND s.segment_id=e.segment_id
     GROUP BY e.tenant_id, e.transcript_id, e.revision, e.embedding_model, e.embedding_version
+    HAVING count(*) = (
+        SELECT count(*)
+        FROM transcript_segments AS expected
+        WHERE expected.tenant_id=e.tenant_id
+          AND expected.transcript_id=e.transcript_id
+          AND expected.revision=e.revision
+    )
 ), ranked AS (
     SELECT grouped.*,
         row_number() OVER (
