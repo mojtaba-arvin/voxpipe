@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:schema:conversation-timing-annotations:1.0.0",
+  "title": "VoxPipe Conversation Timing Annotations v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "transcript_id",
+    "transcript_revision",
+    "algorithm",
+    "algorithm_version",
+    "items",
+    "limit",
+    "offset",
+    "total"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "transcript_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "transcript_revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "algorithm": {
+      "const": "voxpipe.conversation-timing"
+    },
+    "algorithm_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/annotation"
+      }
+    }
+  },
+  "$defs": {
+    "annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "annotation_id",
+        "annotation_type",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "unit",
+        "algorithm",
+        "algorithm_version",
+        "transcript_id",
+        "transcript_revision",
+        "source_turn_ids",
+        "source_segment_ids",
+        "evidence_references"
+      ],
+      "properties": {
+        "annotation_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "annotation_type": {
+          "enum": [
+            "pause",
+            "overlap",
+            "response_latency"
+          ]
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unit": {
+          "const": "ms"
+        },
+        "algorithm": {
+          "type": "string"
+        },
+        "algorithm_version": {
+          "type": "string"
+        },
+        "transcript_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "transcript_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "speaker_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "speaker_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "availability": {
+          "enum": [
+            "available",
+            "unavailable"
+          ]
+        },
+        "reason_code": {
+          "type": "string"
+        },
+        "interpretation": {
+          "type": "string"
+        },
+        "source_turn_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "source_segment_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "evidence_references": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}
