@@ -17,6 +17,7 @@ TENANT = "11111111-1111-4111-8111-111111111111"
 TRANSCRIPT = "22222222-2222-4222-8222-222222222222"
 ASSET = "33333333-3333-4333-8333-333333333333"
 SEGMENT = "44444444-4444-4444-8444-444444444444"
+GENERATION = "55555555-5555-4555-8555-555555555555"
 
 
 class FakeRepository:
@@ -47,12 +48,31 @@ class FakeSemantic:
     def __init__(self, available=True):
         self.stored = []
         self.available = available
+        self.active = False
 
     def has_indexed_segments(self, tenant_id):
         return self.available
 
-    def store_embedding(self, tenant_id, candidate, embedding):
-        self.stored.append((tenant_id, candidate, embedding))
+    def begin_generation(self, tenant_id, transcript_id, revision, *, config_sha256):
+        return {
+            "generation_id": GENERATION,
+            "state": "active" if self.active else "building",
+            "expected_segment_count": 1,
+        }
+
+    def store_embedding(self, tenant_id, generation_id, candidate, embedding):
+        self.stored.append((tenant_id, generation_id, candidate, embedding))
+
+    def validate_generation(self, tenant_id, generation_id):
+        return {"generation_id": generation_id, "state": "validated"}
+
+    def activate_generation(self, tenant_id, generation_id):
+        self.active = True
+        self.available = True
+        return {"generation_id": generation_id, "state": "active"}
+
+    def fail_generation(self, tenant_id, generation_id):
+        return None
 
 
 class FakeHybrid:
@@ -91,6 +111,8 @@ class RetrievalServiceTests(unittest.TestCase):
         runtime = LocalHybridRetrievalRuntime.__new__(LocalHybridRetrievalRuntime)
         runtime.model = "local-e5"
         runtime.model_version = "sha256:model-revision"
+        runtime.query_prefix = "query: "
+        runtime.document_prefix = "passage: "
         runtime.repository = FakeRepository()
         runtime.embeddings = FakeEmbeddings()
         runtime.semantic = FakeSemantic()
@@ -102,14 +124,18 @@ class RetrievalServiceTests(unittest.TestCase):
         self.assertEqual(first["indexed_segments"], 1)
         self.assertEqual(second["indexed_segments"], 1)
         self.assertEqual(runtime.repository.calls, [(TENANT, TRANSCRIPT, 2)] * 2)
-        self.assertEqual(len(runtime.semantic.stored), 2)
+        self.assertEqual(len(runtime.semantic.stored), 1)
         self.assertEqual(runtime.semantic.stored[0][0], TENANT)
-        self.assertEqual(runtime.semantic.stored[0][1].text, "جلسه فروش فردا")
+        self.assertEqual(runtime.semantic.stored[0][1], GENERATION)
+        self.assertEqual(runtime.semantic.stored[0][2].text, "جلسه فروش فردا")
+        self.assertEqual(first["generation_id"], GENERATION)
+        self.assertEqual(second["generation_id"], GENERATION)
 
     def test_search_preserves_source_provenance_and_model_version(self):
         candidate = SearchCandidate(
             transcript_id=TRANSCRIPT, revision=2, asset_id=ASSET, segment_id=SEGMENT,
             start_ms=100, end_ms=900, text="جلسه فروش فردا", language="fa",
+            generation_id=GENERATION,
         )
         hit = SearchHit(candidate, 0.031, 1, 2)
         runtime = LocalHybridRetrievalRuntime.__new__(LocalHybridRetrievalRuntime)
@@ -125,6 +151,8 @@ class RetrievalServiceTests(unittest.TestCase):
         self.assertEqual(runtime.hybrid.call[1].language, "fa")
         self.assertEqual(result["model_version"], "sha256:model-revision")
         self.assertEqual(result["items"][0]["segment_id"], SEGMENT)
+        self.assertEqual(result["items"][0]["generation_id"], GENERATION)
+        self.assertEqual(result["generations"], [GENERATION])
         self.assertEqual(result["items"][0]["fused_score"], 0.031)
 
     def test_no_model_configuration_keeps_retrieval_disabled(self):
