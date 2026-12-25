@@ -294,16 +294,21 @@ class PostgresSemanticSearchAdapter:
         tenant = self._uuid(tenant_id, "tenant_id")
         generation = self._uuid(generation_id, "generation_id")
         with self._tenant_connection(tenant) as connection:
+            identity = connection.execute(
+                """SELECT transcript_id FROM retrieval_index_generations
+                   WHERE tenant_id=%s AND generation_id=%s""",
+                (tenant, generation),
+            ).fetchone()
+            if identity is None:
+                raise LookupError("index generation was not found")
+            transcript = str(identity["transcript_id"])
+            self._lock(connection, tenant, transcript)
             row = connection.execute(
                 """SELECT transcript_id, state, previous_generation_id
                    FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
             ).fetchone()
-            if row is None:
-                raise LookupError("index generation was not found")
-            transcript = str(row["transcript_id"])
-            self._lock(connection, tenant, transcript)
             current = connection.execute(
                 """SELECT generation_id FROM retrieval_index_active_generations
                    WHERE tenant_id=%s AND transcript_id=%s FOR UPDATE""",
@@ -358,6 +363,13 @@ class PostgresSemanticSearchAdapter:
         self.validate_generation(tenant, previous)
         with self._tenant_connection(tenant) as connection:
             self._lock(connection, tenant, transcript)
+            active_generation = connection.execute(
+                """SELECT generation_id FROM retrieval_index_generations
+                   WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
+                (tenant, generation),
+            ).fetchone()
+            if active_generation is None:
+                raise LookupError("index generation was not found")
             target = connection.execute(
                 """SELECT state FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
@@ -398,15 +410,20 @@ class PostgresSemanticSearchAdapter:
         tenant = self._uuid(tenant_id, "tenant_id")
         generation = self._uuid(generation_id, "generation_id")
         with self._tenant_connection(tenant) as connection:
+            identity = connection.execute(
+                """SELECT transcript_id FROM retrieval_index_generations
+                   WHERE tenant_id=%s AND generation_id=%s""",
+                (tenant, generation),
+            ).fetchone()
+            if identity is None:
+                raise LookupError("index generation was not found")
+            transcript = str(identity["transcript_id"])
+            self._lock(connection, tenant, transcript)
             row = connection.execute(
                 """SELECT transcript_id, state FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
             ).fetchone()
-            if row is None:
-                raise LookupError("index generation was not found")
-            transcript = str(row["transcript_id"])
-            self._lock(connection, tenant, transcript)
             if row["state"] in {"erased", "invalidated", "failed", "retired"}:
                 return {"generation_id": generation, "state": row["state"], "idempotent": True}
             if row["state"] == "building":
@@ -428,14 +445,14 @@ class PostgresSemanticSearchAdapter:
         tenant = self._uuid(tenant_id, "tenant_id")
         generation = self._uuid(generation_id, "generation_id")
         with self._tenant_connection(tenant) as connection:
-            row = connection.execute(
+            identity = connection.execute(
                 """SELECT transcript_id FROM retrieval_index_generations
-                   WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
+                   WHERE tenant_id=%s AND generation_id=%s""",
                 (tenant, generation),
             ).fetchone()
-            if row is None:
+            if identity is None:
                 raise LookupError("index generation was not found")
-            transcript = str(row["transcript_id"])
+            transcript = str(identity["transcript_id"])
             self._lock(connection, tenant, transcript)
             connection.execute(
                 """DELETE FROM retrieval_index_active_generations
