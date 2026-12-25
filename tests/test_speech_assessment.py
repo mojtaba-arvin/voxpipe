@@ -48,7 +48,7 @@ class SpeechAssessmentTests(unittest.TestCase):
         self.assertEqual(result["model"], "synthetic")
         self.assertEqual(result["source_audio_sha256"], "a" * 64)
         self.assertEqual(features["speaking_rate"]["normalization"], "full_source_duration_minutes")
-        self.assertEqual(features["pronunciation_evidence"]["reason_code"], "LANGUAGE_CAPABILITY_NOT_DECLARED")
+        self.assertEqual(features["pronunciation_evidence"]["reason_code"], "PHONETIC_ALIGNMENT_UNAVAILABLE")
 
     def test_english_disfluency_proxies_are_measured_without_scoring(self):
         value = make_transcript([
@@ -106,7 +106,7 @@ class SpeechAssessmentTests(unittest.TestCase):
         features = {item["feature"]: item for item in result["features"]}
         self.assertEqual(features["articulation_rate"]["reason_code"], "WORD_ALIGNMENT_UNAVAILABLE")
         self.assertEqual(features["pause_count"]["reason_code"], "WORD_ALIGNMENT_UNAVAILABLE")
-        self.assertEqual(features["pronunciation_evidence"]["reason_code"], "LANGUAGE_CAPABILITY_NOT_DECLARED")
+        self.assertEqual(features["pronunciation_evidence"]["reason_code"], "PHONETIC_ALIGNMENT_UNAVAILABLE")
 
     def test_empty_silence_has_no_rate(self):
         now = datetime(2026, 12, 25, tzinfo=timezone.utc)
