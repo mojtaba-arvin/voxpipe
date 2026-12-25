@@ -2437,7 +2437,7 @@
       "title": "feat(conversation): define overlap-aware speaker-turn timeline contract (issue #608)",
       "phase": 15,
       "priority": 97,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0021",
@@ -2451,7 +2451,11 @@
         "Invalid, missing or uncertain timestamps produce explicit validation states.",
         "Schema compatibility and versioning rules are documented."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #642 merged as commit 4eeb5eaa3164a5743cbcfb6651df50eed872d63c; adds Conversation Timeline v1 schema, source-revision-bound cross-field validator, explicit overlap groups and unknown-speaker states, 12 focused temporal validator tests, and contract documentation.",
+        "GitHub Actions Validate run 51787448721 succeeded on exact main SHA 4eeb5eaa3164a5743cbcfb6651df50eed872d63c; Python/PostgreSQL integration, Go API/PostgreSQL integration, workflow lint and applicable integration jobs succeeded.",
+        "GitHub Actions Runtime integration run 51787448732 succeeded on exact main SHA 4eeb5eaa3164a5743cbcfb6651df50eed872d63c; guided local quickstart end-to-end job succeeded."
+      ],
       "blocked_reason": null
     },
     {
