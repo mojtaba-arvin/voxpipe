@@ -27,6 +27,8 @@ class LocalHybridRetrievalRuntime:
         if dimensions != 384:
             raise ValueError("the transcript embedding index contract requires exactly 384 dimensions")
         self.model = model
+        self.query_prefix = query_prefix
+        self.document_prefix = document_prefix
         self._model_lock = RLock()
         self.model_version = model_version
         self.repository = PostgresIngestionRepository(database_dsn)
@@ -55,8 +57,8 @@ class LocalHybridRetrievalRuntime:
             raise ValueError("transcript revision exceeds the 5000-segment indexing limit")
         config_sha256 = hashlib.sha256(json.dumps({
             "dimensions": 384,
-            "query_prefix": query_prefix,
-            "document_prefix": document_prefix,
+            "query_prefix": self.query_prefix,
+            "document_prefix": self.document_prefix,
         }, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         generation = self.semantic.begin_generation(
             tenant_id, transcript_id, selected_revision, config_sha256=config_sha256,
