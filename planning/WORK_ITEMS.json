@@ -2333,7 +2333,7 @@
       "title": "feat(retrieval): complete reproducible evidence-aware retrieval lifecycle (issue #603)",
       "phase": 17,
       "priority": 92,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0089",
@@ -2347,7 +2347,9 @@
         "Results preserve source transcript revision and evidence references.",
         "Human-judged relevance data is optional/non-gating; technical benchmarks use reproducible authorized fixtures."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #651 is implementing immutable index generations and activation/recovery semantics; issue #613 evidence-aware filters and issue #614 reproducible retrieval benchmarks remain."
+      ],
       "blocked_reason": null
     },
     {
@@ -2376,7 +2378,7 @@
       "title": "feat(events): deliver secure asynchronous event notifications (issue #605)",
       "phase": 19,
       "priority": 94,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2389,7 +2391,9 @@
         "Delivery retries are durable, bounded and observable; terminal failures are recoverable.",
         "Polling remains available when webhook delivery is unavailable."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged HMAC signing, replay-window verification and HTTPS destination validation; issue #616 subscription lifecycle/test/polling APIs and issue #617 durable delivery retries remain."
+      ],
       "blocked_reason": null
     },
     {
@@ -2397,7 +2401,7 @@
       "title": "feat(streaming): deliver a versioned real-time speech streaming foundation (issue #606)",
       "phase": 20,
       "priority": 95,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2410,7 +2414,9 @@
         "Backpressure and overload return explicit retryable/non-retryable states.",
         "Latency benchmarks report percentiles and workload assumptions."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged versioned streaming schemas and deterministic chunk/session state-machine primitives; issue #618 tenant-bound session lifecycle and issue #619 backpressure/reconnect conformance remain."
+      ],
       "blocked_reason": null
     },
     {
