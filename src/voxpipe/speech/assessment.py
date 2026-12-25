@@ -252,9 +252,9 @@ def assess_speech_features(
         ),
         feature(
             "disfluency_evidence", None, "availability",
-            "Requires a declared language-specific disfluency inventory and validated alignment.",
+            "Supported English lexical filler and repetition-candidate measures are exposed separately; no composite score is produced.",
             "not_applicable",
-            available=False, reason="LANGUAGE_CAPABILITY_NOT_DECLARED",
+            available=disfluency_available, reason=disfluency_reason,
         ),
         feature(
             "prosodic_evidence", None, "availability",
