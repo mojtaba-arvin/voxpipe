@@ -1,14 +1,20 @@
 """PostgreSQL integration tests for immutable, tenant-scoped retrieval generations."""
 from __future__ import annotations
 
+import hashlib
 import os
+import shutil
+import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
 from datetime import datetime, timezone
+from pathlib import Path
+from threading import Barrier
 from uuid import uuid4
 
 import psycopg
+from psycopg.conninfo import make_conninfo
+from psycopg.sql import Identifier, SQL
 from psycopg.types.json import Jsonb
 
 from voxpipe.ingestion import apply_migrations
@@ -102,6 +108,114 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
         return self.adapter.search_similar(
             tenant, self.vector(.99, .01), filters=RetrievalFilters(tenant, language="fa-IR"), limit=10
         )
+
+    def test_migration_backfills_only_complete_legacy_generations(self):
+        schema = f"voxpipe_backfill_{uuid4().hex}"
+        backfill_dsn = make_conninfo(ADMIN_DSN, options=f"-c search_path={schema},public")
+        migrations = Path(__file__).resolve().parents[1] / "migrations" / "postgres"
+        with psycopg.connect(ADMIN_DSN, autocommit=True) as connection:
+            connection.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
+            connection.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public")
+            connection.execute(SQL("CREATE SCHEMA {}").format(Identifier(schema)))
+
+        try:
+            with tempfile.TemporaryDirectory() as base_dir, tempfile.TemporaryDirectory() as generation_dir:
+                for migration in sorted(migrations.glob("[0-9][0-9][0-9][0-9]_*.sql")):
+                    version = int(migration.name.split("_", 1)[0])
+                    if version <= 20:
+                        shutil.copy2(migration, Path(base_dir) / migration.name)
+                generation_migration = migrations / "0021_immutable_retrieval_index_generations.sql"
+                shutil.copy2(generation_migration, Path(generation_dir) / generation_migration.name)
+                apply_migrations(backfill_dsn, base_dir)
+
+                tenant, complete_asset, partial_asset = str(uuid4()), str(uuid4()), str(uuid4())
+                complete_transcript, partial_transcript = str(uuid4()), str(uuid4())
+                complete_segments = [(str(uuid4()), "legacy segment one"), (str(uuid4()), "legacy segment two")]
+                partial_segments = [(str(uuid4()), "partial legacy segment one"), (str(uuid4()), "partial legacy segment two")]
+                model, version = "legacy-local-model", "sha256:legacy-model-v1"
+                vector = "[" + ",".join(["1.0"] + ["0.0"] * 383) + "]"
+                with psycopg.connect(backfill_dsn) as connection:
+                    connection.execute(
+                        "INSERT INTO audio_assets(asset_id,tenant_id,payload) VALUES (%s,%s,%s),(%s,%s,%s)",
+                        (complete_asset, tenant, Jsonb({"test": "complete"}), partial_asset, tenant, Jsonb({"test": "partial"})),
+                    )
+                    for transcript_id, asset_id, segments in (
+                        (complete_transcript, complete_asset, complete_segments),
+                        (partial_transcript, partial_asset, partial_segments),
+                    ):
+                        connection.execute(
+                            """INSERT INTO transcripts(transcript_id,tenant_id,asset_id,revision,language,text,
+                                   provider,model,model_version,audio_sha256,generated_at)
+                               VALUES (%s,%s,%s,1,'en-US','legacy transcript','test','test','v1',%s,%s)""",
+                            (transcript_id, tenant, asset_id, "b" * 64, datetime.now(timezone.utc)),
+                        )
+                        connection.executemany(
+                            """INSERT INTO transcript_segments(tenant_id,transcript_id,revision,segment_id,
+                                   start_ms,end_ms,text,confidence,speaker_id)
+                               VALUES (%s,%s,1,%s,%s,%s,%s,0.9,NULL)""",
+                            [
+                                (tenant, transcript_id, segment_id, index * 1000, (index + 1) * 1000, text)
+                                for index, (segment_id, text) in enumerate(segments)
+                            ],
+                        )
+                    legacy_rows = [
+                        (tenant, complete_transcript, segment_id, text)
+                        for segment_id, text in complete_segments
+                    ] + [
+                        (tenant, partial_transcript, partial_segments[0][0], partial_segments[0][1])
+                    ]
+                    connection.executemany(
+                        """INSERT INTO transcript_segment_embeddings(
+                               tenant_id,transcript_id,revision,segment_id,embedding_model,embedding_version,
+                               embedding,source_text_sha256)
+                           VALUES (%s,%s,1,%s,%s,%s,%s::vector,%s)""",
+                        [
+                            (row_tenant, transcript_id, segment_id, model, version, vector,
+                             hashlib.sha256(text.encode("utf-8")).hexdigest())
+                            for row_tenant, transcript_id, segment_id, text in legacy_rows
+                        ],
+                    )
+
+                apply_migrations(backfill_dsn, generation_dir)
+                with psycopg.connect(backfill_dsn) as connection:
+                    complete = connection.execute(
+                        """SELECT generation_id,state,expected_segment_count,embedding_provider
+                           FROM retrieval_index_generations
+                           WHERE tenant_id=%s AND transcript_id=%s""",
+                        (tenant, complete_transcript),
+                    ).fetchone()
+                    partial_count = connection.execute(
+                        """SELECT count(*) FROM retrieval_index_generations
+                           WHERE tenant_id=%s AND transcript_id=%s""",
+                        (tenant, partial_transcript),
+                    ).fetchone()[0]
+                    copied_vectors = connection.execute(
+                        """SELECT count(*) FROM retrieval_index_generation_segments
+                           WHERE tenant_id=%s AND generation_id=%s""",
+                        (tenant, complete["generation_id"]),
+                    ).fetchone()[0]
+                self.assertEqual(complete["state"], "active")
+                self.assertEqual(complete["expected_segment_count"], 2)
+                self.assertEqual(complete["embedding_provider"], "local-sentence-transformers")
+                self.assertEqual(copied_vectors, 2)
+                self.assertEqual(partial_count, 0)
+
+                adapter = PostgresSemanticSearchAdapter(backfill_dsn, model=model, model_version=version)
+                verified = adapter.validate_generation(tenant, str(complete["generation_id"]))
+                self.assertEqual(verified["state"], "active")
+                query = Embedding(model, version, 384, tuple([1.0] + [0.0] * 383))
+                complete_results = adapter.search_similar(
+                    tenant, query, filters=RetrievalFilters(tenant, transcript_id=complete_transcript), limit=10
+                )
+                partial_results = adapter.search_similar(
+                    tenant, query, filters=RetrievalFilters(tenant, transcript_id=partial_transcript), limit=10
+                )
+                self.assertEqual({item.segment_id for item in complete_results}, {row[0] for row in complete_segments})
+                self.assertEqual({item.generation_id for item in complete_results}, {str(complete["generation_id"])})
+                self.assertEqual(partial_results, ())
+        finally:
+            with psycopg.connect(ADMIN_DSN, autocommit=True) as connection:
+                connection.execute(SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(Identifier(schema)))
 
     def test_store_and_search_are_tenant_and_source_filtered(self):
         generation_id = self.build_generation()
