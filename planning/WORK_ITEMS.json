@@ -2310,7 +2310,7 @@
       "title": "feat(speech): expose measurable speech-assessment evidence (issue #602)",
       "phase": 16,
       "priority": 91,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0021",
@@ -2323,7 +2323,9 @@
         "Feature outputs retain transcript/audio revision provenance.",
         "Tests cover noise, silence, short clips, language limitations and deterministic synthetic signals."
       ],
-      "evidence": [],
+      "evidence": [
+        "Parent assessment work is in progress: PR #649 implements the transcript assessment API and PR #650 adds the aggregate-only evaluation protocol."
+      ],
       "blocked_reason": null
     },
     {
@@ -2465,7 +2467,7 @@
       "title": "feat(speech): expose measurable fluency and pronunciation features (issue #609)",
       "phase": 16,
       "priority": 98,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0097"
       ],
@@ -2477,7 +2479,7 @@
         "Tests cover silence, noise, short clips, missing alignment and deterministic synthetic signals."
       ],
       "evidence": [
-        "PR #649 opened for the tenant-scoped speech assessment API; exact-head CI and merge validation pending."
+        "PR #649 merged into main at 8af5ce485c4586c4c65da2e76f5a3b397a05ca4c; post-merge repository validation run 51853744799 succeeded."
       ],
       "blocked_reason": null
     },
@@ -2486,7 +2488,7 @@
       "title": "test(speech): add assessment feature conformance and evidence protocol (issue #610)",
       "phase": 16,
       "priority": 99,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0098"
       ],
@@ -2497,7 +2499,9 @@
         "Unsupported features/languages are reported as unavailable, not scored.",
         "No human-labelled corpus is a release blocker unless separately approved and available."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #650 contains the aggregate-only synthetic evaluation implementation and is reconciled to main after PR #649 merge; exact-head CI rerun is in progress."
+      ],
       "blocked_reason": null
     },
     {
@@ -2549,7 +2553,7 @@
       "title": "feat(retrieval): add evidence-aware entity filters and secure hybrid ranking (issue #613)",
       "phase": 17,
       "priority": 102,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0087",
         "VP-0089"
@@ -2562,7 +2566,9 @@
         "Cross-tenant negative tests cover query, cache, index and evidence expansion paths.",
         "Semantic-provider absence does not break lexical fallback."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with webhook destination/security primitives; subscription lifecycle and durable delivery integration remain."
+      ],
       "blocked_reason": null
     },
     {
@@ -2582,7 +2588,9 @@
         "Synthetic fixtures are not described as real-world relevance evidence.",
         "No human assessor or private relevance dataset is required for repository software completion."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #647 merged at 8af5ce485c4586c4c65da2e76f5a3b397a05ca4c with versioned streaming protocol/state-machine foundations; runtime session transport, persistence and resource cleanup remain."
+      ],
       "blocked_reason": null
     },
     {
