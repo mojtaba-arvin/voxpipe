@@ -65,6 +65,9 @@ func (s *Server) getConversationTimingAnnotations(w http.ResponseWriter, r *http
 		writeError(w, http.StatusBadRequest, "INVALID_SPEAKER_ID", "speaker_id must be a UUID")
 		return
 	}
+	if speakerID != "" {
+		speakerID = strings.ToLower(speakerID)
+	}
 	var startMS, endMS *int64
 	if values, exists := query["start_ms"]; exists {
 		value, err := strconv.ParseInt(values[0], 10, 64)
@@ -110,6 +113,7 @@ func (s *Server) getConversationTimingAnnotations(w http.ResponseWriter, r *http
 		writeError(w, http.StatusInternalServerError, "TIMELINE_UNAVAILABLE", "Conversation timing annotations could not be loaded")
 		return
 	}
+	transcriptID, _ = timeline["transcript_id"].(string)
 	annotations := deriveConversationTimingAnnotations(timeline)
 	filtered := make([]map[string]any, 0, len(annotations))
 	for _, annotation := range annotations {
