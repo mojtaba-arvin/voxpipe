@@ -202,6 +202,12 @@ BEGIN
            AND s.generation_id=ANY(affected_generation_ids);
     END IF;
 
+    DELETE FROM transcript_segment_embeddings
+     WHERE tenant_id=OLD.tenant_id
+       AND transcript_id=OLD.transcript_id
+       AND revision=OLD.revision
+       AND segment_id=OLD.segment_id;
+
     IF TG_OP = 'DELETE' THEN
         RETURN OLD;
     END IF;
