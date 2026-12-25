@@ -2528,7 +2528,7 @@
       "title": "feat(retrieval): add immutable index-generation lifecycle and reindexing (issue #612)",
       "phase": 17,
       "priority": 101,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0087",
         "VP-0089"
@@ -2541,7 +2541,9 @@
         "Retention/erasure invalidates or rebuilds affected generations deterministically.",
         "Rebuild and rollback tests prove no cross-generation contamination."
       ],
-      "evidence": [],
+      "evidence": [
+        "Implementation started on feat/issue-612-immutable-index-generations from the current main SHA. Plan: add immutable tenant-scoped generation identity and generation-scoped vectors; isolate build/validation from the active pointer; make activation/rollback transactional; invalidate affected generations on source erasure; add PostgreSQL/RLS lifecycle and cross-generation tests."
+      ],
       "blocked_reason": null
     },
     {
