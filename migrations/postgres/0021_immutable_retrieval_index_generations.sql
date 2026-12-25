@@ -207,6 +207,14 @@ BEGIN
 END;
 $$;
 
+DO $
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='voxpipe_app') THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON retrieval_index_generations, retrieval_index_generation_segments, retrieval_index_active_generations TO voxpipe_app';
+    END IF;
+END;
+$;
+
 CREATE TRIGGER invalidate_retrieval_generation_before_segment_delete
 BEFORE DELETE ON transcript_segments
 FOR EACH ROW EXECUTE FUNCTION voxpipe_invalidate_retrieval_generations_for_segment();
