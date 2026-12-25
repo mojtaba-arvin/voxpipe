@@ -15,7 +15,7 @@ Supported query parameters:
 
 The v1 conversation identifier is the stable transcript ID. Each transcript segment becomes a turn; overlapping segments for the same assigned speaker are coalesced, and overlapping cross-speaker turns receive a deterministic overlap group. All intervals are integer milliseconds and half-open.
 
-Pause annotations use a 300 ms minimum same-speaker gap. Global silence is a 300 ms or longer gap between consecutive turns. Response latency is available only for adjacent, assigned, different speakers, with no overlap, a clip duration of at least 1,000 ms, and a gap no greater than 10,000 ms. Unknown speakers, overlap and excessive gaps return unavailable states. Cross-speaker overlap is reported as a temporal fact only, never as proof of intent to interrupt.
+Pause annotations use a 300 ms minimum same-speaker gap. Global silence is a 300 ms or longer gap between consecutive turns. Response latency is available only for adjacent, assigned, different speakers, with no overlap, a clip duration of at least 1,000 ms, and a gap no greater than 10,000 ms. Unknown speakers, overlap and excessive gaps return unavailable states. Cross-speaker overlap is reported as a temporal fact only, never as proof of intent to interrupt. The overlap kind distinguishes simultaneous starts from a later speaker entering before the current turn ends; the latter is an interruption candidate, not an intent claim.
 
 Every annotation includes algorithm/version, immutable transcript revision, source turn/segment IDs and revision-bound evidence references. Successful reads are audited. Synthetic fixtures establish deterministic behavior only; they do not prove natural-conversation accuracy.
 

@@ -259,6 +259,7 @@ components:
         availability: {type: string, enum: [available, unavailable]}
         reason_code: {type: string}
         interpretation: {type: string}
+        overlap_kind: {type: string, enum: [simultaneous_speech, overlapping_entry]}
         source_turn_ids:
           type: array
           minItems: 1
