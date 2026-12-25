@@ -319,6 +319,9 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 		if left["start_ms"].(int64) != right["start_ms"].(int64) {
 			return left["start_ms"].(int64) < right["start_ms"].(int64)
 		}
+		if left["end_ms"].(int64) != right["end_ms"].(int64) {
+			return left["end_ms"].(int64) < right["end_ms"].(int64)
+		}
 		if left["annotation_type"].(string) != right["annotation_type"].(string) {
 			return left["annotation_type"].(string) < right["annotation_type"].(string)
 		}
