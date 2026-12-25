@@ -5,7 +5,7 @@
 Run the repository-owned synthetic conformance workload from the repository root:
 
 ```bash
-python -m voxpipe.speech.evaluation --commit "$(git rev-parse HEAD)" --output artifacts/speech-assessment-evaluation.json
+PYTHONPATH=src python -m voxpipe.speech.evaluation --commit "$(git rev-parse HEAD)" --output artifacts/speech-assessment-evaluation.json
 ```
 
 The command creates a deterministic run identity from the protocol version, feature algorithm version, commit SHA and fixed input manifest. Re-running the same commit in the same environment produces the same aggregate metrics. The environment is recorded separately so results from different machines are not presented as directly interchangeable.
