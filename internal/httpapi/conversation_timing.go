@@ -324,7 +324,7 @@ func (s *PostgresStore) GetConversationTimeline(ctx context.Context, tenantID, t
 		       seg.segment_id::text, seg.start_ms, seg.end_ms, seg.text, seg.speaker_id::text
 		FROM transcripts AS t
 		JOIN audio_assets AS a ON a.tenant_id=t.tenant_id AND a.asset_id=t.asset_id
-		JOIN transcript_segments AS seg
+		LEFT JOIN transcript_segments AS seg
 		  ON seg.tenant_id=t.tenant_id AND seg.transcript_id=t.transcript_id AND seg.revision=t.revision
 		WHERE t.tenant_id=$1::uuid AND t.transcript_id=$2::uuid
 		  AND t.revision=COALESCE($3::integer, (
@@ -338,22 +338,26 @@ func (s *PostgresStore) GetConversationTimeline(ctx context.Context, tenantID, t
 	var assetID, audioSHA string
 	var createdAt time.Time
 	var durationMS int64
+	foundTranscript := false
 	segments := make([]map[string]any, 0)
 	for rows.Next() {
-		var segmentID, text string
-		var startMS, endMS int64
+		var segmentID, text *string
+		var startMS, endMS *int64
 		var speakerID *string
 		if err := rows.Scan(&transcriptID, &selectedRevision, &assetID, &audioSHA, &createdAt,
 			&durationMS, &segmentID, &startMS, &endMS, &text, &speakerID); err != nil {
 			return nil, err
 		}
-		segments = append(segments, map[string]any{
-			"segment_id": segmentID, "start_ms": startMS, "end_ms": endMS,
-			"text": text, "speaker_id": speakerID,
-		})
+		foundTranscript = true
+		if segmentID != nil && startMS != nil && endMS != nil && text != nil {
+			segments = append(segments, map[string]any{
+				"segment_id": *segmentID, "start_ms": *startMS, "end_ms": *endMS,
+				"text": *text, "speaker_id": speakerID,
+			})
+		}
 	}
 	if err := rows.Err(); err != nil { return nil, err }
-	if len(segments) == 0 { return nil, ErrNotFound }
+	if !foundTranscript { return nil, ErrNotFound }
 	if durationMS < 1 { return nil, fmt.Errorf("source media duration is unavailable") }
 	turns := make([]*timelineTurn, 0, len(segments))
 	lastBySpeaker := map[string]*timelineTurn{}
