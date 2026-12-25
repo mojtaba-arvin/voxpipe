@@ -19,17 +19,26 @@ SPEAKER = "10000000-0000-4000-8000-000000000003"
 SEGMENT = "10000000-0000-4000-8000-000000000004"
 
 
-def _transcript(case: str, *, language: str, assigned: bool, aligned: bool) -> Transcript:
+def _transcript(case: str, *, language: str, assigned: bool, aligned: bool, duration_ms: int) -> Transcript:
     now = datetime(2026, 12, 25, tzinfo=timezone.utc)
-    words = (
-        TranscriptWord(100, 300, "one", 0.9),
-        TranscriptWord(500, 700, "two", 0.8),
-        TranscriptWord(900, 1100, "three", 0.7),
-    ) if aligned else ()
+    if aligned and duration_ms < 1100:
+        words = (
+            TranscriptWord(50, 100, "one", 0.9),
+            TranscriptWord(150, 200, "two", 0.8),
+            TranscriptWord(250, 300, "three", 0.7),
+        )
+    elif aligned:
+        words = (
+            TranscriptWord(100, 300, "one", 0.9),
+            TranscriptWord(500, 700, "two", 0.8),
+            TranscriptWord(900, 1100, "three", 0.7),
+        )
+    else:
+        words = ()
     segment = TranscriptSegment(
         segment_id=SEGMENT,
-        start_ms=100 if words else 0,
-        end_ms=1100 if words else 1000,
+        start_ms=words[0].start_ms if words else 0,
+        end_ms=words[-1].end_ms if words else min(1000, duration_ms),
         text="one two three" if words else "unavailable alignment fixture",
         speaker_id=SPEAKER if assigned else None,
         words=words,
@@ -57,7 +66,7 @@ def _cases() -> list[dict[str, Any]]:
     ]
     results = []
     for name, language, assigned, aligned, duration, quality in definitions:
-        transcript = _transcript(name, language=language, assigned=assigned, aligned=aligned)
+        transcript = _transcript(name, language=language, assigned=assigned, aligned=aligned, duration_ms=duration)
         results.append({
             "name": name,
             "language": language,
