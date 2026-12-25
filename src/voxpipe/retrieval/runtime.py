@@ -1,6 +1,8 @@
 """Configured local hybrid retrieval and idempotent transcript indexing."""
 from __future__ import annotations
 
+import hashlib
+import json
 from threading import RLock
 
 from voxpipe.ingestion.postgres import PostgresIngestionRepository
@@ -51,31 +53,58 @@ class LocalHybridRetrievalRuntime:
         segments = transcript.get("segments") or []
         if len(segments) > 5000:
             raise ValueError("transcript revision exceeds the 5000-segment indexing limit")
+        config_sha256 = hashlib.sha256(json.dumps({
+            "dimensions": 384,
+            "query_prefix": query_prefix,
+            "document_prefix": document_prefix,
+        }, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        generation = self.semantic.begin_generation(
+            tenant_id, transcript_id, selected_revision, config_sha256=config_sha256,
+        )
+        generation_id = generation["generation_id"]
+        if generation["state"] == "active":
+            return {
+                "transcript_id": transcript_id,
+                "revision": selected_revision,
+                "indexed_segments": generation["expected_segment_count"],
+                "generation_id": generation_id,
+                "model": self.model,
+                "model_version": self.model_version,
+            }
+
         indexed = 0
-        with self._model_lock:
-            for offset in range(0, len(segments), 64):
-                batch = segments[offset:offset + 64]
-                vectors = self.embeddings.embed_documents([segment["text"] for segment in batch])
-                if len(vectors) != len(batch):
-                    raise RuntimeError("local embedding model returned an incomplete batch")
-                for segment, embedding in zip(batch, vectors):
-                    candidate = SearchCandidate(
-                        transcript_id=transcript_id,
-                        revision=selected_revision,
-                        asset_id=asset_id,
-                        segment_id=str(segment["segment_id"]),
-                        start_ms=int(segment["start_ms"]),
-                        end_ms=int(segment["end_ms"]),
-                        text=segment["text"],
-                        language=language,
-                        speaker_id=str(segment["speaker_id"]) if segment.get("speaker_id") else None,
-                    )
-                    self.semantic.store_embedding(tenant_id, candidate, embedding)
-                    indexed += 1
+        try:
+            if generation["state"] == "building":
+                with self._model_lock:
+                    for offset in range(0, len(segments), 64):
+                        batch = segments[offset:offset + 64]
+                        vectors = self.embeddings.embed_documents([segment["text"] for segment in batch])
+                        if len(vectors) != len(batch):
+                            raise RuntimeError("local embedding model returned an incomplete batch")
+                        for segment, embedding in zip(batch, vectors):
+                            candidate = SearchCandidate(
+                                transcript_id=transcript_id,
+                                revision=selected_revision,
+                                asset_id=asset_id,
+                                segment_id=str(segment["segment_id"]),
+                                start_ms=int(segment["start_ms"]),
+                                end_ms=int(segment["end_ms"]),
+                                text=segment["text"],
+                                language=language,
+                                speaker_id=str(segment["speaker_id"]) if segment.get("speaker_id") else None,
+                            )
+                            self.semantic.store_embedding(tenant_id, generation_id, candidate, embedding)
+                            indexed += 1
+                self.semantic.validate_generation(tenant_id, generation_id)
+            self.semantic.activate_generation(tenant_id, generation_id)
+        except Exception:
+            self.semantic.fail_generation(tenant_id, generation_id)
+            raise
         return {
             "transcript_id": transcript_id,
             "revision": selected_revision,
-            "indexed_segments": indexed,
+            "indexed_segments": indexed or generation["expected_segment_count"],
+            "generation_id": generation_id,
             "model": self.model,
             "model_version": self.model_version,
         }
@@ -105,6 +134,7 @@ class LocalHybridRetrievalRuntime:
                 "revision": candidate.revision,
                 "asset_id": candidate.asset_id,
                 "segment_id": candidate.segment_id,
+                "generation_id": candidate.generation_id,
                 "start_ms": candidate.start_ms,
                 "end_ms": candidate.end_ms,
                 "text": candidate.text,
@@ -121,5 +151,6 @@ class LocalHybridRetrievalRuntime:
         return {
             "model": self.model,
             "model_version": self.model_version,
+            "generations": sorted({item["generation_id"] for item in items if item.get("generation_id")}),
             "items": items,
         }
