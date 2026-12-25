@@ -8,7 +8,8 @@ from typing import Any
 from voxpipe.speech.contracts import Transcript, validate_transcript
 
 ALGORITHM = "voxpipe.speech-assessment"
-ALGORITHM_VERSION = "1.0.0"
+ALGORITHM_VERSION = "1.2.0"
+ENGLISH_FILLERS = {"um", "uh", "erm", "er", "hmm"}
 
 
 def _union_duration(intervals: list[tuple[int, int]]) -> int:
@@ -44,7 +45,7 @@ def assess_speech_features(
     min_duration_ms: int = 1_000,
     min_pause_ms: int = 200,
 ) -> dict[str, Any]:
-    """Return descriptive timing features with explicit evidence and abstention."""
+    """Return descriptive timing features; unsupported language-specific scores abstain."""
     for name, value in (
         ("transcript_revision", transcript_revision),
         ("duration_ms", duration_ms),
@@ -65,10 +66,12 @@ def assess_speech_features(
     confidence_values = [word.confidence for word, _ in words if word.confidence is not None]
     confidence_coverage = len(confidence_values) / len(words) if words else 0.0
     confidence = (
-        sum(confidence_values) / len(confidence_values)
+        round(sum(confidence_values) / len(confidence_values), 6)
         if words and len(confidence_values) == len(words)
         else None
     )
+    provenance = transcript.provenance
+    confidence_state = "provider_reported_not_calibrated" if confidence is not None else "unavailable"
     base = {
         "schema_version": "1.0.0",
         "algorithm": ALGORITHM,
@@ -77,16 +80,37 @@ def assess_speech_features(
         "transcript_revision": transcript_revision,
         "asset_id": transcript.asset_id,
         "language": transcript.language,
+        "provider": provenance.provider,
+        "model": provenance.model,
+        "source_audio_sha256": provenance.audio_sha256,
+        "generated_at": provenance.generated_at.isoformat(),
         "duration_ms": duration_ms,
         "word_count": len(words),
         "audio_quality": audio_quality,
         "source_segment_ids": segment_ids,
         "confidence": confidence,
         "confidence_coverage": confidence_coverage,
+        "confidence_state": confidence_state,
+    }
+    configuration = {
+        "min_word_count": min_word_count,
+        "min_duration_ms": min_duration_ms,
+        "min_pause_ms": min_pause_ms,
+        "audio_quality_state": audio_quality,
+        "english_filler_lexicon_version": "en-filler-v1",
+        "repetition_gap_max_ms": 500,
     }
 
-    def feature(name: str, value: float | int | None, unit: str, derivation: str,
-                *, available: bool, reason: str | None = None) -> dict[str, Any]:
+    def feature(
+        name: str,
+        value: float | int | None,
+        unit: str,
+        derivation: str,
+        normalization: str,
+        *,
+        available: bool,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
         return {
             **base,
             "feature": name,
@@ -97,6 +121,8 @@ def assess_speech_features(
             "start_ms": 0,
             "end_ms": duration_ms,
             "derivation": derivation,
+            "normalization": normalization,
+            "feature_configuration": configuration,
         }
 
     enough_words = len(words) >= min_word_count
@@ -111,6 +137,13 @@ def assess_speech_features(
     )
     speaking_rate = len(words) * 60_000 / duration_ms if rate_available else None
     articulation_available = rate_available and aligned and active_ms > 0
+    articulation_reason = (
+        "LOW_AUDIO_QUALITY" if not acceptable else
+        "SHORT_CLIP" if not long_enough else
+        "WORD_ALIGNMENT_UNAVAILABLE" if not aligned else
+        "INSUFFICIENT_WORDS" if not enough_words else
+        "NO_ACTIVE_INTERVAL" if active_ms <= 0 else None
+    )
     articulation_rate = len(words) * 60_000 / active_ms if articulation_available else None
 
     pauses: list[int] = []
@@ -125,31 +158,110 @@ def assess_speech_features(
             if gap >= min_pause_ms:
                 pauses.append(gap)
 
-    pause_available = articulation_available
-    pause_reason = rate_reason or ("WORD_ALIGNMENT_UNAVAILABLE" if not aligned else None)
+    pause_available = articulation_available and bool(by_speaker)
+    pause_reason = (
+        "LOW_AUDIO_QUALITY" if not acceptable else
+        "SHORT_CLIP" if not long_enough else
+        "WORD_ALIGNMENT_UNAVAILABLE" if not aligned else
+        "INSUFFICIENT_WORDS" if not enough_words else
+        "SPEAKER_UNAVAILABLE" if not by_speaker else
+        "NO_ACTIVE_INTERVAL" if active_ms <= 0 else None
+    )
+    english_supported = transcript.language.lower() == "en" or transcript.language.lower().startswith("en-")
+    disfluency_available = rate_available and aligned and english_supported
+    disfluency_reason = (
+        "LOW_AUDIO_QUALITY" if not acceptable else
+        "SHORT_CLIP" if not long_enough else
+        "WORD_ALIGNMENT_UNAVAILABLE" if not aligned else
+        "INSUFFICIENT_WORDS" if not enough_words else
+        "UNSUPPORTED_LANGUAGE" if not english_supported else None
+    )
+    def normalize_token(value: str) -> str:
+        return value.lower().strip(".,!?;:\"'()[]{}")
+
+    filler_count = sum(
+        1 for word, _ in words if normalize_token(word.text) in ENGLISH_FILLERS
+    )
+    repetition_candidates = 0
+    for speaker_id in by_speaker:
+        ordered = sorted(
+            [(word.start_ms, word.end_ms, normalize_token(word.text))
+             for word, segment in words if segment.speaker_id == speaker_id],
+            key=lambda item: (item[0], item[1], item[2]),
+        )
+        for previous, current in zip(ordered, ordered[1:]):
+            if previous[2] and previous[2] == current[2] and 0 <= current[0] - previous[1] <= 500:
+                repetition_candidates += 1
+    repetition_available = disfluency_available and bool(by_speaker)
+    repetition_reason = disfluency_reason or ("SPEAKER_UNAVAILABLE" if not by_speaker else None)
+
     pause_features = [
-        feature("pause_count", len(pauses), "count",
-                f"Count same-speaker inter-word gaps >= {min_pause_ms} ms.",
-                available=pause_available, reason=pause_reason),
-        feature("pause_duration_median", int(median(pauses)) if pauses else 0, "ms",
-                "Median of same-speaker inter-word gaps meeting the minimum threshold.",
-                available=pause_available, reason=pause_reason),
-        feature("pause_duration_p95", _percentile_95(pauses), "ms",
-                "Nearest-rank p95 of same-speaker inter-word gaps meeting the minimum threshold.",
-                available=pause_available, reason=pause_reason),
+        feature(
+            "pause_count", len(pauses), "count",
+            f"Count same-speaker inter-word gaps >= {min_pause_ms} ms.",
+            "same_speaker_gap_count",
+            available=pause_available, reason=pause_reason,
+        ),
+        feature(
+            "pause_duration_median", int(median(pauses)) if pauses else 0, "ms",
+            "Median of same-speaker inter-word gaps meeting the minimum threshold.",
+            "milliseconds_without_scaling",
+            available=pause_available, reason=pause_reason,
+        ),
+        feature(
+            "pause_duration_p95", _percentile_95(pauses), "ms",
+            "Nearest-rank p95 of same-speaker inter-word gaps meeting the minimum threshold.",
+            "nearest_rank_p95_milliseconds",
+            available=pause_available, reason=pause_reason,
+        ),
     ]
     features = [
-        feature("speaking_rate", round(speaking_rate, 3) if speaking_rate is not None else None,
-                "words_per_minute", "Aligned transcript word count divided by full source duration.",
-                available=rate_available, reason=rate_reason),
-        feature("articulation_rate", round(articulation_rate, 3) if articulation_rate is not None else None,
-                "words_per_minute", "Aligned word count divided by the union of word-active intervals.",
-                available=articulation_available,
-                reason=rate_reason or ("WORD_ALIGNMENT_UNAVAILABLE" if not aligned or active_ms == 0 else None)),
+        feature(
+            "speaking_rate", round(speaking_rate, 3) if speaking_rate is not None else None,
+            "words_per_minute", "Aligned transcript word count divided by full source duration.",
+            "full_source_duration_minutes",
+            available=rate_available, reason=rate_reason,
+        ),
+        feature(
+            "articulation_rate", round(articulation_rate, 3) if articulation_rate is not None else None,
+            "words_per_minute", "Aligned word count divided by the union of word-active intervals.",
+            "union_of_word_active_intervals_minutes",
+            available=articulation_available, reason=articulation_reason,
+        ),
         *pause_features,
-        feature("pronunciation_evidence", None, "availability",
-                "Requires validated phonetic alignment and a language-specific scoring contract.",
-                available=False, reason="PHONETIC_EVIDENCE_UNAVAILABLE"),
+        feature(
+            "filler_count", filler_count, "count",
+            "Count English lexical fillers from the versioned en-filler-v1 inventory.",
+            "lexical_token_count", available=disfluency_available, reason=disfluency_reason,
+        ),
+        feature(
+            "filler_rate_per_minute", round(filler_count * 60_000 / duration_ms, 3), "fillers_per_minute",
+            "English filler count divided by full source duration.",
+            "full_source_duration_minutes", available=disfluency_available, reason=disfluency_reason,
+        ),
+        feature(
+            "repetition_candidate_count", repetition_candidates, "count",
+            "Count adjacent same-speaker repeated normalized tokens with a gap <= 500 ms; candidates are not intent or diagnosis.",
+            "same_speaker_adjacent_token_pairs", available=repetition_available, reason=repetition_reason,
+        ),
+        feature(
+            "pronunciation_evidence", None, "availability",
+            "Requires validated phonetic alignment and a declared language-specific scoring contract.",
+            "not_applicable",
+            available=False, reason="PHONETIC_ALIGNMENT_UNAVAILABLE",
+        ),
+        feature(
+            "disfluency_evidence", None, "availability",
+            "Supported English lexical filler and repetition-candidate measures are exposed separately; no composite score is produced.",
+            "not_applicable",
+            available=disfluency_available, reason=disfluency_reason,
+        ),
+        feature(
+            "prosodic_evidence", None, "availability",
+            "Requires declared language support and validated signal-quality/prosodic measurements.",
+            "not_applicable",
+            available=False, reason="ACOUSTIC_FEATURES_UNAVAILABLE",
+        ),
     ]
     return {
         "schema_version": "1.0.0",
@@ -159,6 +271,16 @@ def assess_speech_features(
         "transcript_revision": transcript_revision,
         "asset_id": transcript.asset_id,
         "language": transcript.language,
-        "input_profile": {"duration_ms": duration_ms, "word_count": len(words), "audio_quality": audio_quality},
+        "provider": provenance.provider,
+        "model": provenance.model,
+        "source_audio_sha256": provenance.audio_sha256,
+        "generated_at": provenance.generated_at.isoformat(),
+        "input_profile": {
+            "duration_ms": duration_ms,
+            "word_count": len(words),
+            "audio_quality": audio_quality,
+            "language_capability": "word-alignment-only",
+        },
+        "feature_configuration": configuration,
         "features": features,
     }

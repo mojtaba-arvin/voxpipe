@@ -1,0 +1,304 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:schema:speech-assessment:1.0.0",
+  "title": "VoxPipe Speech Assessment v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "algorithm",
+    "algorithm_version",
+    "transcript_id",
+    "transcript_revision",
+    "asset_id",
+    "language",
+    "provider",
+    "model",
+    "source_audio_sha256",
+    "generated_at",
+    "input_profile",
+    "feature_configuration",
+    "features"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "algorithm": {
+      "const": "voxpipe.speech-assessment"
+    },
+    "algorithm_version": {
+      "type": "string"
+    },
+    "transcript_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "transcript_revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "asset_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 35
+    },
+    "provider": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "model_version": {
+      "type": "string"
+    },
+    "source_audio_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "input_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "duration_ms",
+        "word_count",
+        "audio_quality",
+        "language_capability"
+      ],
+      "properties": {
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "word_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "audio_quality": {
+          "enum": [
+            "acceptable",
+            "low",
+            "unknown"
+          ]
+        },
+        "language_capability": {
+          "const": "word-alignment-only"
+        }
+      }
+    },
+    "feature_configuration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min_word_count",
+        "min_duration_ms",
+        "min_pause_ms",
+        "audio_quality_state"
+      ],
+      "properties": {
+        "min_word_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_duration_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_pause_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "audio_quality_state": {
+          "enum": [
+            "acceptable",
+            "low",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/feature"
+      }
+    }
+  },
+  "$defs": {
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feature",
+        "value",
+        "unit",
+        "availability",
+        "reason_code",
+        "start_ms",
+        "end_ms",
+        "derivation",
+        "normalization",
+        "feature_configuration",
+        "algorithm",
+        "algorithm_version",
+        "transcript_id",
+        "transcript_revision",
+        "asset_id",
+        "language",
+        "provider",
+        "model",
+        "source_audio_sha256",
+        "generated_at",
+        "duration_ms",
+        "word_count",
+        "audio_quality",
+        "source_segment_ids",
+        "confidence",
+        "confidence_coverage",
+        "confidence_state"
+      ],
+      "properties": {
+        "feature": {
+          "enum": [
+            "speaking_rate",
+            "articulation_rate",
+            "pause_count",
+            "pause_duration_median",
+            "pause_duration_p95",
+            "filler_count",
+            "filler_rate_per_minute",
+            "repetition_candidate_count",
+            "pronunciation_evidence",
+            "disfluency_evidence",
+            "prosodic_evidence"
+          ]
+        },
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "availability": {
+          "enum": [
+            "available",
+            "unavailable"
+          ]
+        },
+        "reason_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "derivation": {
+          "type": "string"
+        },
+        "normalization": {
+          "type": "string"
+        },
+        "feature_configuration": {
+          "type": "object"
+        },
+        "algorithm": {
+          "type": "string"
+        },
+        "algorithm_version": {
+          "type": "string"
+        },
+        "transcript_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "transcript_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "asset_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "language": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "model_version": {
+          "type": "string"
+        },
+        "source_audio_sha256": {
+          "type": "string"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "word_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "audio_quality": {
+          "enum": [
+            "acceptable",
+            "low",
+            "unknown"
+          ]
+        },
+        "source_segment_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidence_coverage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidence_state": {
+          "enum": [
+            "provider_reported_not_calibrated",
+            "unavailable"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,167 @@
+openapi: 3.1.0
+info:
+  title: VoxPipe Speech Assessment API
+  version: 1.0.0
+  description: Descriptive speech timing features tied to immutable transcript revisions; no universal proficiency score.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+paths:
+  /v1/transcripts/{transcript_id}/assessment:
+    get:
+      operationId: getTranscriptSpeechAssessment
+      summary: Get tenant-scoped speech timing features for a transcript revision
+      description: Requires transcript:read. Tenant identity is derived from the verified bearer principal. Language-specific pronunciation, disfluency and prosody features abstain until capabilities are declared and validated.
+      parameters:
+        - name: transcript_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: revision
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: feature
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [speaking_rate, articulation_rate, pause_count, pause_duration_median, pause_duration_p95, filler_count, filler_rate_per_minute, repetition_candidate_count, pronunciation_evidence, disfluency_evidence, prosodic_evidence]
+      responses:
+        '200':
+          description: Revision-bound assessment features and provenance
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SpeechAssessment'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  responses:
+    InvalidRequest:
+      description: Request validation failed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Forbidden:
+      description: Authenticated principal lacks transcript:read
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotFound:
+      description: Transcript revision does not exist in the authenticated tenant
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    InternalError:
+      description: Assessment read or audit failed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unavailable:
+      description: The configured store does not support assessment retrieval
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
+    SpeechAssessment:
+      type: object
+      additionalProperties: false
+      required: [schema_version, algorithm, algorithm_version, transcript_id, transcript_revision, asset_id, language, provider, model, source_audio_sha256, generated_at, input_profile, feature_configuration, features]
+      properties:
+        schema_version: {type: string, const: "1.0.0"}
+        algorithm: {type: string, const: voxpipe.speech-assessment}
+        algorithm_version: {type: string}
+        transcript_id: {type: string, format: uuid}
+        transcript_revision: {type: integer, minimum: 1}
+        asset_id: {type: string, format: uuid}
+        language: {type: string, minLength: 2, maxLength: 35}
+        provider: {type: string}
+        model: {type: string}
+        model_version: {type: string}
+        source_audio_sha256: {type: string, minLength: 64, maxLength: 64, pattern: '^[a-f0-9]+$'}
+        generated_at: {type: string, format: date-time}
+        input_profile:
+          type: object
+          additionalProperties: false
+          required: [duration_ms, word_count, audio_quality, language_capability]
+          properties:
+            duration_ms: {type: integer, minimum: 1}
+            word_count: {type: integer, minimum: 0}
+            audio_quality: {type: string, enum: [acceptable, low, unknown]}
+            language_capability: {type: string, const: word-alignment-only}
+        feature_configuration:
+          type: object
+          additionalProperties: false
+          required: [min_word_count, min_duration_ms, min_pause_ms, audio_quality_state]
+          properties:
+            min_word_count: {type: integer, minimum: 1}
+            min_duration_ms: {type: integer, minimum: 1}
+            min_pause_ms: {type: integer, minimum: 1}
+            audio_quality_state: {type: string, enum: [acceptable, low, unknown]}
+        features:
+          type: array
+          items: {$ref: '#/components/schemas/SpeechAssessmentFeature'}
+    SpeechAssessmentFeature:
+      type: object
+      additionalProperties: false
+      required: [feature, value, unit, availability, reason_code, start_ms, end_ms, derivation, normalization, feature_configuration, algorithm, algorithm_version, transcript_id, transcript_revision, asset_id, language, provider, model, source_audio_sha256, generated_at, duration_ms, word_count, audio_quality, source_segment_ids, confidence, confidence_coverage, confidence_state]
+      properties:
+        feature: {type: string, enum: [speaking_rate, articulation_rate, pause_count, pause_duration_median, pause_duration_p95, pronunciation_evidence, disfluency_evidence, prosodic_evidence]}
+        value: {type: [number, 'null']}
+        unit: {type: string}
+        availability: {type: string, enum: [available, unavailable]}
+        reason_code:
+          oneOf:
+            - {type: string}
+            - {type: 'null'}
+        start_ms: {type: integer, minimum: 0}
+        end_ms: {type: integer, minimum: 1}
+        derivation: {type: string}
+        normalization: {type: string}
+        feature_configuration: {type: object}
+        algorithm: {type: string}
+        algorithm_version: {type: string}
+        transcript_id: {type: string, format: uuid}
+        transcript_revision: {type: integer, minimum: 1}
+        asset_id: {type: string, format: uuid}
+        language: {type: string}
+        provider: {type: string}
+        model: {type: string}
+        model_version: {type: string}
+        source_audio_sha256: {type: string}
+        generated_at: {type: string, format: date-time}
+        duration_ms: {type: integer, minimum: 1}
+        word_count: {type: integer, minimum: 0}
+        audio_quality: {type: string, enum: [acceptable, low, unknown]}
+        source_segment_ids:
+          type: array
+          uniqueItems: true
+          items: {type: string, format: uuid}
+        confidence:
+          oneOf:
+            - {type: number, minimum: 0, maximum: 1}
+            - {type: 'null'}
+        confidence_coverage: {type: number, minimum: 0, maximum: 1}
+        confidence_state: {type: string, enum: [provider_reported_not_calibrated, unavailable]}
