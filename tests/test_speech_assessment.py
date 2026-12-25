@@ -44,6 +44,11 @@ class SpeechAssessmentTests(unittest.TestCase):
         self.assertEqual(features["pause_duration_median"]["value"], 350)
         self.assertEqual(features["pronunciation_evidence"]["availability"], "unavailable")
         self.assertEqual(result["transcript_revision"], 2)
+        self.assertEqual(result["provider"], "fixture")
+        self.assertEqual(result["model"], "synthetic")
+        self.assertEqual(result["source_audio_sha256"], "a" * 64)
+        self.assertEqual(features["speaking_rate"]["normalization"], "full_source_duration_minutes")
+        self.assertEqual(features["pronunciation_evidence"]["reason_code"], "LANGUAGE_CAPABILITY_NOT_DECLARED")
 
     def test_low_quality_audio_abstains_from_timing_scores(self):
         value = make_transcript([
@@ -73,8 +78,9 @@ class SpeechAssessmentTests(unittest.TestCase):
         )
         result = assess_speech_features(value, transcript_revision=1, duration_ms=2000)
         features = {item["feature"]: item for item in result["features"]}
-        self.assertEqual(features["articulation_rate"]["reason_code"], "INSUFFICIENT_WORDS")
-        self.assertEqual(features["pronunciation_evidence"]["reason_code"], "PHONETIC_EVIDENCE_UNAVAILABLE")
+        self.assertEqual(features["articulation_rate"]["reason_code"], "WORD_ALIGNMENT_UNAVAILABLE")
+        self.assertEqual(features["pause_count"]["reason_code"], "WORD_ALIGNMENT_UNAVAILABLE")
+        self.assertEqual(features["pronunciation_evidence"]["reason_code"], "LANGUAGE_CAPABILITY_NOT_DECLARED")
 
     def test_empty_silence_has_no_rate(self):
         now = datetime(2026, 12, 25, tzinfo=timezone.utc)
@@ -100,3 +106,29 @@ class SpeechAssessmentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_unassigned_speakers_abstain_from_pause_distribution(self):
+        now = datetime(2026, 12, 25, tzinfo=timezone.utc)
+        words = (
+            TranscriptWord(100, 300, "one"),
+            TranscriptWord(500, 700, "two"),
+            TranscriptWord(900, 1100, "three"),
+        )
+        segment = TranscriptSegment(
+            "00000000-0000-4000-8000-000000000004", 100, 1100,
+            "one two three", speaker_id=None, words=words,
+        )
+        value = Transcript(
+            transcript_id=TRANSCRIPT, asset_id=ASSET, language="xx",
+            text="one two three", segments=(segment,), speakers=(),
+            provenance=TranscriptProvenance("fixture", "synthetic", "a" * 64, now),
+            created_at=now,
+        )
+        result = assess_speech_features(value, transcript_revision=1, duration_ms=2000)
+        features = {item["feature"]: item for item in result["features"]}
+        self.assertEqual(features["speaking_rate"]["availability"], "available")
+        self.assertEqual(features["pause_count"]["availability"], "unavailable")
+        self.assertEqual(features["pause_count"]["reason_code"], "SPEAKER_UNAVAILABLE")
+        self.assertEqual(features["disfluency_evidence"]["availability"], "unavailable")
+        self.assertEqual(features["prosodic_evidence"]["availability"], "unavailable")
+        self.assertEqual(result["input_profile"]["language_capability"], "word-alignment-only")

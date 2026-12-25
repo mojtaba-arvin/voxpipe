@@ -2286,7 +2286,7 @@
       "title": "feat(conversation): deliver overlap-aware conversation timeline (issue #601)",
       "phase": 15,
       "priority": 90,
-      "status": "planned",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0089",
@@ -2300,7 +2300,9 @@
         "Synthetic fixtures cover overlap, interruption, silence, single-speaker and unknown-speaker cases.",
         "No emotion, intent or personality inference is implied by temporal annotations."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #648 merged at 31e41eb96fff453130344d884b8b8dffba7716c0; exact-head Validate repository and Runtime integration validation passed (runs 51843028809 and 51843028804)."
+      ],
       "blocked_reason": null
     },
     {
@@ -2463,7 +2465,7 @@
       "title": "feat(speech): expose measurable fluency and pronunciation features (issue #609)",
       "phase": 16,
       "priority": 98,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0097"
       ],
@@ -2474,7 +2476,9 @@
         "Feature outputs link to source intervals and immutable transcript revisions.",
         "Tests cover silence, noise, short clips, missing alignment and deterministic synthetic signals."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #649 opened for the tenant-scoped speech assessment API; exact-head CI and merge validation pending."
+      ],
       "blocked_reason": null
     },
     {
@@ -2501,7 +2505,7 @@
       "title": "feat(conversation): expose pause interruption and response-latency annotations (issue #611)",
       "phase": 15,
       "priority": 100,
-      "status": "planned",
+      "status": "done",
       "depends_on": [
         "VP-0097",
         "VP-0089"
@@ -2514,7 +2518,9 @@
         "Tenant authorization and evidence-navigation links are enforced on every query.",
         "No natural-conversation accuracy claim is made from synthetic fixtures alone."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #648 merged at 31e41eb96fff453130344d884b8b8dffba7716c0; exact-head Validate repository and Runtime integration validation passed (runs 51843028809 and 51843028804)."
+      ],
       "blocked_reason": null
     },
     {
