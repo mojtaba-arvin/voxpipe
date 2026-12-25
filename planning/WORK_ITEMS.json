@@ -2467,7 +2467,7 @@
       "title": "feat(speech): expose measurable fluency and pronunciation features (issue #609)",
       "phase": 16,
       "priority": 98,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0097"
       ],
@@ -2479,7 +2479,7 @@
         "Tests cover silence, noise, short clips, missing alignment and deterministic synthetic signals."
       ],
       "evidence": [
-        "PR #649 opened for the tenant-scoped speech assessment API; exact-head CI and merge validation pending."
+        "PR #649 merged into main at 8af5ce485c4586c4c65da2e76f5a3b397a05ca4c; post-merge repository validation run 51853744799 succeeded."
       ],
       "blocked_reason": null
     },
@@ -2488,7 +2488,7 @@
       "title": "test(speech): add assessment feature conformance and evidence protocol (issue #610)",
       "phase": 16,
       "priority": 99,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0098"
       ],
@@ -2500,7 +2500,7 @@
         "No human-labelled corpus is a release blocker unless separately approved and available."
       ],
       "evidence": [
-        "PR #650 contains the aggregate-only synthetic evaluation implementation, stacked on PR #649; execution remains planned until VP-0098 (#609) is merged and its dependency is complete."
+        "PR #650 contains the aggregate-only synthetic evaluation implementation and is reconciled to main after PR #649 merge; exact-head CI rerun is in progress."
       ],
       "blocked_reason": null
     },
