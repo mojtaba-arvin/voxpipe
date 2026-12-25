@@ -25,8 +25,8 @@ def render(data):
     lines.extend(["## Security and search boundaries","",
       "- Tenant identity comes from the authenticated principal; caller-supplied tenant IDs are forbidden.",
       "- Asset responses omit tenant identifiers and private storage/object references.",
-      "- search_assets performs metadata search only; search_transcripts performs lexical full-text search; search_hybrid_transcripts performs fused lexical/local-vector retrieval only when a pre-provisioned local model is explicitly configured.",
-      "- index_transcript idempotently indexes immutable transcript revisions under the dedicated transcript:index scope; model weights are never downloaded at runtime.",
+      "- search_assets performs metadata search only; search_transcripts performs lexical full-text search; search_hybrid_transcripts returns only active-generation-attributed fused lexical/local-vector results and includes generation IDs.",
+      "- index_transcript builds an isolated immutable generation, validates source/vector coverage, then atomically activates it under the dedicated transcript:index scope; failed builds leave the prior generation active and model weights are never downloaded at runtime.",
       "- MCP creates ingestion sessions; audio bytes are transferred separately through the authenticated HTTP upload API.",""])
     return "\n".join(lines)
 def main():
