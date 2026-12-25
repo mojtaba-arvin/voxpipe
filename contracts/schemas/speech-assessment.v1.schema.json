@@ -173,6 +173,9 @@
             "pause_count",
             "pause_duration_median",
             "pause_duration_p95",
+            "filler_count",
+            "filler_rate_per_minute",
+            "repetition_candidate_count",
             "pronunciation_evidence",
             "disfluency_evidence",
             "prosodic_evidence"
