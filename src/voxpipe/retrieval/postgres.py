@@ -107,8 +107,15 @@ class PostgresSemanticSearchAdapter:
                 "config_sha256": config_sha256,
             }, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
+            active = connection.execute(
+                """SELECT generation_id FROM retrieval_index_active_generations
+                   WHERE tenant_id=%s AND transcript_id=%s FOR UPDATE""",
+                (tenant, transcript),
+            ).fetchone()
+            active_id = str(active["generation_id"]) if active else None
             existing = connection.execute(
-                """SELECT generation_id, state, expected_segment_count, identity_sha256
+                """SELECT generation_id, state, expected_segment_count, identity_sha256,
+                          previous_generation_id
                    FROM retrieval_index_generations
                    WHERE tenant_id=%s AND transcript_id=%s AND revision=%s
                      AND identity_sha256=%s AND state IN ('building','validated','active')
@@ -116,19 +123,17 @@ class PostgresSemanticSearchAdapter:
                 (tenant, transcript, revision, identity),
             ).fetchone()
             if existing is not None:
-                return {
-                    "generation_id": str(existing["generation_id"]),
-                    "state": existing["state"],
-                    "expected_segment_count": existing["expected_segment_count"],
-                    "identity_sha256": existing["identity_sha256"],
-                    "reused": True,
-                }
-
-            active = connection.execute(
-                """SELECT generation_id FROM retrieval_index_active_generations
-                   WHERE tenant_id=%s AND transcript_id=%s FOR UPDATE""",
-                (tenant, transcript),
-            ).fetchone()
+                existing_id = str(existing["generation_id"])
+                existing_previous = str(existing["previous_generation_id"]) if existing["previous_generation_id"] else None
+                if ((existing["state"] == "active" and active_id == existing_id)
+                        or (existing["state"] in {"building", "validated"} and existing_previous == active_id)):
+                    return {
+                        "generation_id": existing_id,
+                        "state": existing["state"],
+                        "expected_segment_count": existing["expected_segment_count"],
+                        "identity_sha256": existing["identity_sha256"],
+                        "reused": True,
+                    }
             generation_id = str(uuid4())
             connection.execute(
                 """INSERT INTO retrieval_index_generations
@@ -402,7 +407,7 @@ class PostgresSemanticSearchAdapter:
                 raise LookupError("index generation was not found")
             transcript = str(row["transcript_id"])
             self._lock(connection, tenant, transcript)
-            if row["state"] in {"erased", "invalidated", "failed"}:
+            if row["state"] in {"erased", "invalidated", "failed", "retired"}:
                 return {"generation_id": generation, "state": row["state"], "idempotent": True}
             if row["state"] == "building":
                 raise ValueError("a building generation must be completed or failed, not retired")
