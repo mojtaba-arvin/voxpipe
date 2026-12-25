@@ -160,3 +160,21 @@ func TestConversationTimingDerivationAbstainsForOverlapAndUnknownSpeaker(t *test
 	}
 	if !found { t.Fatal("expected unavailable response-latency annotation") }
 }
+
+func TestConversationTimingAnnotationsReturnsEmptyForSilentTranscript(t *testing.T) {
+	server, memory, tenantID, token := testServer(t)
+	fixture := conversationTimingFixture()
+	fixture["turns"] = []map[string]any{}
+	server.store = &conversationTimingTestStore{
+		memoryStore: memory, tenantID: tenantID, timeline: fixture,
+	}
+	response := request(server.Handler(), http.MethodGet,
+		"/v1/transcripts/"+timingTranscript+"/timing-annotations", token, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("silent transcript should return an empty result: %d %s", response.Code, response.Body.String())
+	}
+	body := decodeResponse(t, response)
+	if body["total"] != float64(0) || len(body["items"].([]any)) != 0 {
+		t.Fatalf("silent transcript returned fabricated annotations: %#v", body)
+	}
+}
