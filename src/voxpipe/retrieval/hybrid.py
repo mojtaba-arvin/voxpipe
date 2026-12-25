@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol, Sequence
 from uuid import UUID
 
@@ -24,6 +24,7 @@ class SearchCandidate:
     text: str
     language: str
     speaker_id: str | None = None
+    generation_id: str | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         for field in ("transcript_id", "asset_id", "segment_id"):
@@ -93,6 +94,7 @@ def _candidate(value: SearchCandidate | dict) -> SearchCandidate:
         asset_id=str(value["asset_id"]), segment_id=str(value["segment_id"]),
         start_ms=value["start_ms"], end_ms=value["end_ms"], text=value["text"],
         language=value["language"], speaker_id=str(value["speaker_id"]) if value.get("speaker_id") is not None else None,
+        generation_id=str(value["generation_id"]) if value.get("generation_id") is not None else None,
     )
 
 
@@ -129,7 +131,10 @@ def reciprocal_rank_fusion(
             existing = candidates.get(key)
             if existing is not None and existing != candidate:
                 raise ValueError("retrieval backends disagree on immutable candidate provenance")
-            candidates[key] = candidate
+            if existing is not None and existing.generation_id is None and candidate.generation_id is not None:
+                candidates[key] = candidate
+            else:
+                candidates[key] = existing or candidate
             ranks.setdefault(key, {})[source] = rank
 
     hits = []
