@@ -208,6 +208,8 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 			"end_ms": end,
 			"duration_ms": end - start,
 			"unit": "ms",
+			"confidence": nil,
+			"confidence_state": "not_calibrated",
 			"algorithm": "voxpipe.conversation-timing",
 			"algorithm_version": "1.0.0",
 			"transcript_id": transcriptID,
@@ -241,6 +243,7 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 			if end-start >= 300 {
 				add("pause", start, end, []map[string]any{previous, current}, map[string]any{
 					"speaker_id": speaker, "availability": "available",
+					"derivation": "same-speaker gap between consecutive turns >= 300 ms",
 				})
 			}
 		}
@@ -250,7 +253,8 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 		gapStart, gapEnd := previous["end_ms"].(int64), current["start_ms"].(int64)
 		if gapEnd-gapStart >= 300 {
 			add("silence", gapStart, gapEnd, []map[string]any{previous, current},
-				map[string]any{"availability": "available"})
+				map[string]any{"availability": "available", "interpretation": "transcript_gap_proxy",
+					"derivation": "gap between consecutive transcript turns >= 300 ms; not frame-level VAD"})
 		}
 	}
 	for i, left := range turns {
@@ -271,6 +275,7 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 						"availability": "available",
 						"interpretation": "temporal_overlap_only",
 						"overlap_kind": overlapKind,
+						"derivation": "intersection of overlapping turns from different assigned speakers",
 					})
 			}
 		}
@@ -283,7 +288,8 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 			start := previous["end_ms"].(int64)
 			end := maxInt64(start, current["start_ms"].(int64))
 			add("response_latency", start, end, []map[string]any{previous, current},
-				map[string]any{"availability": "unavailable", "reason_code": "SPEAKER_UNAVAILABLE"})
+				map[string]any{"availability": "unavailable", "reason_code": "SPEAKER_UNAVAILABLE",
+					"derivation": "requires adjacent turns with two assigned, different speakers"})
 			continue
 		}
 		if previousSpeaker == currentSpeaker {
@@ -292,16 +298,20 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 		start, end := previous["end_ms"].(int64), current["start_ms"].(int64)
 		if end < start {
 			add("response_latency", end, start, []map[string]any{previous, current},
-				map[string]any{"availability": "unavailable", "reason_code": "OVERLAPPING_TURNS"})
+				map[string]any{"availability": "unavailable", "reason_code": "OVERLAPPING_TURNS",
+					"derivation": "response latency is undefined for overlapping adjacent turns"})
 		} else if timelineDuration, _ := timeline["duration_ms"].(int64); timelineDuration < 1_000 {
 			add("response_latency", start, end, []map[string]any{previous, current},
-				map[string]any{"availability": "unavailable", "reason_code": "SHORT_CLIP"})
+				map[string]any{"availability": "unavailable", "reason_code": "SHORT_CLIP",
+					"derivation": "response latency requires a source clip of at least 1,000 ms"})
 		} else if end-start > 10_000 {
 			add("response_latency", start, end, []map[string]any{previous, current},
-				map[string]any{"availability": "unavailable", "reason_code": "GAP_EXCEEDS_BOUND"})
+				map[string]any{"availability": "unavailable", "reason_code": "GAP_EXCEEDS_BOUND",
+					"derivation": "response latency is bounded to 10,000 ms"})
 		} else {
 			add("response_latency", start, end, []map[string]any{previous, current},
-				map[string]any{"availability": "available", "speaker_ids": []string{previousSpeaker, currentSpeaker}})
+				map[string]any{"availability": "available", "speaker_ids": []string{previousSpeaker, currentSpeaker},
+				"derivation": "gap from previous turn end to immediately following different-speaker turn start"})
 		}
 	}
 	sort.Slice(annotations, func(i, j int) bool {
