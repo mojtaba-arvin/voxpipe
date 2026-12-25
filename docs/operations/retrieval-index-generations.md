@@ -54,11 +54,11 @@ PYTHONPATH=src python scripts/manage_retrieval_generation.py --action retire --t
 PYTHONPATH=src python scripts/manage_retrieval_generation.py --action erase --tenant "$TENANT_ID" --generation "$GENERATION_ID"
 ```
 
-- `validate` is read/verification-only except that a changed source snapshot transitions the generation to `invalidated`.
+- `validate` is verification-only except that a changed source snapshot or incomplete previously validated vector set transitions the generation to `invalidated`. The selected generation's provider/model/version must match the operator environment.
 - `activate` accepts only a validated generation whose recorded predecessor is still active.
-- `rollback` takes the generation being rolled back and restores its recorded previous generation after source revalidation.
-- `retire` removes the active pointer if it references the selected generation.
-- `erase` removes only derived vectors for that generation and retains an `erased` lifecycle record. It does not delete source transcripts or audio.
+- `rollback` takes the generation being rolled back and restores its recorded previous generation after source revalidation. Set the environment's provider/model/version to the previous generation's profile before invoking it.
+- `retire` removes the active pointer if it references the selected generation; provider/model/version must match the selected generation.
+- `erase` removes only derived vectors for that generation and retains an `erased` lifecycle record. It also removes any matching legacy vectors. It does not delete source transcripts or audio; provider/model/version must match the selected generation.
 - Model-version cleanup is tenant-scoped and erases matching generations; source erasure remains governed by the existing retention workflow.
 
 ## Query and evidence boundary
