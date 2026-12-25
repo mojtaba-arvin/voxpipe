@@ -65,7 +65,7 @@ def assess_speech_features(
     confidence_values = [word.confidence for word, _ in words if word.confidence is not None]
     confidence_coverage = len(confidence_values) / len(words) if words else 0.0
     confidence = (
-        sum(confidence_values) / len(confidence_values)
+        round(sum(confidence_values) / len(confidence_values), 6)
         if words and len(confidence_values) == len(words)
         else None
     )

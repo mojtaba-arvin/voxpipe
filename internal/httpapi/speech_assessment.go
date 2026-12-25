@@ -137,7 +137,7 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	confidenceState := "unavailable"
 	if len(words) > 0 { confidenceCoverage = float64(confidenceCount)/float64(len(words)) }
 	if len(words) > 0 && confidenceCount == len(words) {
-		confidence = confidenceTotal/float64(confidenceCount)
+		confidence = math.Round((confidenceTotal/float64(confidenceCount))*1_000_000)/1_000_000
 		confidenceState = "provider_reported_not_calibrated"
 	}
 	base := map[string]any{
