@@ -27,19 +27,19 @@ class SearchCandidate:
     generation_id: str | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
-        for field in ("transcript_id", "asset_id", "segment_id"):
+        for name in ("transcript_id", "asset_id", "segment_id"):
             try:
-                UUID(getattr(self, field))
+                object.__setattr__(self, name, str(UUID(getattr(self, name))))
             except (ValueError, TypeError, AttributeError):
-                raise ValueError(f"{field} must be a UUID") from None
+                raise ValueError(f"{name} must be a UUID") from None
         if self.speaker_id is not None:
             try:
-                UUID(self.speaker_id)
+                object.__setattr__(self, "speaker_id", str(UUID(self.speaker_id)))
             except (ValueError, TypeError, AttributeError):
                 raise ValueError("speaker_id must be a UUID or null") from None
         if self.generation_id is not None:
             try:
-                UUID(self.generation_id)
+                object.__setattr__(self, "generation_id", str(UUID(self.generation_id)))
             except (ValueError, TypeError, AttributeError):
                 raise ValueError("generation_id must be a UUID or null") from None
         if not isinstance(self.revision, int) or isinstance(self.revision, bool) or self.revision < 1:
