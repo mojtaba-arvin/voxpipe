@@ -19,8 +19,19 @@ class MCPExternalClientTests(unittest.TestCase):
                               {"jsonrpc":"2.0","method":"notifications/initialized"},
                               {"jsonrpc":"2.0","id":2,"method":"tools/list"}])
         self.assertEqual(result[0]["result"]["serverInfo"]["name"],"voxpipe")
+        self.assertEqual(result[0]["result"]["serverInfo"]["version"],"1.3.0")
         self.assertEqual({x["name"] for x in result[1]["result"]["tools"]},
                          {"create_ingestion","get_ingestion_status","get_asset","search_assets","search_transcripts","search_hybrid_transcripts","index_transcript"})
+    def test_retrieval_output_contract_exposes_generation_provenance(self):
+        hybrid = next(tool for tool in self.server.contract["tools"] if tool["name"] == "search_hybrid_transcripts")
+        hybrid_output = hybrid["outputSchema"]
+        self.assertIn("generations", hybrid_output["required"])
+        self.assertIn("generation_id", hybrid_output["properties"]["items"]["items"]["required"])
+        self.assertEqual(hybrid_output["properties"]["generations"]["items"]["format"], "uuid")
+        index = next(tool for tool in self.server.contract["tools"] if tool["name"] == "index_transcript")
+        self.assertIn("generation_id", index["outputSchema"]["required"])
+        self.assertEqual(index["outputSchema"]["properties"]["generation_id"]["format"], "uuid")
+
     def test_external_agent_ingestion_lifecycle(self):
         session="11111111-1111-4111-8111-111111111111"
         result=self.exchange([
