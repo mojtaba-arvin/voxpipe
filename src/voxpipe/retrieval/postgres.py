@@ -402,7 +402,12 @@ class PostgresSemanticSearchAdapter:
                    WHERE tenant_id=%s AND transcript_id=%s FOR UPDATE""",
                 (tenant, transcript),
             ).fetchone()
-            if current is None or str(current["generation_id"]) != generation:
+            current_id = str(current["generation_id"]) if current else None
+            previous_state = target["state"]
+            if current_id == previous and row["state"] == "retired" and previous_state == "active":
+                return {"generation_id": previous, "state": "active",
+                        "rolled_back_from": generation, "idempotent": True}
+            if current_id != generation:
                 raise ValueError("rollback is allowed only for the currently active generation")
             if current:
                 connection.execute(
@@ -474,6 +479,15 @@ class PostgresSemanticSearchAdapter:
                 raise LookupError("index generation was not found")
             transcript = str(identity["transcript_id"])
             self._lock(connection, tenant, transcript)
+            current = connection.execute(
+                """SELECT state FROM retrieval_index_generations
+                   WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
+                (tenant, generation),
+            ).fetchone()
+            if current is None:
+                raise LookupError("index generation was not found")
+            if current["state"] == "erased":
+                return {"generation_id": generation, "state": "erased", "idempotent": True}
             connection.execute(
                 """DELETE FROM retrieval_index_active_generations
                    WHERE tenant_id=%s AND transcript_id=%s AND generation_id=%s""",
@@ -490,7 +504,7 @@ class PostgresSemanticSearchAdapter:
                    WHERE tenant_id=%s AND generation_id=%s""",
                 (tenant, generation),
             )
-        return {"generation_id": generation, "state": "erased"}
+        return {"generation_id": generation, "state": "erased", "idempotent": False}
 
     def fail_generation(self, tenant_id: str, generation_id: str, *, error_code: str = "BUILD_FAILED") -> None:
         tenant = self._uuid(tenant_id, "tenant_id")
