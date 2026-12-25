@@ -135,8 +135,10 @@ def assess_speech_features(
     speaking_rate = len(words) * 60_000 / duration_ms if rate_available else None
     articulation_available = rate_available and aligned and active_ms > 0
     articulation_reason = (
-        rate_reason if not rate_available else
+        "LOW_AUDIO_QUALITY" if not acceptable else
+        "SHORT_CLIP" if not long_enough else
         "WORD_ALIGNMENT_UNAVAILABLE" if not aligned else
+        "INSUFFICIENT_WORDS" if not enough_words else
         "NO_ACTIVE_INTERVAL" if active_ms <= 0 else None
     )
     articulation_rate = len(words) * 60_000 / active_ms if articulation_available else None
@@ -155,8 +157,10 @@ def assess_speech_features(
 
     pause_available = articulation_available and bool(by_speaker)
     pause_reason = (
-        rate_reason if not rate_available else
+        "LOW_AUDIO_QUALITY" if not acceptable else
+        "SHORT_CLIP" if not long_enough else
         "WORD_ALIGNMENT_UNAVAILABLE" if not aligned else
+        "INSUFFICIENT_WORDS" if not enough_words else
         "SPEAKER_UNAVAILABLE" if not by_speaker else
         "NO_ACTIVE_INTERVAL" if active_ms <= 0 else None
     )
