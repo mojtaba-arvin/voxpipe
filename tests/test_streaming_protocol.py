@@ -83,7 +83,7 @@ class StreamingProtocolTests(unittest.TestCase):
 
     def test_limits_are_bounded(self):
         with self.assertRaises(StreamingProtocolError):
-            StreamingLimits(max_chunk_bytes=MAX_INT := 2_000_000)
+            StreamingLimits(max_chunk_bytes=2_000_000)
 
 
 if __name__ == "__main__":
