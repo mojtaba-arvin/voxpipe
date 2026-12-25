@@ -449,3 +449,137 @@ func (s *PostgresStore) GetConversationTimeline(ctx context.Context, tenantID, t
 }
 
 var _ ConversationTimelineStore = (*PostgresStore)(nil)
+
+func (s *Server) getConversationTimeline(w http.ResponseWriter, r *http.Request) {
+	principal, ok := s.principal(w, r, scopeTranscriptRead)
+	if !ok {
+		return
+	}
+	transcriptID := r.PathValue("transcript_id")
+	if !isUUID(transcriptID) {
+		writeError(w, http.StatusBadRequest, "INVALID_TRANSCRIPT_ID", "transcript_id must be a UUID")
+		return
+	}
+	transcriptID = strings.ToLower(transcriptID)
+	query := r.URL.Query()
+	allowed := map[string]bool{
+		"revision": true, "speaker_id": true, "start_ms": true, "end_ms": true,
+		"limit": true, "offset": true,
+	}
+	for key, values := range query {
+		if !allowed[key] || len(values) != 1 {
+			writeError(w, http.StatusBadRequest, "INVALID_TIMELINE_FILTER", "Timeline filters are invalid")
+			return
+		}
+	}
+	var revision *int
+	if values, exists := query["revision"]; exists {
+		value, err := strconv.Atoi(values[0])
+		if err != nil || value < 1 {
+			writeError(w, http.StatusBadRequest, "INVALID_REVISION", "revision must be a positive integer")
+			return
+		}
+		revision = &value
+	}
+	speakerID := query.Get("speaker_id")
+	if speakerID != "" && !isUUID(speakerID) {
+		writeError(w, http.StatusBadRequest, "INVALID_SPEAKER_ID", "speaker_id must be a UUID")
+		return
+	}
+	if speakerID != "" { speakerID = strings.ToLower(speakerID) }
+	var startMS, endMS *int64
+	if values, exists := query["start_ms"]; exists {
+		value, err := strconv.ParseInt(values[0], 10, 64)
+		if err != nil || value < 0 {
+			writeError(w, http.StatusBadRequest, "INVALID_START_MS", "start_ms must be a non-negative integer")
+			return
+		}
+		startMS = &value
+	}
+	if values, exists := query["end_ms"]; exists {
+		value, err := strconv.ParseInt(values[0], 10, 64)
+		if err != nil || value < 1 {
+			writeError(w, http.StatusBadRequest, "INVALID_END_MS", "end_ms must be a positive integer")
+			return
+		}
+		endMS = &value
+	}
+	if startMS != nil && endMS != nil && *endMS <= *startMS {
+		writeError(w, http.StatusBadRequest, "INVALID_TIME_RANGE", "end_ms must be greater than start_ms")
+		return
+	}
+	limit, err := parseBoundedQueryInt(query, "limit", 100, 1, 500)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_LIMIT", "limit must be between 1 and 500")
+		return
+	}
+	offset, err := parseBoundedQueryInt(query, "offset", 0, 0, 10000)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_OFFSET", "offset must be between 0 and 10000")
+		return
+	}
+	store, supported := s.store.(ConversationTimelineStore)
+	if !supported {
+		writeError(w, http.StatusServiceUnavailable, "TIMELINE_NOT_AVAILABLE", "Conversation timeline is not enabled by this store")
+		return
+	}
+	timeline, err := store.GetConversationTimeline(r.Context(), principal.TenantID, transcriptID, revision)
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "TRANSCRIPT_NOT_FOUND", "Transcript revision was not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "TIMELINE_UNAVAILABLE", "Conversation timeline could not be loaded")
+		return
+	}
+	turns, _ := timeline["turns"].([]map[string]any)
+	filtered := make([]map[string]any, 0, len(turns))
+	revisionValue, _ := timeline["transcript_revision"].(int)
+	for _, turn := range turns {
+		speaker, _ := turn["speaker_id"].(string)
+		if speakerID != "" && speaker != speakerID { continue }
+		turnStart, _ := turn["start_ms"].(int64)
+		turnEnd, _ := turn["end_ms"].(int64)
+		if startMS != nil && turnEnd <= *startMS { continue }
+		if endMS != nil && turnStart >= *endMS { continue }
+		value := map[string]any{
+			"turn_id": turn["turn_id"], "start_ms": turnStart, "end_ms": turnEnd,
+			"speaker_id": turn["speaker_id"], "speaker_state": turn["speaker_state"],
+			"source_segment_ids": turn["source_segment_ids"], "overlap_group_id": turn["overlap_group_id"],
+		}
+		segmentIDs, _ := turn["source_segment_ids"].([]string)
+		texts, _ := turn["_source_segment_texts"].(map[string]string)
+		references := make([]map[string]any, 0, len(segmentIDs))
+		for _, segmentID := range segmentIDs {
+			if reference := evidenceReferenceForSegment(transcriptID, revisionValue, segmentID, texts[segmentID], 0); reference != nil {
+				references = append(references, reference)
+			}
+		}
+		value["evidence_references"] = references
+		filtered = append(filtered, value)
+	}
+	total := len(filtered)
+	if offset >= total {
+		filtered = []map[string]any{}
+	} else {
+		stop := offset + limit
+		if stop > total { stop = total }
+		filtered = filtered[offset:stop]
+	}
+	if err := s.store.RecordAuditEvent(r.Context(), principal.TenantID, "", "", "conversation.timeline.read", "succeeded", "", map[string]any{"revision": revisionValue}); err != nil {
+		writeError(w, http.StatusInternalServerError, "AUDIT_UNAVAILABLE", "The conversation timeline read could not be audited")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"schema_version": timeline["schema_version"],
+		"conversation_id": timeline["conversation_id"],
+		"asset_id": timeline["asset_id"],
+		"transcript_id": timeline["transcript_id"],
+		"transcript_revision": revisionValue,
+		"duration_ms": timeline["duration_ms"],
+		"turns": filtered,
+		"provenance": timeline["provenance"],
+		"created_at": timeline["created_at"],
+		"pagination": map[string]any{"limit": limit, "offset": offset, "total": total},
+	})
+}
