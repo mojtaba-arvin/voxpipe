@@ -54,18 +54,17 @@ class PostgresSemanticSearchAdapter:
 
     @staticmethod
     def _snapshot(segments: list[dict]) -> str:
-        manifest = [
-            {
-                "segment_id": str(row["segment_id"]),
-                "start_ms": int(row["start_ms"]),
-                "end_ms": int(row["end_ms"]),
-                "speaker_id": str(row["speaker_id"]) if row.get("speaker_id") else None,
-                "text_sha256": hashlib.sha256(row["text"].encode("utf-8")).hexdigest(),
-            }
+        manifest = "\n".join(
+            ":".join((
+                str(row["segment_id"]),
+                str(int(row["start_ms"])),
+                str(int(row["end_ms"])),
+                str(row["speaker_id"]) if row.get("speaker_id") else "",
+                hashlib.sha256(row["text"].encode("utf-8")).hexdigest(),
+            ))
             for row in segments
-        ]
-        payload = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        )
+        return hashlib.sha256(manifest.encode("utf-8")).hexdigest()
 
     @staticmethod
     def _lock(connection, tenant_id: str, transcript_id: str) -> None:
