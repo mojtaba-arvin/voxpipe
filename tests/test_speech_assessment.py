@@ -80,7 +80,7 @@ class SpeechAssessmentTests(unittest.TestCase):
         features = {item["feature"]: item for item in result["features"]}
         self.assertEqual(features["articulation_rate"]["reason_code"], "WORD_ALIGNMENT_UNAVAILABLE")
         self.assertEqual(features["pause_count"]["reason_code"], "WORD_ALIGNMENT_UNAVAILABLE")
-        self.assertEqual(features["pronunciation_evidence"]["reason_code"], "PHONETIC_EVIDENCE_UNAVAILABLE")
+        self.assertEqual(features["pronunciation_evidence"]["reason_code"], "LANGUAGE_CAPABILITY_NOT_DECLARED")
 
     def test_empty_silence_has_no_rate(self):
         now = datetime(2026, 12, 25, tzinfo=timezone.utc)
