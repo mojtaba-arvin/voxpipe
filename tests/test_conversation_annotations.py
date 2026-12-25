@@ -75,9 +75,43 @@ class ConversationTimingAnnotationTests(unittest.TestCase):
         overlap = next(item for item in annotations if item["annotation_type"] == "overlap")
         self.assertEqual((overlap["start_ms"], overlap["end_ms"]), (1500, 2500))
         self.assertEqual(overlap["interpretation"], "temporal_overlap_only")
+        self.assertEqual(overlap["overlap_kind"], "overlapping_entry")
         response = next(item for item in annotations if item["annotation_type"] == "response_latency")
         self.assertEqual(response["availability"], "unavailable")
         self.assertEqual(response["reason_code"], "OVERLAPPING_TURNS")
+
+    def test_global_silence_is_distinct_from_speaker_pause(self):
+        value = make_timeline([
+            make_turn(TURN_A, SEGMENT_A, 0, 1000, SPEAKER_A),
+            make_turn(TURN_B, SEGMENT_B, 2000, 2600, SPEAKER_B),
+        ])
+        annotations = derive_timing_annotations(value)
+        silence = next(item for item in annotations if item["annotation_type"] == "silence")
+        self.assertEqual((silence["start_ms"], silence["end_ms"]), (1000, 2000))
+        self.assertEqual(silence["duration_ms"], 1000)
+
+    def test_single_speaker_pause_has_no_response_latency(self):
+        value = make_timeline([
+            make_turn(TURN_A, SEGMENT_A, 0, 1000, SPEAKER_A),
+            make_turn(TURN_B, SEGMENT_B, 1600, 2200, SPEAKER_A),
+        ])
+        annotations = derive_timing_annotations(value)
+        self.assertTrue(any(item["annotation_type"] == "pause" for item in annotations))
+        self.assertTrue(any(item["annotation_type"] == "silence" for item in annotations))
+        self.assertFalse(any(item["annotation_type"] == "response_latency" for item in annotations))
+
+    def test_short_clip_abstains_from_response_latency(self):
+        value = make_timeline([
+            make_turn(TURN_A, SEGMENT_A, 0, 200, SPEAKER_A),
+            make_turn(TURN_B, SEGMENT_B, 300, 400, SPEAKER_B),
+        ])
+        value["duration_ms"] = 500
+        response = next(
+            item for item in derive_timing_annotations(value)
+            if item["annotation_type"] == "response_latency"
+        )
+        self.assertEqual(response["availability"], "unavailable")
+        self.assertEqual(response["reason_code"], "SHORT_CLIP")
 
     def test_unknown_speaker_abstains(self):
         value = make_timeline([

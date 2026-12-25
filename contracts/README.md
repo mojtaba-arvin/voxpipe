@@ -50,6 +50,7 @@ Structured claims are not accepted on schema validity alone. The application mus
 
 ## HTTP Consumer API
 
-- `openapi/ingestion.v1.yaml`: canonical OpenAPI 3.1 contract for the versioned authenticated Consumer API (including ingestion, durable job status, tenant-safe metadata/search, optional hybrid retrieval, operational aggregates, and health probes).
+- `openapi/ingestion.v1.yaml`: canonical OpenAPI 3.1 contract for ingestion, durable job status, tenant-safe metadata/search, optional hybrid retrieval, operational aggregates, and health probes.
+- `openapi/conversation.v1.yaml`: authenticated conversation timeline and timing-annotation endpoints, with revision-bound evidence references, bounded filters and pagination.
 - `examples/consumer-api.md`: end-to-end independent-consumer example for create, upload, finalize, and status polling.
 - The API derives tenant identity from the verified bearer principal. Public response schemas do not expose private storage references or tenant IDs.
