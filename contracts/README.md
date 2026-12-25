@@ -42,6 +42,7 @@ Terminal states are `completed`, `failed`, `cancelled`, and `expired`. A termina
 
 
 - `schemas/transcript.v1.schema.json` — canonical provider-neutral transcript, timing, speaker, confidence, and provenance contract.
+- `schemas/conversation-timeline.v1.schema.json` — revision-bound, overlap-aware conversation turns with explicit unknown-speaker and overlap-group semantics.
 
 - `schemas/structured-intelligence.v1.schema.json` — typed entity, event, topic, relation, and action-item claims with exact segment character evidence and extractor provenance.
 
