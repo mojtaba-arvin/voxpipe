@@ -22,11 +22,11 @@ type fakeHybridRetrieval struct {
 
 func (f *fakeHybridRetrieval) Search(_ context.Context, tenant string, request HybridSearchRequest) (map[string]any, error) {
 	f.tenant, f.search = tenant, request
-	return map[string]any{"model": "test-local", "model_version": "sha256:test", "items": []any{}}, nil
+	return map[string]any{"model": "test-local", "model_version": "sha256:test", "generations": []any{}, "items": []any{}}, nil
 }
 func (f *fakeHybridRetrieval) IndexTranscript(_ context.Context, tenant, transcript string, revision *int) (map[string]any, error) {
 	f.indexTenant, f.indexTranscript, f.indexRevision = tenant, transcript, revision
-	return map[string]any{"transcript_id": transcript, "revision": 1, "indexed_segments": 3}, nil
+	return map[string]any{"transcript_id": transcript, "revision": 1, "indexed_segments": 3, "generation_id": "55555555-5555-4555-8555-555555555555"}, nil
 }
 
 func retrievalTestServer(t *testing.T, scopes string) (*Server, string, string) {
@@ -103,7 +103,7 @@ func TestLocalRetrievalClientForwardsInternalIdentityAndMapsServiceErrors(t *tes
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil { t.Fatal(err) }
 		tenant, _ = payload["tenant_id"].(string)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"items":[],"model":"local","model_version":"sha256:abc"}`))
+		_, _ = w.Write([]byte(`{"items":[],"model":"local","model_version":"sha256:abc","generations":[]}`))
 	}))
 	defer server.Close()
 	client, err := NewLocalRetrievalClient(server.URL, strings.Repeat("s", 32))
