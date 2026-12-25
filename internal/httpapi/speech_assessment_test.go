@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"testing"
 	"time"
@@ -63,7 +64,8 @@ func TestTranscriptAssessmentEndpointReturnsEvidenceBoundFeatures(t *testing.T) 
 	if item["feature"] != "speaking_rate" || item["value"] != float64(60) || item["normalization"] != "full_source_duration_minutes" {
 		t.Fatalf("unexpected speaking rate: %#v", item)
 	}
-	if item["confidence_state"] != "provider_reported_not_calibrated" || item["confidence"] != float64(0.8) {
+	confidence, _ := item["confidence"].(float64)
+	if item["confidence_state"] != "provider_reported_not_calibrated" || math.Abs(confidence-0.8) > 1e-9 {
 		t.Fatalf("provider confidence was not labelled: %#v", item)
 	}
 	if len(memory.auditEvents) != 1 || memory.auditEvents[0]["event_type"] != "speech.assessment.read" {
