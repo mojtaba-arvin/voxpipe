@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -211,6 +213,47 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
         repeated = self.adapter.rollback_generation(self.tenant, replacement)
         self.assertTrue(repeated["idempotent"])
         self.assertEqual(repeated["generation_id"], previous)
+
+    def test_concurrent_activation_has_one_winner_and_no_cross_generation_visibility(self):
+        previous = self.build_generation()
+        candidates = (self.candidate_a, self.candidate_b)
+        generations = [
+            self.adapter.begin_generation(
+                self.tenant, self.transcript, 1, config_sha256="3" * 64
+            ),
+            self.adapter.begin_generation(
+                self.tenant, self.transcript, 1, config_sha256="4" * 64
+            ),
+        ]
+        for generation in generations:
+            for candidate, vector in zip(candidates, (self.vector(1, 0), self.vector(0, 1))):
+                self.adapter.store_embedding(
+                    self.tenant, generation["generation_id"], candidate, vector
+                )
+            self.adapter.validate_generation(self.tenant, generation["generation_id"])
+
+        barrier = Barrier(2)
+
+        def activate(generation):
+            barrier.wait(timeout=5)
+            try:
+                return self.adapter.activate_generation(self.tenant, generation["generation_id"])
+            except ValueError:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(activate, generations))
+        winners = [outcome for outcome in outcomes if outcome is not None]
+        self.assertEqual(len(winners), 1)
+        active_ids = {item.generation_id for item in self.search()}
+        self.assertEqual(active_ids, {winners[0]["generation_id"]})
+        states = [
+            self.adapter.generation_state(self.tenant, generation["generation_id"])["state"]
+            for generation in generations
+        ]
+        self.assertEqual(states.count("active"), 1)
+        self.assertEqual(states.count("validated"), 1)
+        self.assertNotIn(previous, active_ids)
 
     def test_source_asset_erasure_invalidates_active_generation(self):
         generation_id = self.build_generation()
