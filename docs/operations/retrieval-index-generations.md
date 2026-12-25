@@ -32,10 +32,10 @@ Deleting or changing a source segment invalidates all generations that reference
 The optional retrieval profile must already be configured with a pre-provisioned local model. No model is downloaded by this command.
 
 ```bash
-PYTHONPATH=src python scripts/manage_retrieval_generation.py \\
-  --action build \\
-  --tenant "$TENANT_ID" \\
-  --transcript "$TRANSCRIPT_ID" \\
+PYTHONPATH=src python scripts/manage_retrieval_generation.py \
+  --action build \
+  --tenant "$TENANT_ID" \
+  --transcript "$TRANSCRIPT_ID" \
   --revision 3
 ```
 
