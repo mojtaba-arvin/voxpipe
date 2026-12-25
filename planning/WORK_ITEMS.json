@@ -2486,7 +2486,7 @@
       "title": "test(speech): add assessment feature conformance and evidence protocol (issue #610)",
       "phase": 16,
       "priority": 99,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0098"
       ],
@@ -2497,7 +2497,9 @@
         "Unsupported features/languages are reported as unavailable, not scored.",
         "No human-labelled corpus is a release blocker unless separately approved and available."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #650 opened as a stacked change on PR #649; aggregate-only synthetic evaluation protocol and conformance tests are awaiting exact-head CI."
+      ],
       "blocked_reason": null
     },
     {
