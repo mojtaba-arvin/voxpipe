@@ -10,6 +10,7 @@ ASSET = "00000000-0000-0000-0000-000000000002"
 SEGMENT_A = "00000000-0000-0000-0000-000000000003"
 SEGMENT_B = "00000000-0000-0000-0000-000000000004"
 SEGMENT_C = "00000000-0000-0000-0000-000000000005"
+GENERATION = "00000000-0000-0000-0000-000000000006"
 
 
 def candidate(segment_id, start_ms, text):
@@ -25,6 +26,16 @@ class HybridRetrievalTests(unittest.TestCase):
         self.assertEqual(hits[0].semantic_rank, 2)
         self.assertEqual(hits[1].lexical_rank, 2)
         self.assertEqual(hits[1].semantic_rank, 1)
+
+    def test_fusion_preserves_generation_provenance_from_semantic_backend(self):
+        a = candidate(SEGMENT_A, 0, "متن")
+        indexed = SearchCandidate(
+            TRANSCRIPT, 1, ASSET, SEGMENT_A, 0, 1000, "متن", "fa-IR",
+            generation_id=GENERATION,
+        )
+        hits = reciprocal_rank_fusion([a], [indexed])
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].candidate.generation_id, GENERATION)
 
     def test_fusion_deduplicates_within_each_backend_and_limits_results(self):
         a = candidate(SEGMENT_A, 0, "متن")
@@ -76,7 +87,10 @@ class HybridRetrievalTests(unittest.TestCase):
         class Semantic:
             def search_similar(self, tenant_id, embedding, *, filters, limit):
                 self.call = (tenant_id, embedding, filters, limit)
-                return (b, a)
+                return (
+                    SearchCandidate(TRANSCRIPT, 1, ASSET, SEGMENT_B, 1000, 2000, "بودجه", "fa-IR", generation_id=GENERATION),
+                    SearchCandidate(TRANSCRIPT, 1, ASSET, SEGMENT_A, 0, 1000, "جلسه", "fa-IR", generation_id=GENERATION),
+                )
         lexical, embeddings, semantic = Lexical(), Embeddings(), Semantic()
         filters = RetrievalFilters("authenticated-tenant", transcript_id=TRANSCRIPT,
             asset_id=ASSET, revision=1, language="fa-IR", start_ms=0, end_ms=3000)
@@ -94,6 +108,19 @@ class HybridRetrievalTests(unittest.TestCase):
         self.assertEqual(reference["segment_id"], SEGMENT_A)
         self.assertEqual(reference["quote"], hits[0].candidate.text)
         self.assertEqual(reference["end_char"], len(hits[0].candidate.text))
+
+    def test_service_does_not_return_lexical_only_rows_without_active_generation(self):
+        class Lexical:
+            def search_transcript_segments(self, *args, **kwargs):
+                return [candidate(SEGMENT_A, 0, "جلسه")]
+        class Embeddings:
+            def embed_query(self, text):
+                return Embedding("local", "v1", 1, (1.0,))
+        class Semantic:
+            def search_similar(self, *args, **kwargs):
+                return ()
+        service = HybridRetrievalService(lexical=Lexical(), embeddings=Embeddings(), semantic=Semantic())
+        self.assertEqual(service.search("جلسه", filters=RetrievalFilters("tenant")), ())
 
     def test_service_rejects_missing_authenticated_scope_and_invalid_query(self):
         class Noop:
