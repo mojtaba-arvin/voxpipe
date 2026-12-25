@@ -619,6 +619,7 @@ class PostgresSemanticSearchAdapter:
                     AND a.generation_id=e.generation_id
                    JOIN retrieval_index_generations AS g
                      ON g.tenant_id=e.tenant_id AND g.generation_id=e.generation_id
+                    AND g.transcript_id=e.transcript_id AND g.revision=e.revision
                     AND g.state='active' AND g.embedding_provider=%s
                     AND g.embedding_model=%s AND g.embedding_version=%s
                    JOIN transcript_segments AS s
