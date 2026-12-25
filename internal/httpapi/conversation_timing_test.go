@@ -159,6 +159,11 @@ func TestConversationTimingDerivationAbstainsForOverlapAndUnknownSpeaker(t *test
 		}
 	}
 	if !found { t.Fatal("expected unavailable response-latency annotation") }
+	for _, item := range annotations {
+		if item["annotation_type"] == "overlap" && item["overlap_kind"] != "overlapping_entry" {
+			t.Fatalf("later overlapping speaker entry must be identified without claiming intent: %#v", item)
+		}
+	}
 }
 
 func TestConversationTimingAnnotationsReturnsEmptyForSilentTranscript(t *testing.T) {
@@ -250,4 +255,26 @@ func TestConversationTimingAnnotationsReportsSilenceAndShortClipAbstention(t *te
 		}
 	}
 	t.Fatal("expected response-latency abstention for short clip")
+}
+
+func TestConversationTimingSingleSpeakerProducesPauseButNoResponseLatency(t *testing.T) {
+	value := conversationTimingFixture()
+	turns := value["turns"].([]map[string]any)
+	turns[1]["speaker_id"] = timingSpeakerA
+	turns[1]["start_ms"], turns[1]["end_ms"] = int64(1600), int64(2200)
+	annotations := deriveConversationTimingAnnotations(value)
+	hasPause, hasSilence, hasResponse := false, false, false
+	for _, item := range annotations {
+		switch item["annotation_type"] {
+		case "pause":
+			hasPause = true
+		case "silence":
+			hasSilence = true
+		case "response_latency":
+			hasResponse = true
+		}
+	}
+	if !hasPause || !hasSilence || hasResponse {
+		t.Fatalf("single-speaker timing semantics are incorrect: %#v", annotations)
+	}
 }
