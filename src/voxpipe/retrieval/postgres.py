@@ -370,8 +370,8 @@ class PostgresSemanticSearchAdapter:
                    WHERE tenant_id=%s AND transcript_id=%s FOR UPDATE""",
                 (tenant, transcript),
             ).fetchone()
-            if current and str(current["generation_id"]) != generation:
-                raise ValueError("active generation changed; rollback target is stale")
+            if current is None or str(current["generation_id"]) != generation:
+                raise ValueError("rollback is allowed only for the currently active generation")
             if current:
                 connection.execute(
                     """UPDATE retrieval_index_generations
