@@ -268,7 +268,7 @@ class PostgresSemanticSearchAdapter:
         generation = self._uuid(generation_id, "generation_id")
         with self._tenant_connection(tenant) as connection:
             row = connection.execute(
-                """SELECT state, embedding_provider, embedding_model, embedding_version
+                """SELECT transcript_id, revision, state, embedding_provider, embedding_model, embedding_version
                    FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
@@ -533,6 +533,13 @@ class PostgresSemanticSearchAdapter:
                    WHERE tenant_id=%s AND generation_id=%s""",
                 (tenant, generation),
             )
+            if self.provider == "local-sentence-transformers":
+                connection.execute(
+                    """DELETE FROM transcript_segment_embeddings
+                       WHERE tenant_id=%s AND transcript_id=%s AND revision=%s
+                         AND embedding_model=%s AND embedding_version=%s""",
+                    (tenant, str(current["transcript_id"]), current["revision"], self.model, self.model_version),
+                )
         return {"generation_id": generation, "state": "erased", "idempotent": False}
 
     def fail_generation(self, tenant_id: str, generation_id: str, *, error_code: str = "BUILD_FAILED") -> None:
