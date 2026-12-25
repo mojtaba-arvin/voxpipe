@@ -850,6 +850,61 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /v1/transcripts/{transcript_id}/conversation-timeline:
+    get:
+      operationId: getConversationTimeline
+      summary: Get a paginated, tenant-scoped conversation timeline
+      description: Requires transcript:read. Tenant identity is derived from the verified bearer principal. V1 uses the stable transcript ID as the conversation ID.
+      parameters:
+        - name: transcript_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: revision
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: speaker_id
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: start_ms
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0}
+        - name: end_ms
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 500, default: 100}
+        - name: offset
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 10000, default: 0}
+      responses:
+        '200':
+          description: Paginated timeline turns with revision-bound evidence references
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationTimelineResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          description: Timeline read or audit failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v1/transcripts/{transcript_id}/timing-annotations:
     get:
       operationId: getConversationTimingAnnotations
@@ -895,62 +950,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConversationTimingAnnotations'
-        '400':
-          $ref: '#/components/responses/InvalidRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          description: Timeline read or audit failed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-
-  /v1/transcripts/{transcript_id}/conversation-timeline:
-    get:
-      operationId: getConversationTimeline
-      summary: Get a paginated, tenant-scoped conversation timeline
-      description: Requires transcript:read. Tenant identity is derived from the verified bearer principal. V1 uses the stable transcript ID as the conversation ID.
-      parameters:
-        - name: transcript_id
-          in: path
-          required: true
-          schema: {type: string, format: uuid}
-        - name: revision
-          in: query
-          required: false
-          schema: {type: integer, minimum: 1}
-        - name: speaker_id
-          in: query
-          required: false
-          schema: {type: string, format: uuid}
-        - name: start_ms
-          in: query
-          required: false
-          schema: {type: integer, minimum: 0}
-        - name: end_ms
-          in: query
-          required: false
-          schema: {type: integer, minimum: 1}
-        - name: limit
-          in: query
-          required: false
-          schema: {type: integer, minimum: 1, maximum: 500, default: 100}
-        - name: offset
-          in: query
-          required: false
-          schema: {type: integer, minimum: 0, maximum: 10000, default: 0}
-      responses:
-        '200':
-          description: Paginated timeline turns with revision-bound evidence references
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConversationTimelineResponse'
         '400':
           $ref: '#/components/responses/InvalidRequest'
         '401':
@@ -1710,58 +1709,7 @@ components:
           properties:
             algorithm: {type: string}
             algorithm_version: {type: string}
-            source_audio_sha256: {type: string, pattern: '^[a-f0-9]{64}      type: object
-      additionalProperties: false
-      required: [schema_version, transcript_id, transcript_revision, algorithm, algorithm_version, items, limit, offset, total]
-      properties:
-        schema_version: {type: string, const: "1.0.0"}
-        transcript_id: {type: string, format: uuid}
-        transcript_revision: {type: integer, minimum: 1}
-        algorithm: {type: string, const: voxpipe.conversation-timing}
-        algorithm_version: {type: string, minLength: 1, maxLength: 128}
-        limit: {type: integer, minimum: 1, maximum: 100}
-        offset: {type: integer, minimum: 0, maximum: 10000}
-        total: {type: integer, minimum: 0}
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/ConversationTimingAnnotation'
-    ConversationTimingAnnotation:
-      type: object
-      additionalProperties: false
-      required: [annotation_id, annotation_type, start_ms, end_ms, duration_ms, unit, algorithm, algorithm_version, transcript_id, transcript_revision, source_turn_ids, source_segment_ids, evidence_references]
-      properties:
-        annotation_id: {type: string, minLength: 1, maxLength: 512}
-        annotation_type: {type: string, enum: [pause, overlap, response_latency]}
-        start_ms: {type: integer, minimum: 0}
-        end_ms: {type: integer, minimum: 0}
-        duration_ms: {type: integer, minimum: 0}
-        unit: {type: string, const: ms}
-        algorithm: {type: string}
-        algorithm_version: {type: string}
-        transcript_id: {type: string, format: uuid}
-        transcript_revision: {type: integer, minimum: 1}
-        speaker_id: {type: string, format: uuid}
-        speaker_ids:
-          type: array
-          items: {type: string, format: uuid}
-        availability: {type: string, enum: [available, unavailable]}
-        reason_code: {type: string}
-        interpretation: {type: string}
-        source_turn_ids:
-          type: array
-          minItems: 1
-          items: {type: string, format: uuid}
-        source_segment_ids:
-          type: array
-          minItems: 1
-          items: {type: string, format: uuid}
-        evidence_references:
-          type: array
-          items:
-            $ref: '#/components/schemas/EvidenceReference'
-    Error:
-      type: object
+            source_audio_sha256: {type: string, minLength: 64, maxLength: 64, pattern: '^[a-f0-9]+      type: object
       additionalProperties: false
       required: [code, message]
       properties:
@@ -1969,7 +1917,7 @@ components:
     ConversationTimingAnnotation:
       type: object
       additionalProperties: false
-      required: [annotation_id, annotation_type, start_ms, end_ms, duration_ms, unit, algorithm, algorithm_version, transcript_id, transcript_revision, source_turn_ids, source_segment_ids, evidence_references]
+      required: [annotation_id, annotation_type, start_ms, end_ms, duration_ms, unit, algorithm, algorithm_version, transcript_id, transcript_revision, source_turn_ids, source_segment_ids, evidence_references, availability]
       properties:
         annotation_id: {type: string, minLength: 1, maxLength: 512}
         annotation_type: {type: string, enum: [pause, overlap, response_latency]}
