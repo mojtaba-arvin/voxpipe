@@ -196,15 +196,17 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	feature:=func(name string,value any,unit,derivation,normalization string,available bool,reason string)map[string]any{
 		var out any=value
 		if !available { out=nil }
-		return map[string]any{
+		result := map[string]any{
 			"feature":name,"value":out,"unit":unit,
 			"availability":map[bool]string{true:"available",false:"unavailable"}[available],
 			"reason_code":nilIfEmpty(reason),"start_ms":int64(0),"end_ms":durationMS,
 			"derivation":derivation,"normalization":normalization,
 			"feature_configuration":configuration,
-			"confidence":confidence,"confidence_coverage":confidenceCoverage,
-			"confidence_state":confidenceState,"source_segment_ids":segmentIDs,
 		}
+		for key, item := range base { result[key] = item }
+		result["confidence_coverage"] = confidenceCoverage
+		result["confidence_state"] = confidenceState
+		return result
 	}
 	features:=[]map[string]any{
 		feature("speaking_rate",math.Round(speakingRate*1000)/1000,"words_per_minute",
@@ -275,9 +277,11 @@ func (s *PostgresStore) GetTranscriptAssessment(ctx context.Context, tenantID, t
 		if segmentID!=nil&&startMS!=nil&&endMS!=nil&&wordText!=nil{
 			var conf any
 			if confidence!=nil{conf=*confidence}
+			var speaker any
+			if speakerID!=nil{speaker=*speakerID}
 			words=append(words,map[string]any{
 				"segment_id":*segmentID,"start_ms":*startMS,"end_ms":*endMS,
-				"text":*wordText,"confidence":conf,"speaker_id":speakerID,
+				"text":*wordText,"confidence":conf,"speaker_id":speaker,
 			})
 		}
 	}
