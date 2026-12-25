@@ -37,6 +37,11 @@ class SearchCandidate:
                 UUID(self.speaker_id)
             except (ValueError, TypeError, AttributeError):
                 raise ValueError("speaker_id must be a UUID or null") from None
+        if self.generation_id is not None:
+            try:
+                UUID(self.generation_id)
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("generation_id must be a UUID or null") from None
         if not isinstance(self.revision, int) or isinstance(self.revision, bool) or self.revision < 1:
             raise ValueError("revision must be a positive integer")
         if (not isinstance(self.start_ms, int) or isinstance(self.start_ms, bool) or self.start_ms < 0
