@@ -293,6 +293,11 @@ class PostgresSemanticSearchAdapter:
                            WHERE tenant_id=%s AND generation_id=%s""",
                         (tenant, generation),
                     )
+                    connection.execute(
+                        """DELETE FROM retrieval_index_generation_segments
+                           WHERE tenant_id=%s AND generation_id=%s""",
+                        (tenant, generation),
+                    )
                 raise
             next_state = "validated" if row["state"] == "building" else row["state"]
             connection.execute(
