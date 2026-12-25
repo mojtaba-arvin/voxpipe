@@ -68,7 +68,7 @@ func TestConversationTimingAnnotationsEndpointPaginatesAndAudits(t *testing.T) {
 		memoryStore: memory, tenantID: tenantID, timeline: conversationTimingFixture(),
 	}
 	response := request(server.Handler(), http.MethodGet,
-		"/v1/transcripts/"+timingTranscript+"/timing-annotations?revision=3&limit=1&offset=0",
+		"/v1/transcripts/"+timingTranscript+"/timing-annotations?revision=3&type=response_latency&limit=1&offset=0",
 		token, nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("timing annotations failed: %d %s", response.Code, response.Body.String())
@@ -223,4 +223,31 @@ func TestConversationTimelineEndpointSupportsSpeakerAndTimeFilters(t *testing.T)
 	if len(turns) != 1 || turns[0].(map[string]any)["speaker_id"] != timingSpeakerB {
 		t.Fatalf("speaker/time filters failed: %#v", body)
 	}
+}
+
+func TestConversationTimingAnnotationsReportsSilenceAndShortClipAbstention(t *testing.T) {
+	value := conversationTimingFixture()
+	annotations := deriveConversationTimingAnnotations(value)
+	var silence map[string]any
+	for _, item := range annotations {
+		if item["annotation_type"] == "silence" { silence = item }
+	}
+	if silence == nil || silence["duration_ms"] != int64(1000) {
+		t.Fatalf("global silence interval missing: %#v", annotations)
+	}
+
+	value["duration_ms"] = int64(500)
+	turns := value["turns"].([]map[string]any)
+	turns[0]["start_ms"], turns[0]["end_ms"] = int64(0), int64(200)
+	turns[1]["start_ms"], turns[1]["end_ms"] = int64(300), int64(400)
+	annotations = deriveConversationTimingAnnotations(value)
+	for _, item := range annotations {
+		if item["annotation_type"] == "response_latency" {
+			if item["availability"] != "unavailable" || item["reason_code"] != "SHORT_CLIP" {
+				t.Fatalf("short clip must abstain: %#v", item)
+			}
+			return
+		}
+	}
+	t.Fatal("expected response-latency abstention for short clip")
 }
