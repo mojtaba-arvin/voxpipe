@@ -273,10 +273,15 @@ class PostgresSemanticSearchAdapter:
             try:
                 verified = self._verify_generation(connection, tenant, generation)
             except ValueError as exc:
-                if "snapshot" in str(exc):
+                if "snapshot" in str(exc) or row["state"] in {"validated", "active", "retired"}:
                     connection.execute(
                         """UPDATE retrieval_index_generations
                            SET state='invalidated', retired_at=coalesce(retired_at, now()), updated_at=now()
+                           WHERE tenant_id=%s AND generation_id=%s""",
+                        (tenant, generation),
+                    )
+                    connection.execute(
+                        """DELETE FROM retrieval_index_active_generations
                            WHERE tenant_id=%s AND generation_id=%s""",
                         (tenant, generation),
                     )
