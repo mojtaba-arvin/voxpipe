@@ -88,7 +88,21 @@ def derive_timing_annotations(
                 add(
                     "pause", previous["end_ms"], current["start_ms"], [previous, current],
                     speaker_id=speaker_id, availability="available",
+                    derivation="same-speaker gap between consecutive turns >= 300 ms",
                 )
+
+    # Global silence is distinct from a same-speaker pause. V1 uses transcript
+    # gaps as a proxy because frame-level VAD intervals are not persisted.
+    for previous, current in zip(turns, turns[1:]):
+        gap_start = previous["end_ms"]
+        gap_end = current["start_ms"]
+        if gap_end - gap_start >= 300:
+            add(
+                "silence", gap_start, gap_end, [previous, current],
+                availability="available",
+                interpretation="transcript_gap_proxy",
+                derivation="gap between consecutive transcript turns >= 300 ms; not frame-level VAD",
+            )
 
     # Overlap is observable; timing alone cannot establish intent to interrupt.
     for index, left in enumerate(turns):
@@ -122,6 +136,7 @@ def derive_timing_annotations(
                 "response_latency", previous["end_ms"],
                 max(previous["end_ms"], current["start_ms"]), [previous, current],
                 availability="unavailable", reason_code="SPEAKER_UNAVAILABLE",
+                derivation="requires adjacent turns with two assigned, different speakers",
             )
             continue
         if previous["speaker_id"] == current["speaker_id"]:
@@ -130,6 +145,7 @@ def derive_timing_annotations(
             add(
                 "response_latency", current["start_ms"], previous["end_ms"], [previous, current],
                 availability="unavailable", reason_code="OVERLAPPING_TURNS",
+                derivation="response latency is undefined for overlapping adjacent turns",
             )
             continue
         latency = current["start_ms"] - previous["end_ms"]
@@ -148,6 +164,7 @@ def derive_timing_annotations(
             add(
                 "response_latency", previous["end_ms"], current["start_ms"], [previous, current],
                 availability="unavailable", reason_code="GAP_EXCEEDS_BOUND",
+                derivation="response latency is bounded to 10,000 ms",
             )
             continue
         add(
