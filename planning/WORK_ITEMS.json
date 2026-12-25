@@ -2662,7 +2662,7 @@
       "title": "feat(streaming): define versioned real-time session and chunk protocol (issue #618)",
       "phase": 20,
       "priority": 107,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2675,7 +2675,9 @@
         "Reconnect behavior cannot silently duplicate or lose transcript segments.",
         "Chunk size, duration and concurrent-session limits are explicit."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with versioned session/chunk schemas, deterministic sequencing, duplicate handling, partial/final events and terminal state transitions; authenticated session persistence, transport integration and resource-release integration remain."
+      ],
       "blocked_reason": null
     },
     {
