@@ -588,7 +588,7 @@
     },
     {
       "name": "search_hybrid_transcripts",
-      "description": "Search transcript segments with authenticated lexical and local-vector retrieval, deterministic rank fusion, and source/time/speaker filters.",
+      "description": "Search transcript segments with authenticated lexical and local-vector retrieval, deterministic rank fusion, source/time/speaker filters, and active-generation provenance.",
       "scope": "transcript:read",
       "method": "POST",
       "path": "/v1/retrieval/hybrid-search",
@@ -747,11 +747,11 @@
     },
     {
       "name": "index_transcript",
-      "description": "Idempotently index one immutable transcript revision with the deployment-configured local embedding model.",
+      "description": "Build, validate and atomically activate an immutable generation for one transcript revision using the deployment-configured local embedding model.",
       "scope": "transcript:index",
       "method": "POST",
       "path": "/v1/transcripts/{transcript_id}/index",
-      "retry": "Idempotent upsert by tenant, transcript revision, segment, model and model version.",
+      "retry": "Idempotent generation build keyed by tenant/source snapshot/provider/model version/schema and indexing configuration.",
       "errors": [
         {
           "code": "INVALID_RETRIEVAL_REQUEST",
