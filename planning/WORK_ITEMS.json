@@ -2310,7 +2310,7 @@
       "title": "feat(speech): expose measurable speech-assessment evidence (issue #602)",
       "phase": 16,
       "priority": 91,
-      "status": "planned",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0021",
@@ -2323,7 +2323,9 @@
         "Feature outputs retain transcript/audio revision provenance.",
         "Tests cover noise, silence, short clips, language limitations and deterministic synthetic signals."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #649 and PR #650 merged; exact-head CI and main post-merge runtime validation 51857201245 plus repository validation 51857201281 succeeded. Parent issue #602 closed as completed."
+      ],
       "blocked_reason": null
     },
     {
@@ -2553,7 +2555,7 @@
       "title": "feat(retrieval): add evidence-aware entity filters and secure hybrid ranking (issue #613)",
       "phase": 17,
       "priority": 102,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0087",
         "VP-0089"
@@ -2566,7 +2568,9 @@
         "Cross-tenant negative tests cover query, cache, index and evidence expansion paths.",
         "Semantic-provider absence does not break lexical fallback."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with webhook destination/security primitives; subscription lifecycle and durable delivery integration remain."
+      ],
       "blocked_reason": null
     },
     {
