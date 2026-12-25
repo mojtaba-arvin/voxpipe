@@ -13,7 +13,7 @@ All values are integer milliseconds relative to the source audio and use half-op
 - **Overlap:** the intersection of two overlapping turns from different assigned speakers. It is labelled temporal-overlap-only, not as an intentional interruption. A later overlapping entry is distinguished from simultaneous starts as an interruption candidate only.
 - **Response latency:** the gap from the end of one turn to the start of the immediately following turn by a different assigned speaker. A result is available only when the turns do not overlap and the gap is at most 10,000 ms. Unknown speakers, overlap, clips shorter than 1,000 ms, and excessive gaps produce an explicit unavailable result with a reason code; they are never converted to a fabricated latency.
 
-The derivation is deterministic for the same timeline and configuration. Annotation IDs are stable UUIDv5 values over the source revision, annotation type, interval, and source turn IDs. Configuration bounds must be positive integers.
+The derivation is deterministic for the same timeline and configuration. Annotation IDs are stable canonical identifiers over the source revision, annotation type, interval, and ordered source turn IDs; Python and Go implementations use the same format. Configuration bounds must be positive integers.
 
 ## Evidence and claims
 
