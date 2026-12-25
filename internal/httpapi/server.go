@@ -135,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/assets/{asset_id}", s.getAsset)
 	mux.HandleFunc("GET /v1/assets/search", s.searchAssets)
 	mux.HandleFunc("GET /v1/transcripts/search", s.searchTranscripts)
+	mux.HandleFunc("GET /v1/transcripts/{transcript_id}/assessment", s.getTranscriptAssessment)
 	mux.HandleFunc("GET /v1/transcripts/{transcript_id}/timing-annotations", s.getConversationTimingAnnotations)
 	mux.HandleFunc("GET /v1/transcripts/{transcript_id}/conversation-timeline", s.getConversationTimeline)
 	mux.HandleFunc("POST /v1/evidence/resolve", s.resolveEvidence)
