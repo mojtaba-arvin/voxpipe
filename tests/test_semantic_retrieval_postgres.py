@@ -106,6 +106,16 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
         results = self.search()
         self.assertEqual([item.segment_id for item in results], [self.segment_a, self.segment_b])
         self.assertEqual({item.generation_id for item in results}, {generation_id})
+        state = self.adapter.generation_state(self.tenant, generation_id)
+        self.assertEqual(state["resource_metadata"]["segment_count"], 2)
+        self.assertEqual(state["resource_metadata"]["vector_dimension"], 384)
+        self.assertTrue(state["quality_metadata"]["source_snapshot_verified"])
+        self.assertEqual(state["quality_metadata"]["vector_coverage"], 1.0)
+        same = self.adapter.begin_generation(
+            self.tenant, self.transcript, 1, config_sha256=CONFIG_SHA
+        )
+        self.assertEqual(same["generation_id"], generation_id)
+        self.assertEqual(same["state"], "active")
         other_tenant = str(uuid4())
         self.assertEqual(self.search(other_tenant), ())
 
@@ -198,6 +208,9 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
         result = self.adapter.rollback_generation(self.tenant, replacement)
         self.assertEqual(result["generation_id"], previous)
         self.assertEqual({item.generation_id for item in self.search()}, {previous})
+        repeated = self.adapter.rollback_generation(self.tenant, replacement)
+        self.assertTrue(repeated["idempotent"])
+        self.assertEqual(repeated["generation_id"], previous)
 
     def test_source_asset_erasure_invalidates_active_generation(self):
         generation_id = self.build_generation()
@@ -217,7 +230,8 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
         self.assertEqual(self.search(), ())
         self.assertEqual(self.adapter.generation_state(self.tenant, generation_id)["state"], "retired")
         self.adapter.erase_generation(self.tenant, generation_id)
-        self.adapter.erase_generation(self.tenant, generation_id)
+        repeated = self.adapter.erase_generation(self.tenant, generation_id)
+        self.assertTrue(repeated["idempotent"])
         self.assertEqual(self.adapter.generation_state(self.tenant, generation_id)["state"], "erased")
 
 
