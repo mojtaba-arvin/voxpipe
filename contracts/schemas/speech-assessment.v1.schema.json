@@ -181,7 +181,6 @@
         "value": {
           "type": [
             "number",
-            "integer",
             "null"
           ]
         },

@@ -129,11 +129,7 @@ components:
       required: [feature, value, unit, availability, reason_code, start_ms, end_ms, derivation, normalization, feature_configuration, algorithm, algorithm_version, transcript_id, transcript_revision, asset_id, language, provider, model, source_audio_sha256, generated_at, duration_ms, word_count, audio_quality, source_segment_ids, confidence, confidence_coverage, confidence_state]
       properties:
         feature: {type: string, enum: [speaking_rate, articulation_rate, pause_count, pause_duration_median, pause_duration_p95, pronunciation_evidence, disfluency_evidence, prosodic_evidence]}
-        value:
-          oneOf:
-            - {type: number}
-            - {type: integer}
-            - {type: 'null'}
+        value: {type: [number, 'null']}
         unit: {type: string}
         availability: {type: string, enum: [available, unavailable]}
         reason_code:
