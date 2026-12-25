@@ -53,5 +53,6 @@ Structured claims are not accepted on schema validity alone. The application mus
 - `openapi/ingestion.v1.yaml`: canonical OpenAPI 3.1 contract for ingestion, durable job status, tenant-safe metadata/search, optional hybrid retrieval, operational aggregates, and health probes.
 - `openapi/conversation.v1.yaml`: authenticated conversation timeline and timing-annotation endpoints, with revision-bound evidence references, bounded filters and pagination.
 - `openapi/speech-assessment.v1.yaml`: authenticated transcript speech-assessment endpoint, feature normalization, provider provenance and explicit capability abstentions.
+- `schemas/speech-assessment-evaluation.v1.schema.json`: aggregate-only synthetic evaluation output with deterministic run identity and privacy/claim boundaries.
 - `examples/consumer-api.md`: end-to-end independent-consumer example for create, upload, finalize, and status polling.
 - The API derives tenant identity from the verified bearer principal. Public response schemas do not expose private storage references or tenant IDs.

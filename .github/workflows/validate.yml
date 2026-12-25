@@ -32,7 +32,7 @@ jobs:
       - name: Classify changed paths
         id: detect
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
@@ -40,8 +40,8 @@ jobs:
             for area in python go observability postgres telemetry workflows; do echo "$area=true" >> "$GITHUB_OUTPUT"; done
             exit 0
           fi
-          git fetch --no-tags origin "$BASE_REF"
-          git diff --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed-files.txt"
+          git fetch --no-tags origin "$BASE_SHA"
+          git diff --name-only "$BASE_SHA...HEAD" > "$RUNNER_TEMP/changed-files.txt"
           python scripts/classify_ci_paths.py validate --paths-file "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
 
   python-tests:
@@ -347,10 +347,10 @@ jobs:
       - name: Detect dependency or benchmark changes
         id: path-filter
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch --no-tags origin "$BASE_REF"
-          changed_files="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          git fetch --no-tags origin "$BASE_SHA"
+          changed_files="$(git diff --name-only "$BASE_SHA...HEAD")"
           while IFS= read -r path; do
             case "$path" in
               requirements*.txt|scripts/benchmark_uv_install.py)
