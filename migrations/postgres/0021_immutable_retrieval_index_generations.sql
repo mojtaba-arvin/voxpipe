@@ -189,9 +189,12 @@ BEGIN
              AND s.revision=OLD.revision
              AND s.segment_id=OLD.segment_id
        );
-    RETURN OLD;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
 END;
-$$;
+$;
 
 CREATE TRIGGER invalidate_retrieval_generation_before_segment_delete
 BEFORE DELETE ON transcript_segments
