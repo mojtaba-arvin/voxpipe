@@ -226,6 +226,48 @@
     "retention_expires_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "audio_quality_state",
+        "assessment_algorithm",
+        "assessment_version",
+        "assessed_at",
+        "reason_codes"
+      ],
+      "properties": {
+        "audio_quality_state": {
+          "enum": [
+            "acceptable",
+            "low",
+            "unknown"
+          ]
+        },
+        "assessment_algorithm": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "assessment_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "assessed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason_codes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z0-9_]{2,64}$"
+          }
+        }
+      }
     }
   },
   "allOf": [
