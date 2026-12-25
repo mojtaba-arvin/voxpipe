@@ -38,6 +38,7 @@ func assessmentFixture() map[string]any {
 		"source_audio_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		"generated_at": time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC),
 		"duration_ms": int64(3000),
+		"audio_quality": "acceptable",
 		"words": []map[string]any{
 			{"segment_id": assessmentSegmentA, "start_ms": int64(0), "end_ms": int64(200), "text": "one", "confidence": 0.9, "speaker_id": assessmentSpeaker},
 			{"segment_id": assessmentSegmentA, "start_ms": int64(400), "end_ms": int64(600), "text": "two", "confidence": 0.8, "speaker_id": assessmentSpeaker},
@@ -121,6 +122,20 @@ func TestTranscriptAssessmentEnglishDisfluencyProxies(t *testing.T) {
 	for _, item := range features {
 		if item["feature"] == "filler_count" && (item["availability"] != "unavailable" || item["reason_code"] != "UNSUPPORTED_LANGUAGE") {
 			t.Fatalf("undeclared language must abstain: %#v", item)
+		}
+	}
+}
+
+
+func TestTranscriptAssessmentAbstainsForTrustedLowAudioQuality(t *testing.T) {
+	source := assessmentFixture()
+	source["audio_quality"] = "low"
+	result := deriveTranscriptAssessment(source)
+	for _, item := range result["features"].([]map[string]any) {
+		if item["feature"] == "speaking_rate" || item["feature"] == "filler_count" {
+			if item["availability"] != "unavailable" || item["reason_code"] != "LOW_AUDIO_QUALITY" {
+				t.Fatalf("low-quality assessment must abstain: %#v", item)
+			}
 		}
 	}
 }
