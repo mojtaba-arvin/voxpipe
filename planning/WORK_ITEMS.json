@@ -2555,7 +2555,7 @@
       "title": "feat(retrieval): add evidence-aware entity filters and secure hybrid ranking (issue #613)",
       "phase": 17,
       "priority": 102,
-      "status": "in_progress",
+      "status": "planned",
       "depends_on": [
         "VP-0087",
         "VP-0089"
@@ -2568,9 +2568,7 @@
         "Cross-tenant negative tests cover query, cache, index and evidence expansion paths.",
         "Semantic-provider absence does not break lexical fallback."
       ],
-      "evidence": [
-        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with webhook destination/security primitives; subscription lifecycle and durable delivery integration remain."
-      ],
+      "evidence": [],
       "blocked_reason": null
     },
     {
@@ -2620,7 +2618,7 @@
       "title": "feat(events): add signed tenant-scoped webhook subscriptions (issue #616)",
       "phase": 19,
       "priority": 105,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2633,7 +2631,9 @@
         "Secret material is never returned after creation or logged.",
         "Event schema versions and backward compatibility are explicit."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with HMAC signature canonicalization, replay-window verification and HTTPS destination validation; tenant-scoped subscription CRUD, event-type filters, audit events, polling/test endpoint and pinned-IP outbound delivery remain."
+      ],
       "blocked_reason": null
     },
     {
