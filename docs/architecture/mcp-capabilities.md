@@ -1,6 +1,6 @@
 # MCP Capability Contract
 
-Contract version: 1.2.0. Transport: stdio.
+Contract version: 1.3.0. Transport: stdio.
 
 The MCP server is a thin authenticated adapter over the Go HTTP API. Tenant identity is derived from the bearer token; callers cannot supply tenant IDs.
 
@@ -12,7 +12,7 @@ The MCP server is a thin authenticated adapter over the Go HTTP API. Tenant iden
 | search_assets | ingestion:read | GET /v1/assets/search | Retry transient transport and server errors with bounded backoff. |
 | search_transcripts | transcript:read | GET /v1/transcripts/search | Retry transient transport and server errors with bounded backoff; search is read-only. |
 | search_hybrid_transcripts | transcript:read | POST /v1/retrieval/hybrid-search | Read-only; retry transient service failures with bounded backoff. |
-| index_transcript | transcript:index | POST /v1/transcripts/{transcript_id}/index | Idempotent immutable generation build keyed by tenant/source snapshot/provider/model version/schema and indexing configuration. |
+| index_transcript | transcript:index | POST /v1/transcripts/{transcript_id}/index | Idempotent generation build keyed by tenant/source snapshot/provider/model version/schema and indexing configuration. |
 
 ## Tool contracts
 
@@ -581,14 +581,6 @@ Output schema:
     "model_version": {
       "type": "string"
     },
-    "generations": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "format": "uuid"
-      }
-    },
     "items": {
       "type": "array",
       "items": {
@@ -598,12 +590,12 @@ Output schema:
           "revision",
           "asset_id",
           "segment_id",
-          "generation_id",
           "start_ms",
           "end_ms",
           "text",
           "language",
-          "fused_score"
+          "fused_score",
+          "generation_id"
         ],
         "properties": {
           "transcript_id": {
@@ -618,10 +610,6 @@ Output schema:
             "format": "uuid"
           },
           "segment_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "generation_id": {
             "type": "string",
             "format": "uuid"
           },
@@ -649,8 +637,20 @@ Output schema:
           },
           "semantic_rank": {
             "type": "integer"
+          },
+          "generation_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
+      }
+    },
+    "generations": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
       }
     }
   }
@@ -698,9 +698,9 @@ Output schema:
     "transcript_id",
     "revision",
     "indexed_segments",
-    "generation_id",
     "model",
-    "model_version"
+    "model_version",
+    "generation_id"
   ],
   "properties": {
     "transcript_id": {
@@ -714,15 +714,15 @@ Output schema:
       "type": "integer",
       "minimum": 0
     },
-    "generation_id": {
-      "type": "string",
-      "format": "uuid"
-    },
     "model": {
       "type": "string"
     },
     "model_version": {
       "type": "string"
+    },
+    "generation_id": {
+      "type": "string",
+      "format": "uuid"
     }
   }
 }
