@@ -43,7 +43,7 @@ Omit `--revision` to use the repository's latest transcript revision. `build` an
 
 ## Inspect and recover a generation
 
-Set `VOXPIPE_RETRIEVAL_DATABASE_DSN`, `VOXPIPE_EMBEDDING_MODEL` and `VOXPIPE_EMBEDDING_MODEL_VERSION` in the operator environment. The lifecycle command uses the application database role and transaction-local tenant RLS context.
+Set `VOXPIPE_RETRIEVAL_DATABASE_DSN`, `VOXPIPE_EMBEDDING_PROVIDER` (defaults to `local-sentence-transformers`), `VOXPIPE_EMBEDDING_MODEL` and `VOXPIPE_EMBEDDING_MODEL_VERSION` in the operator environment. Build/rebuild currently uses the local Sentence Transformers provider. The lifecycle command uses the application database role and transaction-local tenant RLS context.
 
 ```bash
 PYTHONPATH=src python scripts/manage_retrieval_generation.py --action state --tenant "$TENANT_ID" --generation "$GENERATION_ID"
