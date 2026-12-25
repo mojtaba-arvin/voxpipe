@@ -248,7 +248,7 @@ def assess_speech_features(
             "pronunciation_evidence", None, "availability",
             "Requires validated phonetic alignment and a declared language-specific scoring contract.",
             "not_applicable",
-            available=False, reason="LANGUAGE_CAPABILITY_NOT_DECLARED",
+            available=False, reason="PHONETIC_ALIGNMENT_UNAVAILABLE",
         ),
         feature(
             "disfluency_evidence", None, "availability",
@@ -260,7 +260,7 @@ def assess_speech_features(
             "prosodic_evidence", None, "availability",
             "Requires declared language support and validated signal-quality/prosodic measurements.",
             "not_applicable",
-            available=False, reason="PROSODIC_CAPABILITY_NOT_DECLARED",
+            available=False, reason="ACOUSTIC_FEATURES_UNAVAILABLE",
         ),
     ]
     return {

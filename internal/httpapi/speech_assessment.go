@@ -251,9 +251,9 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 		feature("filler_count",fillerCount,"count","Count English lexical fillers from the versioned en-filler-v1 inventory.","lexical_token_count",disfluencyAvailable,disfluencyReason),
 		feature("filler_rate_per_minute",math.Round(fillerRate*1000)/1000,"fillers_per_minute","English filler count divided by full source duration.","full_source_duration_minutes",disfluencyAvailable,disfluencyReason),
 		feature("repetition_candidate_count",repetitionCandidates,"count","Count adjacent same-speaker repeated normalized tokens with a gap <= 500 ms; candidates are not intent or diagnosis.","same_speaker_adjacent_token_pairs",repetitionAvailable,repetitionReason),
-		feature("pronunciation_evidence",nil,"availability","Requires phonetic alignment and a declared language-specific scoring contract.","not_applicable",false,"LANGUAGE_CAPABILITY_NOT_DECLARED"),
+		feature("pronunciation_evidence",nil,"availability","Requires phonetic alignment and a declared language-specific scoring contract.","not_applicable",false,"PHONETIC_ALIGNMENT_UNAVAILABLE"),
 		feature("disfluency_evidence",nil,"availability","Supported English lexical measures are exposed separately; no composite score is produced.","not_applicable",disfluencyAvailable,disfluencyReason),
-		feature("prosodic_evidence",nil,"availability","Requires declared language support and validated signal-quality/prosodic measurements.","not_applicable",false,"PROSODIC_CAPABILITY_NOT_DECLARED"),
+		feature("prosodic_evidence",nil,"availability","Requires declared language support and validated signal-quality/prosodic measurements.","not_applicable",false,"ACOUSTIC_FEATURES_UNAVAILABLE"),
 	}
 	return map[string]any{
 		"schema_version":"1.0.0","algorithm":"voxpipe.speech-assessment","algorithm_version":"1.1.0",
