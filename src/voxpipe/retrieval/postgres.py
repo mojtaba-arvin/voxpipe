@@ -177,7 +177,7 @@ class PostgresSemanticSearchAdapter:
         vector = self._vector_literal(embedding)
         with self._tenant_connection(tenant) as connection:
             row = connection.execute(
-                """SELECT transcript_id, revision, state, embedding_provider, embedding_model, embedding_version
+                """SELECT state, embedding_provider, embedding_model, embedding_version
                    FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
@@ -507,7 +507,7 @@ class PostgresSemanticSearchAdapter:
             transcript = str(identity["transcript_id"])
             self._lock(connection, tenant, transcript)
             current = connection.execute(
-                """SELECT state, embedding_provider, embedding_model, embedding_version
+                """SELECT transcript_id, revision, state, embedding_provider, embedding_model, embedding_version
                    FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
