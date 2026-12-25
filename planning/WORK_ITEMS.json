@@ -2465,7 +2465,7 @@
       "title": "feat(speech): expose measurable fluency and pronunciation features (issue #609)",
       "phase": 16,
       "priority": 98,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0097"
       ],
@@ -2476,7 +2476,9 @@
         "Feature outputs link to source intervals and immutable transcript revisions.",
         "Tests cover silence, noise, short clips, missing alignment and deterministic synthetic signals."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #649 opened for the tenant-scoped speech assessment API; exact-head CI and merge validation pending."
+      ],
       "blocked_reason": null
     },
     {
