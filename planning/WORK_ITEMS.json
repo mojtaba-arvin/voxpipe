@@ -2488,7 +2488,7 @@
       "title": "test(speech): add assessment feature conformance and evidence protocol (issue #610)",
       "phase": 16,
       "priority": 99,
-      "status": "in_progress",
+      "status": "planned",
       "depends_on": [
         "VP-0098"
       ],
@@ -2500,7 +2500,7 @@
         "No human-labelled corpus is a release blocker unless separately approved and available."
       ],
       "evidence": [
-        "PR #650 opened as a stacked change on PR #649; aggregate-only synthetic evaluation protocol and conformance tests are awaiting exact-head CI."
+        "PR #650 contains the aggregate-only synthetic evaluation implementation, stacked on PR #649; execution remains planned until VP-0098 (#609) is merged and its dependency is complete."
       ],
       "blocked_reason": null
     },
