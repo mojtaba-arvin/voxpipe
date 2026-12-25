@@ -177,29 +177,31 @@ CREATE OR REPLACE FUNCTION voxpipe_invalidate_retrieval_generations_for_segment(
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    affected_generation_ids UUID[];
 BEGIN
-    UPDATE retrieval_index_generations AS g
-       SET state='invalidated', retired_at=coalesce(retired_at, now()), updated_at=now()
-     WHERE g.tenant_id=OLD.tenant_id
-       AND g.generation_id IN (
-           SELECT s.generation_id
-           FROM retrieval_index_generation_segments AS s
-           WHERE s.tenant_id=OLD.tenant_id
-             AND s.transcript_id=OLD.transcript_id
-             AND s.revision=OLD.revision
-             AND s.segment_id=OLD.segment_id
-       );
-    DELETE FROM retrieval_index_active_generations AS a
-     WHERE a.tenant_id=OLD.tenant_id
-       AND a.transcript_id=OLD.transcript_id
-       AND a.generation_id IN (
-           SELECT s.generation_id
-           FROM retrieval_index_generation_segments AS s
-           WHERE s.tenant_id=OLD.tenant_id
-             AND s.transcript_id=OLD.transcript_id
-             AND s.revision=OLD.revision
-             AND s.segment_id=OLD.segment_id
-       );
+    SELECT array_agg(DISTINCT s.generation_id)
+      INTO affected_generation_ids
+      FROM retrieval_index_generation_segments AS s
+     WHERE s.tenant_id=OLD.tenant_id
+       AND s.transcript_id=OLD.transcript_id
+       AND s.revision=OLD.revision
+       AND s.segment_id=OLD.segment_id;
+
+    IF affected_generation_ids IS NOT NULL THEN
+        UPDATE retrieval_index_generations AS g
+           SET state='invalidated', retired_at=coalesce(retired_at, now()), updated_at=now()
+         WHERE g.tenant_id=OLD.tenant_id
+           AND g.generation_id=ANY(affected_generation_ids);
+        DELETE FROM retrieval_index_active_generations AS a
+         WHERE a.tenant_id=OLD.tenant_id
+           AND a.transcript_id=OLD.transcript_id
+           AND a.generation_id=ANY(affected_generation_ids);
+        DELETE FROM retrieval_index_generation_segments AS s
+         WHERE s.tenant_id=OLD.tenant_id
+           AND s.generation_id=ANY(affected_generation_ids);
+    END IF;
+
     IF TG_OP = 'DELETE' THEN
         RETURN OLD;
     END IF;
