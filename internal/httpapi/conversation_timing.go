@@ -263,11 +263,14 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 			leftSpeaker, _ := left["speaker_id"].(string)
 			rightSpeaker, _ := right["speaker_id"].(string)
 			if leftSpeaker != "" && rightSpeaker != "" && leftSpeaker != rightSpeaker {
+				overlapKind := "overlapping_entry"
+				if leftStart == rightStart { overlapKind = "simultaneous_speech" }
 				add("overlap", maxInt64(leftStart, rightStart), minInt64(leftEnd, rightEnd),
 					[]map[string]any{left, right}, map[string]any{
 						"speaker_ids": []string{leftSpeaker, rightSpeaker},
 						"availability": "available",
 						"interpretation": "temporal_overlap_only",
+						"overlap_kind": overlapKind,
 					})
 			}
 		}
