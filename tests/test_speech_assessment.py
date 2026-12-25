@@ -62,7 +62,7 @@ class SpeechAssessmentTests(unittest.TestCase):
         self.assertEqual(features["filler_count"]["value"], 1)
         self.assertEqual(features["filler_rate_per_minute"]["value"], 20.0)
         self.assertEqual(features["repetition_candidate_count"]["value"], 1)
-        self.assertEqual(features["disfluency_evidence"]["availability"], "unavailable")
+        self.assertEqual(features["disfluency_evidence"]["availability"], "available")
 
     def test_unsupported_language_abstains_from_disfluency_proxies(self):
         value = make_transcript([
@@ -73,6 +73,7 @@ class SpeechAssessmentTests(unittest.TestCase):
         features = {item["feature"]: item for item in result["features"]}
         self.assertEqual(features["filler_count"]["availability"], "unavailable")
         self.assertEqual(features["filler_count"]["reason_code"], "UNSUPPORTED_LANGUAGE")
+        self.assertEqual(features["disfluency_evidence"]["availability"], "unavailable")
         self.assertEqual(features["pronunciation_evidence"]["availability"], "unavailable")
 
     def test_low_quality_audio_abstains_from_timing_scores(self):
