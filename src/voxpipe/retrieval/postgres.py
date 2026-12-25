@@ -620,11 +620,12 @@ class PostgresSemanticSearchAdapter:
                      AND state <> 'erased'""",
                 (tenant, self.provider, model, model_version),
             )
-            connection.execute(
-                """DELETE FROM transcript_segment_embeddings
-                   WHERE tenant_id=%s AND embedding_model=%s AND embedding_version=%s""",
-                (tenant, model, model_version),
-            )
+            if self.provider == "local-sentence-transformers":
+                connection.execute(
+                    """DELETE FROM transcript_segment_embeddings
+                       WHERE tenant_id=%s AND embedding_model=%s AND embedding_version=%s""",
+                    (tenant, model, model_version),
+                )
             return cursor.rowcount
 
     def has_indexed_segments(self, tenant_id: str) -> bool:
