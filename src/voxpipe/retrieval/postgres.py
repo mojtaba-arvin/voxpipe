@@ -536,6 +536,15 @@ class PostgresSemanticSearchAdapter:
         if not isinstance(error_code, str) or not re.fullmatch(r"[A-Z0-9_]{1,64}", error_code):
             error_code = "BUILD_FAILED"
         with self._tenant_connection(tenant) as connection:
+            row = connection.execute(
+                """SELECT embedding_provider, embedding_model, embedding_version
+                   FROM retrieval_index_generations
+                   WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
+                (tenant, generation),
+            ).fetchone()
+            if row is None:
+                return
+            self._assert_profile(row)
             connection.execute(
                 """UPDATE retrieval_index_generations
                    SET state='failed', failure_code=%s, updated_at=now()
