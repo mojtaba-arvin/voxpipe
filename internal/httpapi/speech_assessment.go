@@ -205,7 +205,11 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	if durationMS>0 { fillerRate=float64(fillerCount)*60000/float64(durationMS) }
 	repetitionCandidates:=0
 	for _,speakerWords:=range wordsBySpeaker {
-		sort.Slice(speakerWords,func(i,j int)bool{return speakerWords[i].startMS<speakerWords[j].startMS})
+		sort.Slice(speakerWords,func(i,j int)bool{
+			if speakerWords[i].startMS!=speakerWords[j].startMS{return speakerWords[i].startMS<speakerWords[j].startMS}
+			if speakerWords[i].endMS!=speakerWords[j].endMS{return speakerWords[i].endMS<speakerWords[j].endMS}
+			return speakerWords[i].text<speakerWords[j].text
+		})
 		for i:=1;i<len(speakerWords);i++ {
 			previous,current:=speakerWords[i-1],speakerWords[i]
 			if token:=normalizeAssessmentToken(previous.text);token!=""&&token==normalizeAssessmentToken(current.text)&&current.startMS-previous.endMS>=0&&current.startMS-previous.endMS<=500 { repetitionCandidates++ }
