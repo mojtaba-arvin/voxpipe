@@ -88,6 +88,43 @@ func TestTranscriptAssessmentEndpointRejectsInvalidFeaturesAndRevision(t *testin
 	}
 }
 
+
+func TestTranscriptAssessmentEnglishDisfluencyProxies(t *testing.T) {
+	source := assessmentFixture()
+	words := source["words"].([]map[string]any)
+	words[0]["text"] = "um"
+	words[0]["start_ms"], words[0]["end_ms"] = int64(100), int64(200)
+	words[1]["text"] = "hello"
+	words[1]["start_ms"], words[1]["end_ms"] = int64(300), int64(400)
+	words[2]["text"] = "hello"
+	words[2]["start_ms"], words[2]["end_ms"] = int64(450), int64(550)
+	result := deriveTranscriptAssessment(source)
+	features := result["features"].([]map[string]any)
+	values := map[string]map[string]any{}
+	for _, item := range features { values[item["feature"].(string)] = item }
+	if values["filler_count"]["availability"] != "available" || values["filler_count"]["value"] != 1 {
+		t.Fatalf("English filler count missing: %#v", values["filler_count"])
+	}
+	if values["filler_rate_per_minute"]["value"] != 20.0 {
+		t.Fatalf("unexpected filler rate: %#v", values["filler_rate_per_minute"])
+	}
+	if values["repetition_candidate_count"]["value"] != 1 {
+		t.Fatalf("same-speaker repetition candidate missing: %#v", values["repetition_candidate_count"])
+	}
+	if values["disfluency_evidence"]["availability"] != "available" {
+		t.Fatalf("English disfluency capability should be available: %#v", values["disfluency_evidence"])
+	}
+
+	source["language"] = "xx"
+	result = deriveTranscriptAssessment(source)
+	features = result["features"].([]map[string]any)
+	for _, item := range features {
+		if item["feature"] == "filler_count" && (item["availability"] != "unavailable" || item["reason_code"] != "UNSUPPORTED_LANGUAGE") {
+			t.Fatalf("undeclared language must abstain: %#v", item)
+		}
+	}
+}
+
 func TestTranscriptAssessmentAbstainsWhenSpeakerAttributionIsMissing(t *testing.T) {
 	source := assessmentFixture()
 	words := source["words"].([]map[string]any)
