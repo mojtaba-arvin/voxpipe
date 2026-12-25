@@ -26,12 +26,15 @@ def main(argv: list[str] | None = None) -> int:
     dsn = os.environ.get("VOXPIPE_RETRIEVAL_DATABASE_DSN", "").strip()
     model = os.environ.get("VOXPIPE_EMBEDDING_MODEL", "").strip()
     model_version = os.environ.get("VOXPIPE_EMBEDDING_MODEL_VERSION", "").strip()
-    if not dsn or not model or not model_version:
+    provider = os.environ.get("VOXPIPE_EMBEDDING_PROVIDER", "local-sentence-transformers").strip()
+    if not dsn or not model or not model_version or not provider:
         parser.error("VOXPIPE_RETRIEVAL_DATABASE_DSN, VOXPIPE_EMBEDDING_MODEL and VOXPIPE_EMBEDDING_MODEL_VERSION are required")
 
     if args.action in {"build", "rebuild"}:
         if not args.transcript:
             parser.error("--transcript is required for build/rebuild")
+        if provider != "local-sentence-transformers":
+            parser.error("build/rebuild currently requires VOXPIPE_EMBEDDING_PROVIDER=local-sentence-transformers")
         model_path = os.environ.get("VOXPIPE_EMBEDDING_MODEL_PATH", "").strip()
         dimensions = os.environ.get("VOXPIPE_EMBEDDING_DIMENSIONS", "384").strip()
         if not model_path or not os.path.isabs(model_path) or dimensions != "384":
@@ -51,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         if not args.generation:
             parser.error("--generation is required for validate/activate/rollback/retire/erase/state")
-        adapter = PostgresSemanticSearchAdapter(dsn, model=model, model_version=model_version)
+        adapter = PostgresSemanticSearchAdapter(dsn, model=model, model_version=model_version, provider=provider)
         operations = {
             "validate": lambda: adapter.validate_generation(args.tenant, args.generation),
             "activate": lambda: adapter.activate_generation(args.tenant, args.generation),
