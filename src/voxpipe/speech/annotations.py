@@ -107,6 +107,11 @@ def derive_timing_annotations(
                     speaker_ids=[left["speaker_id"], right["speaker_id"]],
                     availability="available",
                     interpretation="temporal_overlap_only",
+                    overlap_kind=(
+                        "simultaneous_speech"
+                        if left["start_ms"] == right["start_ms"]
+                        else "overlapping_entry"
+                    ),
                 )
 
     for previous, current in zip(turns, turns[1:]):
