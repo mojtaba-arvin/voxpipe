@@ -12,7 +12,7 @@ The MCP server is a thin authenticated adapter over the Go HTTP API. Tenant iden
 | search_assets | ingestion:read | GET /v1/assets/search | Retry transient transport and server errors with bounded backoff. |
 | search_transcripts | transcript:read | GET /v1/transcripts/search | Retry transient transport and server errors with bounded backoff; search is read-only. |
 | search_hybrid_transcripts | transcript:read | POST /v1/retrieval/hybrid-search | Read-only; retry transient service failures with bounded backoff. |
-| index_transcript | transcript:index | POST /v1/transcripts/{transcript_id}/index | Idempotent upsert by tenant, transcript revision, segment, model and model version. |
+| index_transcript | transcript:index | POST /v1/transcripts/{transcript_id}/index | Idempotent immutable generation build keyed by tenant/source snapshot/provider/model version/schema and indexing configuration. |
 
 ## Tool contracts
 
@@ -427,6 +427,7 @@ Output schema:
           "provider",
           "model",
           "segment_id",
+          "generation_id",
           "start_ms",
           "end_ms",
           "text",
@@ -457,6 +458,10 @@ Output schema:
             "type": "string"
           },
           "segment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "generation_id": {
             "type": "string",
             "format": "uuid"
           },
@@ -571,7 +576,8 @@ Output schema:
   "required": [
     "items",
     "model",
-    "model_version"
+    "model_version",
+    "generations"
   ],
   "properties": {
     "model": {
@@ -579,6 +585,14 @@ Output schema:
     },
     "model_version": {
       "type": "string"
+    },
+    "generations": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
     },
     "items": {
       "type": "array",
@@ -652,7 +666,7 @@ Stable errors:
 
 ### index_transcript
 
-Idempotently index one immutable transcript revision with the deployment-configured local embedding model.
+Build, validate and atomically activate an immutable generation for one transcript revision using the deployment-configured local embedding model.
 
 Required scope: transcript:index.
 
@@ -684,6 +698,7 @@ Output schema:
     "transcript_id",
     "revision",
     "indexed_segments",
+    "generation_id",
     "model",
     "model_version"
   ],
@@ -698,6 +713,10 @@ Output schema:
     "indexed_segments": {
       "type": "integer",
       "minimum": 0
+    },
+    "generation_id": {
+      "type": "string",
+      "format": "uuid"
     },
     "model": {
       "type": "string"
@@ -720,6 +739,6 @@ Stable errors:
 
 - Tenant identity comes from the authenticated principal; caller-supplied tenant IDs are forbidden.
 - Asset responses omit tenant identifiers and private storage/object references.
-- search_assets performs metadata search only; search_transcripts performs lexical full-text search; search_hybrid_transcripts performs fused lexical/local-vector retrieval only when a pre-provisioned local model is explicitly configured.
-- index_transcript idempotently indexes immutable transcript revisions under the dedicated transcript:index scope; model weights are never downloaded at runtime.
+- search_assets performs metadata search only; search_transcripts performs lexical full-text search; search_hybrid_transcripts returns only active-generation-attributed fused lexical/local-vector results and includes generation IDs.
+- index_transcript builds an isolated immutable generation, validates source/vector coverage, then atomically activates it under the dedicated transcript:index scope; failed builds leave the prior generation active and model weights are never downloaded at runtime.
 - MCP creates ingestion sessions; audio bytes are transferred separately through the authenticated HTTP upload API.
