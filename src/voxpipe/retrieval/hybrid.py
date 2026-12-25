@@ -185,15 +185,20 @@ class HybridRetrievalService:
             filters.tenant_id, normalized_query, transcript_id=filters.transcript_id,
             asset_id=filters.asset_id, revision=filters.revision, language=filters.language,
             speaker_id=filters.speaker_id, start_ms=filters.start_ms, end_ms=filters.end_ms,
-            limit=limit, offset=0,
+            limit=100, offset=0,
         )
         embedding = self._embeddings.embed_query(normalized_query)
         semantic = self._semantic.search_similar(
-            filters.tenant_id, embedding, filters=filters, limit=limit,
+            filters.tenant_id, embedding, filters=filters, limit=100,
         )
-        fused = reciprocal_rank_fusion(lexical, semantic,
+        # Keep lexical ranks only for candidates that also carry active-generation
+        # provenance from the semantic index. This prevents unindexed lexical rows
+        # from displacing query-visible generation results before the output limit.
+        semantic_ids = {_candidate(value).identity for value in semantic}
+        attributed_lexical = [
+            value for value in lexical if _candidate(value).identity in semantic_ids
+        ]
+        fused = reciprocal_rank_fusion(attributed_lexical, semantic,
             lexical_weight=self._lexical_weight, semantic_weight=self._semantic_weight,
-            rank_constant=self._rank_constant, limit=limit)
-        # A hybrid result is query-visible only when its source belongs to an
-        # active immutable generation; lexical-only rows are not generation evidence.
-        return tuple(hit for hit in fused if hit.candidate.generation_id is not None)
+            rank_constant=self._rank_constant, limit=100)
+        return tuple(hit for hit in fused if hit.candidate.generation_id is not None)[:limit]
