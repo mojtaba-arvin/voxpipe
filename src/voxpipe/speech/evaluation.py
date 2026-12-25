@@ -120,12 +120,18 @@ def evaluate_speech_assessment(*, commit_sha: str = "unspecified") -> dict[str, 
         {key: value for key, value in case.items() if key != "assessment"}
         for case in cases
     ]
+    environment = {
+        "python_version": platform.python_version(),
+        "platform": platform.platform(),
+        "cpu_count": __import__("os").cpu_count(),
+    }
     identity = {
         "algorithm": ALGORITHM,
         "algorithm_version": ALGORITHM_VERSION,
         "protocol_version": "1.0.0",
         "commit_sha": commit_sha,
         "manifest": manifest,
+        "environment": environment,
     }
     run_id = hashlib.sha256(
         json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -138,11 +144,7 @@ def evaluate_speech_assessment(*, commit_sha: str = "unspecified") -> dict[str, 
         "algorithm": ALGORITHM,
         "algorithm_version": ALGORITHM_VERSION,
         "commit_sha": commit_sha,
-        "environment": {
-            "python_version": platform.python_version(),
-            "platform": platform.platform(),
-            "cpu_count": __import__("os").cpu_count(),
-        },
+        "environment": environment,
         "input_manifest": {
             "kind": "synthetic",
             "sample_count": len(manifest),
