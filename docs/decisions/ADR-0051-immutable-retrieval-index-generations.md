@@ -10,7 +10,7 @@ The original semantic index keyed vectors by tenant, transcript revision, segmen
 
 ## Decision
 
-Use immutable generations scoped to one tenant and transcript revision. The generation identity digest binds the tenant/transcript/revision, canonical source-segment snapshot, embedding model and immutable version, generation schema version, and normalized embedding configuration digest.
+Use immutable generations scoped to one tenant and transcript revision. The generation identity digest binds the tenant/transcript/revision, canonical source-segment snapshot, embedding provider, model and immutable version, generation schema version, and normalized embedding configuration digest.
 
 Store generation vectors in a separate tenant-RLS table. Keep one active-generation pointer per tenant/transcript. Build and validate new generations off-path; validate the full segment set and every source-text binding; activate by atomically swapping the pointer under a transaction-scoped advisory lock. Record the previous generation for rollback. Failed builds do not change the active pointer. Rollback revalidates the previous source snapshot before activation.
 
