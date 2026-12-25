@@ -603,6 +603,7 @@ Output schema:
           "revision",
           "asset_id",
           "segment_id",
+          "generation_id",
           "start_ms",
           "end_ms",
           "text",
@@ -622,6 +623,10 @@ Output schema:
             "format": "uuid"
           },
           "segment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "generation_id": {
             "type": "string",
             "format": "uuid"
           },
