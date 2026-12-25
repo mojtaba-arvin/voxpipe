@@ -512,7 +512,7 @@ Stable errors:
 
 ### search_hybrid_transcripts
 
-Search transcript segments with authenticated lexical and local-vector retrieval, deterministic rank fusion, and source/time/speaker filters.
+Search transcript segments with authenticated lexical and local-vector retrieval, deterministic rank fusion, source/time/speaker filters, and active-generation provenance.
 
 Required scope: transcript:read.
 
