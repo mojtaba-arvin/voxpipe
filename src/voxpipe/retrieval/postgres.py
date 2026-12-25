@@ -281,27 +281,28 @@ class PostgresSemanticSearchAdapter:
                         (tenant, generation),
                     )
                 raise
-            if row["state"] == "building":
-                connection.execute(
-                    """UPDATE retrieval_index_generations
-                       SET state='validated', validated_at=now(), updated_at=now(),
-                           resource_metadata=%s::jsonb, quality_metadata=%s::jsonb
-                       WHERE tenant_id=%s AND generation_id=%s""",
-                    (json.dumps({
-                        "vector_dimension": self.DIMENSIONS,
-                        "segment_count": verified["expected_segment_count"],
-                        "embedding_provider": verified["embedding_provider"],
-                        "embedding_model": verified["embedding_model"],
-                        "embedding_version": verified["embedding_version"],
-                    }, sort_keys=True),
-                     json.dumps({
-                        "source_snapshot_verified": True,
-                        "source_text_hash_mismatches": 0,
-                        "vector_coverage": 1.0,
-                        "quality_scope": "technical_conformance_only",
-                        "schema_version": self.SCHEMA_VERSION,
-                    }, sort_keys=True), tenant, generation),
-                )
+            next_state = "validated" if row["state"] == "building" else row["state"]
+            connection.execute(
+                """UPDATE retrieval_index_generations
+                   SET state=%s, validated_at=coalesce(validated_at, now()), updated_at=now(),
+                       resource_metadata=%s::jsonb, quality_metadata=%s::jsonb
+                   WHERE tenant_id=%s AND generation_id=%s""",
+                (next_state,
+                 json.dumps({
+                    "vector_dimension": self.DIMENSIONS,
+                    "segment_count": verified["expected_segment_count"],
+                    "embedding_provider": verified["embedding_provider"],
+                    "embedding_model": verified["embedding_model"],
+                    "embedding_version": verified["embedding_version"],
+                 }, sort_keys=True),
+                 json.dumps({
+                    "source_snapshot_verified": True,
+                    "source_text_hash_mismatches": 0,
+                    "vector_coverage": 1.0,
+                    "quality_scope": "technical_conformance_only",
+                    "schema_version": self.SCHEMA_VERSION,
+                 }, sort_keys=True), tenant, generation),
+            )
             return {
                 "generation_id": generation,
                 "state": "validated" if row["state"] == "building" else row["state"],
@@ -510,7 +511,8 @@ class PostgresSemanticSearchAdapter:
         with self._tenant_connection(tenant) as connection:
             row = connection.execute(
                 """SELECT generation_id, transcript_id, revision, state, identity_sha256,
-                          source_snapshot_sha256, expected_segment_count, previous_generation_id,
+                          source_snapshot_sha256, embedding_provider, embedding_model, embedding_version,
+                          schema_version, config_sha256, expected_segment_count, previous_generation_id,
                           failure_code, resource_metadata, quality_metadata,
                           created_at, validated_at, activated_at, retired_at
                    FROM retrieval_index_generations
@@ -594,8 +596,8 @@ class PostgresSemanticSearchAdapter:
                 """DELETE FROM retrieval_index_generation_segments AS e
                    USING retrieval_index_generations AS g
                    WHERE e.tenant_id=g.tenant_id AND e.generation_id=g.generation_id
-                     AND g.tenant_id=%s AND g.embedding_model=%s AND g.embedding_version=%s""",
-                (tenant, model, model_version),
+                     AND g.tenant_id=%s AND g.embedding_provider=%s AND g.embedding_model=%s AND g.embedding_version=%s""",
+                (tenant, self.provider, model, model_version),
             )
             cursor = connection.execute(
                 """UPDATE retrieval_index_generations
