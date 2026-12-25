@@ -1,0 +1,20 @@
+# Conversation Timing Annotations API
+
+The authenticated endpoint is:
+
+`GET /v1/transcripts/{transcript_id}/timing-annotations`
+
+It requires the `transcript:read` scope. Tenant identity is derived only from the verified bearer principal. The endpoint never accepts a tenant ID.
+
+Supported query parameters:
+- `revision`: positive immutable transcript revision; omitted selects the latest revision.
+- `type`: `pause`, `overlap`, or `response_latency`.
+- `speaker_id`: conversation-local speaker UUID.
+- `start_ms` / `end_ms`: half-open interval overlap filter.
+- `limit` / `offset`: bounded pagination (limit 1–100; offset 0–10,000).
+
+The v1 conversation identifier is the stable transcript ID. Each transcript segment becomes a turn; overlapping segments for the same assigned speaker are coalesced, and overlapping cross-speaker turns receive a deterministic overlap group. All intervals are integer milliseconds and half-open.
+
+Pause annotations use a 300 ms minimum same-speaker gap. Response latency is available only for adjacent, assigned, different speakers, with no overlap and a gap no greater than 10,000 ms. Unknown speakers, overlap and excessive gaps return unavailable states. Cross-speaker overlap is reported as a temporal fact only, never as proof of intent to interrupt.
+
+Every annotation includes algorithm/version, immutable transcript revision, source turn/segment IDs and revision-bound evidence references. Successful reads are audited. Synthetic fixtures establish deterministic behavior only; they do not prove natural-conversation accuracy.
