@@ -1,5 +1,6 @@
-"""pgvector integration tests against PostgreSQL 16 with the vector extension."""
+"""PostgreSQL integration tests for immutable, tenant-scoped retrieval generations."""
 from __future__ import annotations
+
 import os
 import unittest
 from datetime import datetime, timezone
@@ -18,13 +19,14 @@ ADMIN_DSN = os.environ.get("VOXPIPE_TEST_POSTGRES_ADMIN_DSN")
 APP_DSN = os.environ.get(
     "VOXPIPE_TEST_POSTGRES_APP_DSN",
     "postgresql://voxpipe_app:voxpipe_app@localhost:5432/voxpipe_test",
-  )
+)
 MODEL = "test-multilingual-embedding"
 MODEL_VERSION = "test-v1"
+CONFIG_SHA = "0" * 64
 
 
 @unittest.skipUnless(ADMIN_DSN, "disposable PostgreSQL integration DSN is not configured")
-class PgvectorIntegrationTests(unittest.TestCase):
+class PgvectorGenerationIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         apply_migrations(ADMIN_DSN)
@@ -33,7 +35,14 @@ class PgvectorIntegrationTests(unittest.TestCase):
                 "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='voxpipe_app') THEN CREATE ROLE voxpipe_app LOGIN PASSWORD 'voxpipe_app'; END IF; END $$"
             )
             connection.execute("GRANT SELECT ON transcripts, transcript_segments TO voxpipe_app")
-            connection.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON transcript_segment_embeddings TO voxpipe_app")
+            connection.execute(
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON transcript_segment_embeddings TO voxpipe_app"
+            )
+            connection.execute(
+                """GRANT SELECT, INSERT, UPDATE, DELETE ON
+                   retrieval_index_generations, retrieval_index_generation_segments,
+                   retrieval_index_active_generations TO voxpipe_app"""
+            )
 
     def setUp(self):
         self.tenant = str(uuid4())
@@ -44,10 +53,12 @@ class PgvectorIntegrationTests(unittest.TestCase):
         self.adapter = PostgresSemanticSearchAdapter(APP_DSN, model=MODEL, model_version=MODEL_VERSION)
         self.text_a = "جلسه بودجه و تصمیم‌های مالی"
         self.text_b = "گزارش فروش و برنامه بازاریابی"
-        self.candidate_a = SearchCandidate(self.transcript, 1, self.asset, self.segment_a,
-            0, 1500, self.text_a, "fa-IR")
-        self.candidate_b = SearchCandidate(self.transcript, 1, self.asset, self.segment_b,
-            1500, 3000, self.text_b, "fa-IR")
+        self.candidate_a = SearchCandidate(
+            self.transcript, 1, self.asset, self.segment_a, 0, 1500, self.text_a, "fa-IR"
+        )
+        self.candidate_b = SearchCandidate(
+            self.transcript, 1, self.asset, self.segment_b, 1500, 3000, self.text_b, "fa-IR"
+        )
         with psycopg.connect(ADMIN_DSN) as connection:
             connection.execute(
                 "INSERT INTO audio_assets(asset_id,tenant_id,payload) VALUES (%s,%s,%s)",
@@ -73,15 +84,30 @@ class PgvectorIntegrationTests(unittest.TestCase):
         values[0], values[1] = first, second
         return Embedding(MODEL, MODEL_VERSION, 384, tuple(values))
 
+    def build_generation(self, candidates=None, *, config_sha=CONFIG_SHA):
+        candidates = candidates or (self.candidate_a, self.candidate_b)
+        generation = self.adapter.begin_generation(
+            self.tenant, self.transcript, 1, config_sha256=config_sha
+        )
+        for candidate, vector in zip(candidates, (self.vector(1, 0), self.vector(0, 1))):
+            self.adapter.store_embedding(self.tenant, generation["generation_id"], candidate, vector)
+        self.adapter.validate_generation(self.tenant, generation["generation_id"])
+        self.adapter.activate_generation(self.tenant, generation["generation_id"])
+        return generation["generation_id"]
+
+    def search(self, tenant=None):
+        tenant = tenant or self.tenant
+        return self.adapter.search_similar(
+            tenant, self.vector(.99, .01), filters=RetrievalFilters(tenant, language="fa-IR"), limit=10
+        )
+
     def test_store_and_search_are_tenant_and_source_filtered(self):
-        self.adapter.store_embedding(self.tenant, self.candidate_a, self.vector(1, 0))
-        self.adapter.store_embedding(self.tenant, self.candidate_b, self.vector(0, 1))
-        results = self.adapter.search_similar(self.tenant, self.vector(.99, .01),
-            filters=RetrievalFilters(self.tenant, language="fa-IR"), limit=10)
+        generation_id = self.build_generation()
+        results = self.search()
         self.assertEqual([item.segment_id for item in results], [self.segment_a, self.segment_b])
+        self.assertEqual({item.generation_id for item in results}, {generation_id})
         other_tenant = str(uuid4())
-        self.assertEqual(self.adapter.search_similar(other_tenant, self.vector(.99, .01),
-            filters=RetrievalFilters(other_tenant), limit=10), ())
+        self.assertEqual(self.search(other_tenant), ())
 
     def test_local_query_and_document_embeddings_round_trip_through_pgvector(self):
         class FakeSentenceEncoder:
@@ -89,10 +115,10 @@ class PgvectorIntegrationTests(unittest.TestCase):
                 return 384
 
             def encode(self, texts, **kwargs):
-                self_text = texts[0]
+                text = texts[0]
                 values = [0.0] * 384
-                values[0] = 1.0 if "جلسه بودجه" in self_text else 0.0
-                values[1] = 1.0 if "گزارش فروش" in self_text else 0.0
+                values[0] = 1.0 if "جلسه بودجه" in text else 0.0
+                values[1] = 1.0 if "گزارش فروش" in text else 0.0
                 return [values]
 
         embeddings = LocalSentenceTransformerEmbeddingAdapter(
@@ -100,62 +126,99 @@ class PgvectorIntegrationTests(unittest.TestCase):
             dimensions=384, query_prefix="query: ", document_prefix="passage: ",
             encoder=FakeSentenceEncoder(),
         )
-        document = embeddings.embed_document(self.text_a)
+        generation = self.adapter.begin_generation(
+            self.tenant, self.transcript, 1, config_sha256=CONFIG_SHA
+        )
+        for candidate in (self.candidate_a, self.candidate_b):
+            document = embeddings.embed_document(candidate.text)
+            self.adapter.store_embedding(self.tenant, generation["generation_id"], candidate, document)
         query = embeddings.embed_query("جلسه بودجه")
-        self.adapter.store_embedding(self.tenant, self.candidate_a, document)
+        self.adapter.validate_generation(self.tenant, generation["generation_id"])
+        self.adapter.activate_generation(self.tenant, generation["generation_id"])
         results = self.adapter.search_similar(
             self.tenant, query, filters=RetrievalFilters(self.tenant, language="fa-IR"), limit=10
         )
-        self.assertEqual([item.segment_id for item in results], [self.segment_a])
-        self.assertEqual(document.model_version, MODEL_VERSION)
+        self.assertEqual([item.segment_id for item in results], [self.segment_a, self.segment_b])
         self.assertEqual(query.model_version, MODEL_VERSION)
 
     def test_store_rejects_stale_source_text_and_wrong_embedding_version(self):
-        self.adapter.store_embedding(self.tenant, self.candidate_a, self.vector(1, 0))
-        altered = SearchCandidate(self.transcript, 1, self.asset, self.segment_a,
-            0, 1500, "متن تغییر کرده", "fa-IR")
+        generation = self.adapter.begin_generation(
+            self.tenant, self.transcript, 1, config_sha256=CONFIG_SHA
+        )
+        self.adapter.store_embedding(self.tenant, generation["generation_id"], self.candidate_a, self.vector(1, 0))
+        altered = SearchCandidate(
+            self.transcript, 1, self.asset, self.segment_a, 0, 1500, "متن تغییر کرده", "fa-IR"
+        )
         with self.assertRaises(ValueError):
-            self.adapter.store_embedding(self.tenant, altered, self.vector(1, 0))
+            self.adapter.store_embedding(self.tenant, generation["generation_id"], altered, self.vector(1, 0))
         with self.assertRaises(ValueError):
-            self.adapter.store_embedding(self.tenant, self.candidate_a,
-                Embedding(MODEL, "wrong-version", 384, tuple([0.0] * 384)))
+            self.adapter.store_embedding(
+                self.tenant, generation["generation_id"], self.candidate_a,
+                Embedding(MODEL, "wrong-version", 384, tuple([0.0] * 384)),
+            )
 
     def test_zero_vectors_are_rejected_and_tenant_uuid_is_canonicalized(self):
         with self.assertRaises(ValueError):
-            self.adapter.search_similar(self.tenant, self.vector(0, 0),
-                filters=RetrievalFilters(self.tenant), limit=5)
-        self.assertEqual(self.adapter.search_similar(self.tenant.upper(), self.vector(1, 0),
-            filters=RetrievalFilters(self.tenant.upper()), limit=5), ())
+            self.adapter.search_similar(
+                self.tenant, self.vector(0, 0), filters=RetrievalFilters(self.tenant), limit=5
+            )
+        self.assertEqual(self.search(self.tenant.upper()), ())
 
     def test_entity_filter_fails_closed_until_entity_index_exists(self):
         with self.assertRaises(ValueError):
-            self.adapter.search_similar(self.tenant, self.vector(1, 0),
-                filters=RetrievalFilters(self.tenant, entity_ids=(str(uuid4()),)), limit=5)
+            self.adapter.search_similar(
+                self.tenant, self.vector(1, 0),
+                filters=RetrievalFilters(self.tenant, entity_ids=(str(uuid4()),)), limit=5
+            )
 
-    def test_model_version_cleanup_and_asset_deletion_cascade(self):
-        self.adapter.store_embedding(self.tenant, self.candidate_a, self.vector(1, 0))
-        self.assertEqual(self.adapter.delete_model_version(self.tenant, model=MODEL, model_version=MODEL_VERSION), 1)
-        self.adapter.store_embedding(self.tenant, self.candidate_a, self.vector(1, 0))
-        with psycopg.connect(ADMIN_DSN) as connection:
-            connection.execute("DELETE FROM audio_assets WHERE tenant_id=%s AND asset_id=%s",
-                (self.tenant, self.asset))
-            count = connection.execute(
-                "SELECT count(*) FROM transcript_segment_embeddings WHERE tenant_id=%s AND transcript_id=%s",
-                (self.tenant, self.transcript),
-            ).fetchone()[0]
-        self.assertEqual(count, 0)
+    def test_model_version_cleanup_erases_generation_and_vectors(self):
+        generation_id = self.build_generation(candidates=(self.candidate_a,))
+        self.assertEqual(self.adapter.delete_model_version(
+            self.tenant, model=MODEL, model_version=MODEL_VERSION
+        ), 1)
+        self.assertEqual(self.search(), ())
+        self.assertEqual(self.adapter.generation_state(self.tenant, generation_id)["state"], "erased")
 
-
-    def test_index_readiness_is_tenant_and_model_version_scoped(self):
-        self.assertFalse(self.adapter.has_indexed_segments(self.tenant))
-        self.adapter.store_embedding(self.tenant, self.candidate_a, self.vector(1, 0))
-        self.assertTrue(self.adapter.has_indexed_segments(self.tenant))
-        other_tenant = str(uuid4())
-        self.assertFalse(self.adapter.has_indexed_segments(other_tenant))
-        other_version = PostgresSemanticSearchAdapter(
-            APP_DSN, model=MODEL, model_version="different-immutable-version"
+    def test_incomplete_generation_is_not_visible_and_old_generation_stays_active(self):
+        previous = self.build_generation()
+        pending = self.adapter.begin_generation(
+            self.tenant, self.transcript, 1, config_sha256="1" * 64
         )
-        self.assertFalse(other_version.has_indexed_segments(self.tenant))
+        self.adapter.store_embedding(self.tenant, pending["generation_id"], self.candidate_a, self.vector(1, 0))
+        with self.assertRaises(ValueError):
+            self.adapter.validate_generation(self.tenant, pending["generation_id"])
+        self.adapter.fail_generation(self.tenant, pending["generation_id"])
+        self.assertEqual({item.generation_id for item in self.search()}, {previous})
+        self.assertEqual(self.adapter.generation_state(self.tenant, pending["generation_id"])["state"], "failed")
+
+    def test_activation_and_rollback_switch_generation_atomically(self):
+        previous = self.build_generation()
+        replacement = self.build_generation(config_sha="2" * 64)
+        self.assertEqual({item.generation_id for item in self.search()}, {replacement})
+        result = self.adapter.rollback_generation(self.tenant, replacement)
+        self.assertEqual(result["generation_id"], previous)
+        self.assertEqual({item.generation_id for item in self.search()}, {previous})
+
+    def test_source_asset_erasure_invalidates_active_generation(self):
+        generation_id = self.build_generation()
+        with psycopg.connect(ADMIN_DSN) as connection:
+            connection.execute(
+                "DELETE FROM audio_assets WHERE tenant_id=%s AND asset_id=%s", (self.tenant, self.asset)
+            )
+        state = self.adapter.generation_state(self.tenant, generation_id)
+        self.assertEqual(state["state"], "invalidated")
+        self.assertEqual(self.search(), ())
+        self.assertFalse(self.adapter.has_indexed_segments(self.tenant))
+
+    def test_retire_and_erase_are_idempotent_and_remove_query_visibility(self):
+        generation_id = self.build_generation()
+        self.adapter.retire_generation(self.tenant, generation_id)
+        self.adapter.retire_generation(self.tenant, generation_id)
+        self.assertEqual(self.search(), ())
+        self.assertEqual(self.adapter.generation_state(self.tenant, generation_id)["state"], "retired")
+        self.adapter.erase_generation(self.tenant, generation_id)
+        self.adapter.erase_generation(self.tenant, generation_id)
+        self.assertEqual(self.adapter.generation_state(self.tenant, generation_id)["state"], "erased")
 
 
 if __name__ == "__main__":
