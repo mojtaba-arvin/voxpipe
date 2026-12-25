@@ -6,7 +6,6 @@ speaker intent, emotion, personality, or conversational meaning.
 from __future__ import annotations
 
 from typing import Any
-from uuid import NAMESPACE_URL, uuid5
 
 from voxpipe.speech.conversation import validate_conversation_timeline
 
@@ -55,17 +54,17 @@ def derive_timing_annotations(
             for turn in sources
             for segment_id in turn["source_segment_ids"]
         })
-        identity = "|".join([
+        identity = ":".join([
             timeline["transcript_id"],
             str(timeline["transcript_revision"]),
             kind,
             str(start),
             str(end),
-            *source_turn_ids,
+            ":".join(source_turn_ids),
         ])
         annotations.append({
             **common,
-            "annotation_id": str(uuid5(NAMESPACE_URL, "voxpipe:timing:" + identity)),
+            "annotation_id": identity,
             "annotation_type": kind,
             "start_ms": start,
             "end_ms": end,
