@@ -126,6 +126,16 @@ def derive_timing_annotations(
             )
             continue
         latency = current["start_ms"] - previous["end_ms"]
+        if timeline["duration_ms"] < 1_000:
+            add(
+                "response_latency",
+                previous["end_ms"],
+                current["start_ms"],
+                [previous, current],
+                availability="unavailable",
+                reason_code="SHORT_CLIP",
+            )
+            continue
         if latency > max_response_latency_ms:
             add(
                 "response_latency", previous["end_ms"], current["start_ms"], [previous, current],

@@ -9,8 +9,9 @@ Timing annotations are derived from a single validated, immutable conversation-t
 All values are integer milliseconds relative to the source audio and use half-open intervals. Each result carries the transcript ID and immutable revision, algorithm name/version, source turn IDs, and source segment IDs.
 
 - **Pause:** a same-speaker gap between consecutive assigned turns. The default minimum reportable pause is 300 ms. Unknown/unassigned speakers are not used to infer speaker-specific pauses.
+- **Silence:** a global gap of at least 300 ms between consecutive turns, regardless of speaker assignment.
 - **Overlap:** the intersection of two overlapping turns from different assigned speakers. It is labelled temporal-overlap-only, not as an intentional interruption.
-- **Response latency:** the gap from the end of one turn to the start of the immediately following turn by a different assigned speaker. A result is available only when the turns do not overlap and the gap is at most 10,000 ms. Unknown speakers, overlap, and excessive gaps produce an explicit unavailable result with a reason code; they are never converted to a fabricated latency.
+- **Response latency:** the gap from the end of one turn to the start of the immediately following turn by a different assigned speaker. A result is available only when the turns do not overlap and the gap is at most 10,000 ms. Unknown speakers, overlap, clips shorter than 1,000 ms, and excessive gaps produce an explicit unavailable result with a reason code; they are never converted to a fabricated latency.
 
 The derivation is deterministic for the same timeline and configuration. Annotation IDs are stable UUIDv5 values over the source revision, annotation type, interval, and source turn IDs. Configuration bounds must be positive integers.
 

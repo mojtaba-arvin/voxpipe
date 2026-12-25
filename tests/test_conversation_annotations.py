@@ -79,6 +79,29 @@ class ConversationTimingAnnotationTests(unittest.TestCase):
         self.assertEqual(response["availability"], "unavailable")
         self.assertEqual(response["reason_code"], "OVERLAPPING_TURNS")
 
+    def test_global_silence_is_distinct_from_speaker_pause(self):
+        value = make_timeline([
+            make_turn(TURN_A, SEGMENT_A, 0, 1000, SPEAKER_A),
+            make_turn(TURN_B, SEGMENT_B, 2000, 2600, SPEAKER_B),
+        ])
+        annotations = derive_timing_annotations(value)
+        silence = next(item for item in annotations if item["annotation_type"] == "silence")
+        self.assertEqual((silence["start_ms"], silence["end_ms"]), (1000, 2000))
+        self.assertEqual(silence["duration_ms"], 1000)
+
+    def test_short_clip_abstains_from_response_latency(self):
+        value = make_timeline([
+            make_turn(TURN_A, SEGMENT_A, 0, 200, SPEAKER_A),
+            make_turn(TURN_B, SEGMENT_B, 300, 400, SPEAKER_B),
+        ])
+        value["duration_ms"] = 500
+        response = next(
+            item for item in derive_timing_annotations(value)
+            if item["annotation_type"] == "response_latency"
+        )
+        self.assertEqual(response["availability"], "unavailable")
+        self.assertEqual(response["reason_code"], "SHORT_CLIP")
+
     def test_unknown_speaker_abstains(self):
         value = make_timeline([
             make_turn(TURN_A, SEGMENT_A, 0, 1000, None),
