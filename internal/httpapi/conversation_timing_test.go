@@ -178,3 +178,49 @@ func TestConversationTimingAnnotationsReturnsEmptyForSilentTranscript(t *testing
 		t.Fatalf("silent transcript returned fabricated annotations: %#v", body)
 	}
 }
+
+func TestConversationTimelineEndpointReturnsEvidenceAndPagination(t *testing.T) {
+	server, memory, tenantID, token := testServer(t)
+	server.store = &conversationTimingTestStore{
+		memoryStore: memory, tenantID: tenantID, timeline: conversationTimingFixture(),
+	}
+	response := request(server.Handler(), http.MethodGet,
+		"/v1/transcripts/"+timingTranscript+"/conversation-timeline?limit=1&offset=0",
+		token, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("conversation timeline failed: %d %s", response.Code, response.Body.String())
+	}
+	body := decodeResponse(t, response)
+	if body["conversation_id"] != timingTranscript || body["transcript_revision"] != float64(3) {
+		t.Fatalf("timeline identity missing: %#v", body)
+	}
+	turns := body["turns"].([]any)
+	if len(turns) != 1 || body["pagination"].(map[string]any)["total"] != float64(2) {
+		t.Fatalf("timeline pagination failed: %#v", body)
+	}
+	turn := turns[0].(map[string]any)
+	if len(turn["evidence_references"].([]any)) != 1 {
+		t.Fatalf("turn evidence reference missing: %#v", turn)
+	}
+	if len(memory.auditEvents) != 1 || memory.auditEvents[0]["event_type"] != "conversation.timeline.read" {
+		t.Fatalf("timeline read was not audited: %#v", memory.auditEvents)
+	}
+}
+
+func TestConversationTimelineEndpointSupportsSpeakerAndTimeFilters(t *testing.T) {
+	server, memory, tenantID, token := testServer(t)
+	server.store = &conversationTimingTestStore{
+		memoryStore: memory, tenantID: tenantID, timeline: conversationTimingFixture(),
+	}
+	response := request(server.Handler(), http.MethodGet,
+		"/v1/transcripts/"+timingTranscript+"/conversation-timeline?speaker_id="+timingSpeakerB+"&start_ms=1500&end_ms=3000",
+		token, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("filtered conversation timeline failed: %d %s", response.Code, response.Body.String())
+	}
+	body := decodeResponse(t, response)
+	turns := body["turns"].([]any)
+	if len(turns) != 1 || turns[0].(map[string]any)["speaker_id"] != timingSpeakerB {
+		t.Fatalf("speaker/time filters failed: %#v", body)
+	}
+}

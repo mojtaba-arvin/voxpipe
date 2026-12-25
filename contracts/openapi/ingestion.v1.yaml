@@ -910,6 +910,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /v1/transcripts/{transcript_id}/conversation-timeline:
+    get:
+      operationId: getConversationTimeline
+      summary: Get a paginated, tenant-scoped conversation timeline
+      description: Requires transcript:read. Tenant identity is derived from the verified bearer principal. V1 uses the stable transcript ID as the conversation ID.
+      parameters:
+        - name: transcript_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: revision
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: speaker_id
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: start_ms
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0}
+        - name: end_ms
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 500, default: 100}
+        - name: offset
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 10000, default: 0}
+      responses:
+        '200':
+          description: Paginated timeline turns with revision-bound evidence references
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationTimelineResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          description: Timeline read or audit failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1635,6 +1691,264 @@ components:
           type: object
           description: Evidence-grounded structured intelligence v1 result; present only when completed.
           additionalProperties: true
+    ConversationTimelineResponse:
+      type: object
+      additionalProperties: false
+      required: [schema_version, conversation_id, asset_id, transcript_id, transcript_revision, duration_ms, turns, provenance, created_at, pagination]
+      properties:
+        schema_version: {type: string, const: "1.0.0"}
+        conversation_id: {type: string, format: uuid}
+        asset_id: {type: string, format: uuid}
+        transcript_id: {type: string, format: uuid}
+        transcript_revision: {type: integer, minimum: 1}
+        duration_ms: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+        provenance:
+          type: object
+          additionalProperties: false
+          required: [algorithm, algorithm_version, source_audio_sha256, source_transcript_revision]
+          properties:
+            algorithm: {type: string}
+            algorithm_version: {type: string}
+            source_audio_sha256: {type: string, pattern: '^[a-f0-9]{64}      type: object
+      additionalProperties: false
+      required: [schema_version, transcript_id, transcript_revision, algorithm, algorithm_version, items, limit, offset, total]
+      properties:
+        schema_version: {type: string, const: "1.0.0"}
+        transcript_id: {type: string, format: uuid}
+        transcript_revision: {type: integer, minimum: 1}
+        algorithm: {type: string, const: voxpipe.conversation-timing}
+        algorithm_version: {type: string, minLength: 1, maxLength: 128}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0, maximum: 10000}
+        total: {type: integer, minimum: 0}
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationTimingAnnotation'
+    ConversationTimingAnnotation:
+      type: object
+      additionalProperties: false
+      required: [annotation_id, annotation_type, start_ms, end_ms, duration_ms, unit, algorithm, algorithm_version, transcript_id, transcript_revision, source_turn_ids, source_segment_ids, evidence_references]
+      properties:
+        annotation_id: {type: string, minLength: 1, maxLength: 512}
+        annotation_type: {type: string, enum: [pause, overlap, response_latency]}
+        start_ms: {type: integer, minimum: 0}
+        end_ms: {type: integer, minimum: 0}
+        duration_ms: {type: integer, minimum: 0}
+        unit: {type: string, const: ms}
+        algorithm: {type: string}
+        algorithm_version: {type: string}
+        transcript_id: {type: string, format: uuid}
+        transcript_revision: {type: integer, minimum: 1}
+        speaker_id: {type: string, format: uuid}
+        speaker_ids:
+          type: array
+          items: {type: string, format: uuid}
+        availability: {type: string, enum: [available, unavailable]}
+        reason_code: {type: string}
+        interpretation: {type: string}
+        source_turn_ids:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+        source_segment_ids:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+        evidence_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceReference'
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+
+    EvidenceExcerptRequest:
+      type: object
+      additionalProperties: false
+      required: [evidence_reference]
+      properties:
+        evidence_reference:
+          $ref: '#/components/schemas/EvidenceReference'
+        padding_before_ms:
+          type: integer
+          minimum: 0
+          maximum: 5000
+          default: 0
+        padding_after_ms:
+          type: integer
+          minimum: 0
+          maximum: 5000
+          default: 0
+        format:
+          type: string
+          enum: [wav, mp3]
+          default: wav
+    EvidenceReference:
+      type: object
+      additionalProperties: false
+      required: [schema_version, transcript_id, transcript_revision, segment_id, start_char, end_char, quote]
+      dependentRequired:
+        word_start_index: [word_end_index]
+        word_end_index: [word_start_index]
+      properties:
+        schema_version: {type: string, const: "1.0.0"}
+        transcript_id: {type: string, format: uuid}
+        transcript_revision: {type: integer, minimum: 1}
+        segment_id: {type: string, format: uuid}
+        start_char:
+          type: integer
+          minimum: 0
+          description: Inclusive zero-based Unicode code-point offset within the exact segment text.
+        end_char:
+          type: integer
+          minimum: 1
+          description: Exclusive zero-based Unicode code-point offset within the exact segment text.
+        quote:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        word_start_index:
+          type: integer
+          minimum: 0
+          description: Optional inclusive zero-based word index; must be supplied with word_end_index.
+        word_end_index:
+          type: integer
+          minimum: 1
+          description: Optional exclusive zero-based word index; must be supplied with word_start_index.
+    EvidenceResolution:
+      type: object
+      additionalProperties: false
+      required: [schema_version, reference, source, time_range]
+      properties:
+        schema_version: {type: string, const: "1.0.0"}
+        reference:
+          $ref: '#/components/schemas/EvidenceReference'
+        source:
+          type: object
+          additionalProperties: false
+          required: [asset_id, audio_sha256, transcript_id, transcript_revision, language, provider, model, generated_at]
+          properties:
+            asset_id: {type: string, format: uuid}
+            audio_sha256:
+              type: string
+              pattern: '^[a-f0-9]{64}$'
+            transcript_id: {type: string, format: uuid}
+            transcript_revision: {type: integer, minimum: 1}
+            language: {type: string, minLength: 2, maxLength: 35}
+            provider: {type: string, minLength: 1, maxLength: 128}
+            model: {type: string, minLength: 1, maxLength: 256}
+            model_version: {type: string, maxLength: 128}
+            generated_at: {type: string, format: date-time}
+        time_range:
+          type: object
+          additionalProperties: false
+          required: [start_ms, end_ms, interval, timebase]
+          properties:
+            start_ms: {type: integer, minimum: 0}
+            end_ms: {type: integer, minimum: 1}
+            interval: {type: string, const: half_open}
+            timebase: {type: string, const: milliseconds}
+  responses:
+    InvalidRequest:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Authenticated principal lacks the required capability
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource does not exist in the authenticated tenant
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Idempotency, lifecycle, or concurrent update conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PayloadTooLarge:
+      description: Upload exceeds configured or declared byte limit
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    UploadTimeout:
+      description: Upload exceeded the configured inactivity or total duration deadline
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: Tenant upload quota or ingestion rate limit was exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+}
+            source_transcript_revision: {type: integer, minimum: 1}
+        pagination:
+          type: object
+          additionalProperties: false
+          required: [limit, offset, total]
+          properties:
+            limit: {type: integer, minimum: 1, maximum: 500}
+            offset: {type: integer, minimum: 0, maximum: 10000}
+            total: {type: integer, minimum: 0}
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationTimelineTurn'
+    ConversationTimelineTurn:
+      type: object
+      additionalProperties: false
+      required: [turn_id, start_ms, end_ms, speaker_id, speaker_state, source_segment_ids, overlap_group_id, evidence_references]
+      properties:
+        turn_id: {type: string, format: uuid}
+        start_ms: {type: integer, minimum: 0}
+        end_ms: {type: integer, minimum: 1}
+        speaker_id:
+          oneOf:
+            - {type: string, format: uuid}
+            - {type: 'null'}
+        speaker_state: {type: string, enum: [assigned, unknown, unassigned]}
+        source_segment_ids:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+        overlap_group_id:
+          oneOf:
+            - {type: string, format: uuid}
+            - {type: 'null'}
+        evidence_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceReference'
     ConversationTimingAnnotations:
       type: object
       additionalProperties: false
