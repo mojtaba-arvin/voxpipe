@@ -36,6 +36,9 @@ class ContractSchemaTests(unittest.TestCase):
         cls.evidence_resolution_schema = json.loads(
             (SCHEMAS / "evidence-resolution.v1.schema.json").read_text(encoding="utf-8")
         )
+        cls.conversation_timeline_schema = json.loads(
+            (SCHEMAS / "conversation-timeline.v1.schema.json").read_text(encoding="utf-8")
+        )
         cls.schema_registry = Registry().with_resource(
             cls.evidence_reference_schema["$id"],
             Resource.from_contents(cls.evidence_reference_schema),
@@ -46,6 +49,7 @@ class ContractSchemaTests(unittest.TestCase):
         Draft202012Validator.check_schema(cls.structured_schema)
         Draft202012Validator.check_schema(cls.evidence_reference_schema)
         Draft202012Validator.check_schema(cls.evidence_resolution_schema)
+        Draft202012Validator.check_schema(cls.conversation_timeline_schema)
         cls.asset_validator = Draft202012Validator(
             cls.asset_schema, format_checker=FormatChecker()
         )
@@ -64,6 +68,9 @@ class ContractSchemaTests(unittest.TestCase):
         cls.evidence_resolution_validator = Draft202012Validator(
             cls.evidence_resolution_schema, registry=cls.schema_registry, format_checker=FormatChecker()
         )
+        cls.conversation_timeline_validator = Draft202012Validator(
+            cls.conversation_timeline_schema, format_checker=FormatChecker()
+        )
         cls.asset_example = json.loads(
             (EXAMPLES / "audio-asset.valid.json").read_text(encoding="utf-8")
         )
@@ -81,6 +88,7 @@ class ContractSchemaTests(unittest.TestCase):
         Draft202012Validator.check_schema(self.structured_schema)
         Draft202012Validator.check_schema(self.evidence_reference_schema)
         Draft202012Validator.check_schema(self.evidence_resolution_schema)
+        Draft202012Validator.check_schema(self.conversation_timeline_schema)
 
     def test_valid_examples_pass(self) -> None:
         self.asset_validator.validate(self.asset_example)
@@ -146,6 +154,27 @@ class ContractSchemaTests(unittest.TestCase):
         self.assertTrue({"transcript_id", "asset_id", "language", "segments", "speakers", "provenance"} <= set(self.transcript_schema["required"]))
         self.assertTrue({"asset_id", "tenant_id", "media", "integrity", "storage"} <= set(self.asset_schema["required"]))
         self.assertTrue({"session_id", "tenant_id", "mode", "state", "idempotency_key"} <= set(self.session_schema["required"]))
+
+
+    def test_conversation_timeline_schema_is_versioned_and_overlap_aware(self) -> None:
+        self.assertEqual(self.conversation_timeline_schema["$id"], "urn:voxpipe:schema:conversation-timeline:1.0.0")
+        timeline = {
+            "schema_version": "1.0.0",
+            "conversation_id": "00000000-0000-4000-8000-000000000003",
+            "asset_id": "00000000-0000-4000-8000-000000000001",
+            "transcript_id": "00000000-0000-4000-8000-000000000002",
+            "transcript_revision": 3,
+            "duration_ms": 5000,
+            "turns": [
+                {"turn_id": "00000000-0000-4000-8000-000000000006", "start_ms": 0, "end_ms": 2500, "speaker_id": "00000000-0000-4000-8000-000000000004", "speaker_state": "assigned", "confidence": 0.9, "source_segment_ids": ["00000000-0000-4000-8000-000000000008"], "overlap_group_id": "00000000-0000-4000-8000-000000000010"},
+                {"turn_id": "00000000-0000-4000-8000-000000000007", "start_ms": 1500, "end_ms": 3500, "speaker_id": "00000000-0000-4000-8000-000000000005", "speaker_state": "assigned", "confidence": 0.8, "source_segment_ids": ["00000000-0000-4000-8000-000000000009"], "overlap_group_id": "00000000-0000-4000-8000-000000000010"},
+            ],
+            "provenance": {"algorithm": "synthetic-fixture", "algorithm_version": "1", "source_audio_sha256": "a" * 64, "source_transcript_revision": 3},
+            "created_at": "2026-12-25T12:00:00Z",
+        }
+        self.conversation_timeline_validator.validate(timeline)
+        timeline["turns"][1]["speaker_state"] = "unknown"
+        self.assertFalse(self.conversation_timeline_validator.is_valid(timeline))
 
     def test_transcript_rejects_unknown_fields_and_invalid_confidence(self) -> None:
         transcript = dict(self.transcript_example)
