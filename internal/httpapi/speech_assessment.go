@@ -158,9 +158,8 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	enoughWords := len(words) >= 3
 	longEnough := durationMS >= 1000
 	rateReason := ""
-	if !enoughWords { rateReason = "INSUFFICIENT_WORDS" } else if !longEnough { rateReason = "SHORT_CLIP" }
+	if quality == "low" { rateReason = "LOW_AUDIO_QUALITY" } else if !longEnough { rateReason = "SHORT_CLIP" } else if !enoughWords { rateReason = "INSUFFICIENT_WORDS" }
 	rateAvailable := enoughWords && longEnough && quality != "low"
-	if quality == "low" { rateReason = "LOW_AUDIO_QUALITY" }
 	speakingRate := 0.0
 	if rateAvailable { speakingRate = float64(len(words))*60000/float64(durationMS) }
 	articulationReason := ""
