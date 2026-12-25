@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.2.0",
+  "contract_version": "1.3.0",
   "transport": "stdio",
   "authorization": {
     "tenant_source": "verified bearer-token principal",
@@ -674,7 +674,8 @@
         "required": [
           "items",
           "model",
-          "model_version"
+          "model_version",
+          "generations"
         ],
         "properties": {
           "model": {
@@ -696,7 +697,8 @@
                 "end_ms",
                 "text",
                 "language",
-                "fused_score"
+                "fused_score",
+                "generation_id"
               ],
               "properties": {
                 "transcript_id": {
@@ -738,8 +740,20 @@
                 },
                 "semantic_rank": {
                   "type": "integer"
+                },
+                "generation_id": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
+            }
+          },
+          "generations": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }
@@ -802,7 +816,8 @@
           "revision",
           "indexed_segments",
           "model",
-          "model_version"
+          "model_version",
+          "generation_id"
         ],
         "properties": {
           "transcript_id": {
@@ -821,6 +836,10 @@
           },
           "model_version": {
             "type": "string"
+          },
+          "generation_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       }
