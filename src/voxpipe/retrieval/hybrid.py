@@ -186,6 +186,9 @@ class HybridRetrievalService:
         semantic = self._semantic.search_similar(
             filters.tenant_id, embedding, filters=filters, limit=limit,
         )
-        return reciprocal_rank_fusion(lexical, semantic,
+        fused = reciprocal_rank_fusion(lexical, semantic,
             lexical_weight=self._lexical_weight, semantic_weight=self._semantic_weight,
             rank_constant=self._rank_constant, limit=limit)
+        # A hybrid result is query-visible only when its source belongs to an
+        # active immutable generation; lexical-only rows are not generation evidence.
+        return tuple(hit for hit in fused if hit.candidate.generation_id is not None)
