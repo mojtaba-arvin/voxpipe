@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:schema:streaming-event:1.0.0",
+  "title": "VoxPipe Streaming Event v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol_version",
+    "session_id",
+    "event_id",
+    "event_sequence",
+    "event_type",
+    "payload"
+  ],
+  "properties": {
+    "protocol_version": {
+      "const": "1.0.0"
+    },
+    "session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "event_sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "event_type": {
+      "enum": [
+        "transcript.partial",
+        "transcript.final",
+        "session.completed",
+        "session.cancelled",
+        "session.expired",
+        "session.failed"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  }
+}
