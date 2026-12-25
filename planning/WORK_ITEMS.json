@@ -2576,7 +2576,7 @@
       "title": "test(retrieval): add reproducible latency and ranking conformance benchmarks (issue #614)",
       "phase": 17,
       "priority": 103,
-      "status": "in_progress",
+      "status": "planned",
       "depends_on": [
         "VP-0101",
         "VP-0102"
