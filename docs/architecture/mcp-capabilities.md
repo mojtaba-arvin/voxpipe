@@ -427,7 +427,6 @@ Output schema:
           "provider",
           "model",
           "segment_id",
-          "generation_id",
           "start_ms",
           "end_ms",
           "text",
@@ -458,10 +457,6 @@ Output schema:
             "type": "string"
           },
           "segment_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "generation_id": {
             "type": "string",
             "format": "uuid"
           },
