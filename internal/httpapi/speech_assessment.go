@@ -103,6 +103,7 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	generatedAt := source["generated_at"].(time.Time)
 	modelVersion := source["model_version"]
 	quality := "unknown"
+	if value, ok := source["audio_quality"].(string); ok && (value=="acceptable" || value=="low" || value=="unknown") { quality=value }
 
 	segmentSet := map[string]bool{}
 	intervals := make([][2]int64, 0, len(words))
@@ -277,6 +278,7 @@ func (s *PostgresStore) GetTranscriptAssessment(ctx context.Context, tenantID, t
 		SELECT t.transcript_id::text,t.revision,t.asset_id::text,t.language,t.provider,t.model,
 		       t.model_version,t.audio_sha256,t.generated_at,
 		       COALESCE(NULLIF(a.payload #>> '{media,duration_ms}','')::bigint,0),
+		       COALESCE(NULLIF(a.payload #>> '{quality,audio_quality_state}',''),'unknown'),
 		       w.segment_id::text,w.start_ms,w.end_ms,w.text,w.confidence,seg.speaker_id::text
 		FROM transcripts AS t
 		JOIN audio_assets AS a ON a.tenant_id=t.tenant_id AND a.asset_id=t.asset_id
@@ -298,6 +300,7 @@ func (s *PostgresStore) GetTranscriptAssessment(ctx context.Context, tenantID, t
 	var modelVersion *string
 	var generatedAt time.Time
 	var durationMS int64
+	var audioQuality string
 	words:=make([]map[string]any,0)
 	for rows.Next(){
 		var segmentID,wordText *string
@@ -305,7 +308,7 @@ func (s *PostgresStore) GetTranscriptAssessment(ctx context.Context, tenantID, t
 		var confidence *float64
 		var speakerID *string
 		if err:=rows.Scan(&selectedID,&selectedRevision,&assetID,&language,&provider,&model,
-			&modelVersion,&audioSHA,&generatedAt,&durationMS,
+			&modelVersion,&audioSHA,&generatedAt,&durationMS,&audioQuality,
 			&segmentID,&startMS,&endMS,&wordText,&confidence,&speakerID);err!=nil{return nil,err}
 		found=true
 		if segmentID!=nil&&startMS!=nil&&endMS!=nil&&wordText!=nil{
@@ -328,7 +331,7 @@ func (s *PostgresStore) GetTranscriptAssessment(ctx context.Context, tenantID, t
 		"transcript_id":selectedID,"transcript_revision":selectedRevision,"asset_id":assetID,
 		"language":language,"provider":provider,"model":model,"model_version":modelVersion,
 		"source_audio_sha256":audioSHA,"generated_at":generatedAt,"duration_ms":durationMS,
-		"words":words,
+		"audio_quality":audioQuality,"words":words,
 	},nil
 }
 
