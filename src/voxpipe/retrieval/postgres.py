@@ -550,10 +550,22 @@ class PostgresSemanticSearchAdapter:
             if row is None:
                 return
             self._assert_profile(row)
+            if row["state"] not in {"building", "validated"}:
+                return
+            connection.execute(
+                """DELETE FROM retrieval_index_generation_segments
+                   WHERE tenant_id=%s AND generation_id=%s""",
+                (tenant, generation),
+            )
+            connection.execute(
+                """DELETE FROM retrieval_index_active_generations
+                   WHERE tenant_id=%s AND generation_id=%s""",
+                (tenant, generation),
+            )
             connection.execute(
                 """UPDATE retrieval_index_generations
                    SET state='failed', failure_code=%s, updated_at=now()
-                   WHERE tenant_id=%s AND generation_id=%s AND state='building'""",
+                   WHERE tenant_id=%s AND generation_id=%s AND state IN ('building','validated')""",
                 (error_code, tenant, generation),
             )
 
@@ -637,6 +649,23 @@ class PostgresSemanticSearchAdapter:
         if model != self.model or model_version != self.model_version:
             raise ValueError("delete request must match this adapter's model/version")
         with self._tenant_connection(tenant) as connection:
+            affected = connection.execute(
+                """SELECT DISTINCT transcript_id
+                   FROM retrieval_index_generations
+                   WHERE tenant_id=%s AND embedding_provider=%s
+                     AND embedding_model=%s AND embedding_version=%s
+                   ORDER BY transcript_id""",
+                (tenant, self.provider, model, model_version),
+            ).fetchall()
+            for item in affected:
+                self._lock(connection, tenant, str(item["transcript_id"]))
+            cursor = connection.execute(
+                """UPDATE retrieval_index_generations
+                   SET state='erased', retired_at=coalesce(retired_at, now()), updated_at=now()
+                   WHERE tenant_id=%s AND embedding_provider=%s AND embedding_model=%s AND embedding_version=%s
+                     AND state <> 'erased'""",
+                (tenant, self.provider, model, model_version),
+            )
             connection.execute(
                 """DELETE FROM retrieval_index_active_generations AS a
                    USING retrieval_index_generations AS g
@@ -649,13 +678,6 @@ class PostgresSemanticSearchAdapter:
                    USING retrieval_index_generations AS g
                    WHERE e.tenant_id=g.tenant_id AND e.generation_id=g.generation_id
                      AND g.tenant_id=%s AND g.embedding_provider=%s AND g.embedding_model=%s AND g.embedding_version=%s""",
-                (tenant, self.provider, model, model_version),
-            )
-            cursor = connection.execute(
-                """UPDATE retrieval_index_generations
-                   SET state='erased', retired_at=coalesce(retired_at, now()), updated_at=now()
-                   WHERE tenant_id=%s AND embedding_provider=%s AND embedding_model=%s AND embedding_version=%s
-                     AND state <> 'erased'""",
                 (tenant, self.provider, model, model_version),
             )
             if self.provider == "local-sentence-transformers":
