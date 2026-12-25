@@ -14,6 +14,8 @@ TURN_A = "00000000-0000-4000-8000-000000000006"
 TURN_B = "00000000-0000-4000-8000-000000000007"
 SEGMENT_A = "00000000-0000-4000-8000-000000000008"
 SEGMENT_B = "00000000-0000-4000-8000-000000000009"
+TURN_C = "00000000-0000-4000-8000-000000000011"
+SEGMENT_C = "00000000-0000-4000-8000-000000000012"
 OVERLAP = "00000000-0000-4000-8000-000000000010"
 
 
@@ -53,8 +55,11 @@ class ConversationTimingAnnotationTests(unittest.TestCase):
         value = make_timeline([
             make_turn(TURN_A, SEGMENT_A, 0, 1000, SPEAKER_A),
             make_turn(TURN_B, SEGMENT_B, 2000, 2600, SPEAKER_B),
+            make_turn(TURN_C, SEGMENT_C, 3000, 3600, SPEAKER_A),
         ])
         annotations = derive_timing_annotations(value)
+        pause = next(item for item in annotations if item["annotation_type"] == "pause")
+        self.assertEqual(pause["duration_ms"], 2000)
         response = next(item for item in annotations if item["annotation_type"] == "response_latency")
         self.assertEqual(response["duration_ms"], 1000)
         self.assertEqual(response["unit"], "ms")
