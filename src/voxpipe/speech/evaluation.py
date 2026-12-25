@@ -35,6 +35,13 @@ def _transcript(case: str, *, language: str, assigned: bool, aligned: bool, dura
         )
     else:
         words = ()
+    if case == "silence":
+        return Transcript(
+            transcript_id=TRANSCRIPT, asset_id=ASSET, language=language,
+            text="", segments=(), speakers=(),
+            provenance=TranscriptProvenance("synthetic-fixture", f"case-{case}", "a" * 64, now),
+            created_at=now,
+        )
     segment = TranscriptSegment(
         segment_id=SEGMENT,
         start_ms=words[0].start_ms if words else 0,
@@ -60,7 +67,8 @@ def _cases() -> list[dict[str, Any]]:
         ("baseline_en", "en-US", True, True, 3000, "acceptable"),
         ("short_clip", "en-US", True, True, 500, "acceptable"),
         ("missing_alignment", "en-US", True, False, 3000, "acceptable"),
-        ("low_quality_noise", "en-US", True, True, 3000, "low"),
+        ("silence", "en-US", False, False, 3000, "acceptable"),
+        ("low_quality_audio_state", "en-US", True, True, 3000, "low"),
         ("unassigned_speaker", "en-US", False, True, 3000, "acceptable"),
         ("undeclared_language_capability", "xx", True, True, 3000, "acceptable"),
     ]

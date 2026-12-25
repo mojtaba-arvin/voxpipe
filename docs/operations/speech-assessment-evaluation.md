@@ -16,7 +16,8 @@ The fixed synthetic cases cover:
 - baseline word alignment with assigned speaker;
 - short clip;
 - missing word alignment;
-- low-quality/noisy input state;
+- a silence-only clip;
+- low-quality audio-quality state (without raw signal data);
 - unassigned speaker;
 - undeclared language-specific capability.
 

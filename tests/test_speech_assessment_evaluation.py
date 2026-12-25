@@ -16,7 +16,7 @@ class SpeechAssessmentEvaluationTests(unittest.TestCase):
 
     def test_reports_abstentions_and_aggregate_only_privacy_boundary(self):
         result = evaluate_speech_assessment(commit_sha="abc123")
-        self.assertEqual(result["input_manifest"]["sample_count"], 6)
+        self.assertEqual(result["input_manifest"]["sample_count"], 7)
         self.assertTrue(result["privacy"]["aggregate_only"])
         self.assertFalse(result["privacy"]["raw_audio_included"])
         self.assertFalse(result["privacy"]["transcript_text_included"])
