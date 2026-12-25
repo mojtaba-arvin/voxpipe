@@ -343,6 +343,8 @@ class PostgresSemanticSearchAdapter:
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
             ).fetchone()
+            if row is None:
+                raise LookupError("index generation was not found")
             self._assert_profile(row)
             current = connection.execute(
                 """SELECT generation_id FROM retrieval_index_active_generations
@@ -466,6 +468,8 @@ class PostgresSemanticSearchAdapter:
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
             ).fetchone()
+            if row is None:
+                raise LookupError("index generation was not found")
             self._assert_profile(row)
             if row["state"] in {"erased", "invalidated", "failed", "retired"}:
                 return {"generation_id": generation, "state": row["state"], "idempotent": True}
@@ -498,7 +502,8 @@ class PostgresSemanticSearchAdapter:
             transcript = str(identity["transcript_id"])
             self._lock(connection, tenant, transcript)
             current = connection.execute(
-                """SELECT state FROM retrieval_index_generations
+                """SELECT state, embedding_provider, embedding_model, embedding_version
+                   FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
             ).fetchone()
