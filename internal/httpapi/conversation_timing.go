@@ -56,7 +56,7 @@ func (s *Server) getConversationTimingAnnotations(w http.ResponseWriter, r *http
 		revision = &value
 	}
 	annotationType := query.Get("type")
-	if annotationType != "" && annotationType != "pause" && annotationType != "overlap" && annotationType != "response_latency" {
+	if annotationType != "" && annotationType != "pause" && annotationType != "silence" && annotationType != "overlap" && annotationType != "response_latency" {
 		writeError(w, http.StatusBadRequest, "INVALID_ANNOTATION_TYPE", "type is not supported")
 		return
 	}
@@ -245,6 +245,14 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 			}
 		}
 	}
+	for index := 1; index < len(turns); index++ {
+		previous, current := turns[index-1], turns[index]
+		gapStart, gapEnd := previous["end_ms"].(int64), current["start_ms"].(int64)
+		if gapEnd-gapStart >= 300 {
+			add("silence", gapStart, gapEnd, []map[string]any{previous, current},
+				map[string]any{"availability": "available"})
+		}
+	}
 	for i, left := range turns {
 		for _, right := range turns[i+1:] {
 			leftStart, leftEnd := left["start_ms"].(int64), left["end_ms"].(int64)
@@ -282,6 +290,9 @@ func deriveConversationTimingAnnotations(timeline map[string]any) []map[string]a
 		if end < start {
 			add("response_latency", end, start, []map[string]any{previous, current},
 				map[string]any{"availability": "unavailable", "reason_code": "OVERLAPPING_TURNS"})
+		} else if timelineDuration, _ := timeline["duration_ms"].(int64); timelineDuration < 1_000 {
+			add("response_latency", start, end, []map[string]any{previous, current},
+				map[string]any{"availability": "unavailable", "reason_code": "SHORT_CLIP"})
 		} else if end-start > 10_000 {
 			add("response_latency", start, end, []map[string]any{previous, current},
 				map[string]any{"availability": "unavailable", "reason_code": "GAP_EXCEEDS_BOUND"})
