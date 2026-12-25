@@ -8,7 +8,8 @@ from typing import Any
 from voxpipe.speech.contracts import Transcript, validate_transcript
 
 ALGORITHM = "voxpipe.speech-assessment"
-ALGORITHM_VERSION = "1.1.0"
+ALGORITHM_VERSION = "1.2.0"
+ENGLISH_FILLERS = {"um", "uh", "erm", "er", "hmm"}
 
 
 def _union_duration(intervals: list[tuple[int, int]]) -> int:
@@ -96,6 +97,8 @@ def assess_speech_features(
         "min_duration_ms": min_duration_ms,
         "min_pause_ms": min_pause_ms,
         "audio_quality_state": audio_quality,
+        "english_filler_lexicon_version": "en-filler-v1",
+        "repetition_gap_max_ms": 500,
     }
 
     def feature(
@@ -164,6 +167,34 @@ def assess_speech_features(
         "SPEAKER_UNAVAILABLE" if not by_speaker else
         "NO_ACTIVE_INTERVAL" if active_ms <= 0 else None
     )
+    english_supported = transcript.language.lower() == "en" or transcript.language.lower().startswith("en-")
+    disfluency_available = rate_available and aligned and english_supported
+    disfluency_reason = (
+        "LOW_AUDIO_QUALITY" if not acceptable else
+        "SHORT_CLIP" if not long_enough else
+        "WORD_ALIGNMENT_UNAVAILABLE" if not aligned else
+        "INSUFFICIENT_WORDS" if not enough_words else
+        "UNSUPPORTED_LANGUAGE" if not english_supported else None
+    )
+    def normalize_token(value: str) -> str:
+        return value.lower().strip(".,!?;:\"'()[]{}")
+
+    filler_count = sum(
+        1 for word, _ in words if normalize_token(word.text) in ENGLISH_FILLERS
+    )
+    repetition_candidates = 0
+    for speaker_id in by_speaker:
+        ordered = sorted(
+            [(word.start_ms, word.end_ms, normalize_token(word.text))
+             for word, segment in words if segment.speaker_id == speaker_id],
+            key=lambda item: (item[0], item[1], item[2]),
+        )
+        for previous, current in zip(ordered, ordered[1:]):
+            if previous[2] and previous[2] == current[2] and 0 <= current[0] - previous[1] <= 500:
+                repetition_candidates += 1
+    repetition_available = disfluency_available and bool(by_speaker)
+    repetition_reason = disfluency_reason or ("SPEAKER_UNAVAILABLE" if not by_speaker else None)
+
     pause_features = [
         feature(
             "pause_count", len(pauses), "count",
@@ -199,6 +230,21 @@ def assess_speech_features(
         ),
         *pause_features,
         feature(
+            "filler_count", filler_count, "count",
+            "Count English lexical fillers from the versioned en-filler-v1 inventory.",
+            "lexical_token_count", available=disfluency_available, reason=disfluency_reason,
+        ),
+        feature(
+            "filler_rate_per_minute", round(filler_count * 60_000 / duration_ms, 3), "fillers_per_minute",
+            "English filler count divided by full source duration.",
+            "full_source_duration_minutes", available=disfluency_available, reason=disfluency_reason,
+        ),
+        feature(
+            "repetition_candidate_count", repetition_candidates, "count",
+            "Count adjacent same-speaker repeated normalized tokens with a gap <= 500 ms; candidates are not intent or diagnosis.",
+            "same_speaker_adjacent_token_pairs", available=repetition_available, reason=repetition_reason,
+        ),
+        feature(
             "pronunciation_evidence", None, "availability",
             "Requires validated phonetic alignment and a declared language-specific scoring contract.",
             "not_applicable",
@@ -206,9 +252,9 @@ def assess_speech_features(
         ),
         feature(
             "disfluency_evidence", None, "availability",
-            "Requires a declared language-specific disfluency inventory and validated alignment.",
+            "Supported English lexical filler and repetition-candidate measures are exposed separately; no composite score is produced.",
             "not_applicable",
-            available=False, reason="LANGUAGE_CAPABILITY_NOT_DECLARED",
+            available=disfluency_available, reason=disfluency_reason,
         ),
         feature(
             "prosodic_evidence", None, "availability",

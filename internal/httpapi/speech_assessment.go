@@ -8,8 +8,17 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
+
+type assessmentWord struct { startMS, endMS int64; text string }
+
+var englishAssessmentFillers = map[string]bool{"um":true,"uh":true,"erm":true,"er":true,"hmm":true}
+
+func normalizeAssessmentToken(value string) string {
+	return strings.Trim(strings.ToLower(value), ".,!?;:\"'()[]{}")
+}
 
 type TranscriptAssessmentStore interface {
 	GetTranscriptAssessment(context.Context, string, string, *int) (map[string]any, error)
@@ -42,7 +51,8 @@ func (s *Server) getTranscriptAssessment(w http.ResponseWriter, r *http.Request)
 	featureName := query.Get("feature")
 	allowedFeatures := map[string]bool{
 		"speaking_rate": true, "articulation_rate": true, "pause_count": true,
-		"pause_duration_median": true, "pause_duration_p95": true,
+		"pause_duration_median": true, "pause_duration_p95": true, "filler_count": true,
+		"filler_rate_per_minute": true, "repetition_candidate_count": true,
 		"pronunciation_evidence": true, "disfluency_evidence": true, "prosodic_evidence": true,
 	}
 	if featureName != "" && !allowedFeatures[featureName] {
@@ -99,6 +109,7 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	confidenceTotal := 0.0
 	confidenceCount := 0
 	bySpeaker := map[string][][2]int64{}
+	wordsBySpeaker := map[string][]assessmentWord{}
 	for _, word := range words {
 		segmentID, _ := word["segment_id"].(string)
 		segmentSet[segmentID] = true
@@ -110,6 +121,8 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 		}
 		if speakerID, ok := word["speaker_id"].(string); ok && speakerID != "" {
 			bySpeaker[speakerID] = append(bySpeaker[speakerID], [2]int64{start, end})
+			wordText, _ := word["text"].(string)
+			wordsBySpeaker[speakerID] = append(wordsBySpeaker[speakerID], assessmentWord{startMS:start,endMS:end,text:wordText})
 		}
 	}
 	segmentIDs := make([]string, 0, len(segmentSet))
@@ -142,7 +155,7 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	}
 	base := map[string]any{
 		"schema_version": "1.0.0", "algorithm": "voxpipe.speech-assessment",
-		"algorithm_version": "1.1.0", "transcript_id": transcriptID,
+		"algorithm_version": "1.2.0", "transcript_id": transcriptID,
 		"transcript_revision": revision, "asset_id": assetID, "language": language,
 		"provider": provider, "model": model, "source_audio_sha256": audioSHA,
 		"generated_at": generatedAt.UTC().Format(time.RFC3339Nano),
@@ -154,6 +167,7 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	configuration := map[string]any{
 		"min_word_count": 3, "min_duration_ms": int64(1000),
 		"min_pause_ms": int64(200), "audio_quality_state": quality,
+		"english_filler_lexicon_version":"en-filler-v1","repetition_gap_max_ms":int64(500),
 	}
 	enoughWords := len(words) >= 3
 	longEnough := durationMS >= 1000
@@ -180,6 +194,26 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	pauseAvailable:=articulationAvailable && len(bySpeaker)>0
 	pauseReason:=articulationReason
 	if articulationAvailable && len(bySpeaker)==0 { pauseReason="SPEAKER_UNAVAILABLE" }
+	englishSupported:=strings.EqualFold(language,"en")||strings.HasPrefix(strings.ToLower(language),"en-")
+	disfluencyReason:=""
+	if quality=="low" { disfluencyReason="LOW_AUDIO_QUALITY" } else if !longEnough { disfluencyReason="SHORT_CLIP" } else if len(words)==0 { disfluencyReason="WORD_ALIGNMENT_UNAVAILABLE" } else if !enoughWords { disfluencyReason="INSUFFICIENT_WORDS" } else if !englishSupported { disfluencyReason="UNSUPPORTED_LANGUAGE" }
+	disfluencyAvailable:=rateAvailable&&len(words)>0&&englishSupported
+	fillerCount:=0
+	for _,word:=range words { if token,ok:=word["text"].(string);ok&&englishAssessmentFillers[normalizeAssessmentToken(token)] { fillerCount++ } }
+	fillerRate:=0.0
+	if durationMS>0 { fillerRate=float64(fillerCount)*60000/float64(durationMS) }
+	repetitionCandidates:=0
+	for _,speakerWords:=range wordsBySpeaker {
+		sort.Slice(speakerWords,func(i,j int)bool{return speakerWords[i].startMS<speakerWords[j].startMS})
+		for i:=1;i<len(speakerWords);i++ {
+			previous,current:=speakerWords[i-1],speakerWords[i]
+			if token:=normalizeAssessmentToken(previous.text);token!=""&&token==normalizeAssessmentToken(current.text)&&current.startMS-previous.endMS>=0&&current.startMS-previous.endMS<=500 { repetitionCandidates++ }
+		}
+	}
+	repetitionAvailable:=disfluencyAvailable&&len(bySpeaker)>0
+	repetitionReason:=disfluencyReason
+	if disfluencyAvailable&&len(bySpeaker)==0 { repetitionReason="SPEAKER_UNAVAILABLE" }
+
 	pauseCount:=len(pauses)
 	medianPause:=int64(0)
 	p95Pause:=int64(0)
@@ -213,8 +247,11 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 		feature("pause_count",pauseCount,"count","Count same-speaker inter-word gaps >= 200 ms.","same_speaker_gap_count",pauseAvailable,pauseReason),
 		feature("pause_duration_median",medianPause,"ms","Median same-speaker inter-word gap >= 200 ms.","milliseconds_without_scaling",pauseAvailable,pauseReason),
 		feature("pause_duration_p95",p95Pause,"ms","Nearest-rank p95 of same-speaker inter-word gaps >= 200 ms.","nearest_rank_p95_milliseconds",pauseAvailable,pauseReason),
+		feature("filler_count",fillerCount,"count","Count English lexical fillers from the versioned en-filler-v1 inventory.","lexical_token_count",disfluencyAvailable,disfluencyReason),
+		feature("filler_rate_per_minute",math.Round(fillerRate*1000)/1000,"fillers_per_minute","English filler count divided by full source duration.","full_source_duration_minutes",disfluencyAvailable,disfluencyReason),
+		feature("repetition_candidate_count",repetitionCandidates,"count","Count adjacent same-speaker repeated normalized tokens with a gap <= 500 ms; candidates are not intent or diagnosis.","same_speaker_adjacent_token_pairs",repetitionAvailable,repetitionReason),
 		feature("pronunciation_evidence",nil,"availability","Requires phonetic alignment and a declared language-specific scoring contract.","not_applicable",false,"LANGUAGE_CAPABILITY_NOT_DECLARED"),
-		feature("disfluency_evidence",nil,"availability","Requires a declared language-specific disfluency inventory and validated alignment.","not_applicable",false,"LANGUAGE_CAPABILITY_NOT_DECLARED"),
+		feature("disfluency_evidence",nil,"availability","Supported English lexical measures are exposed separately; no composite score is produced.","not_applicable",disfluencyAvailable,disfluencyReason),
 		feature("prosodic_evidence",nil,"availability","Requires declared language support and validated signal-quality/prosodic measurements.","not_applicable",false,"PROSODIC_CAPABILITY_NOT_DECLARED"),
 	}
 	return map[string]any{

@@ -965,7 +965,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [speaking_rate, articulation_rate, pause_count, pause_duration_median, pause_duration_p95, pronunciation_evidence, disfluency_evidence, prosodic_evidence]
+            enum: [speaking_rate, articulation_rate, pause_count, pause_duration_median, pause_duration_p95, filler_count, filler_rate_per_minute, repetition_candidate_count, pronunciation_evidence, disfluency_evidence, prosodic_evidence]
       responses:
         '200':
           description: Revision-bound assessment features and provenance
