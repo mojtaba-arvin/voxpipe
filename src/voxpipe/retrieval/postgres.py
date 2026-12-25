@@ -69,6 +69,12 @@ class PostgresSemanticSearchAdapter:
         )
         return hashlib.sha256(manifest.encode("utf-8")).hexdigest()
 
+    def _assert_profile(self, row: dict) -> None:
+        if (row["embedding_provider"] != self.provider
+                or row["embedding_model"] != self.model
+                or row["embedding_version"] != self.model_version):
+            raise ValueError("generation provider/model/version does not match this adapter")
+
     @staticmethod
     def _lock(connection, tenant_id: str, transcript_id: str) -> None:
         connection.execute(
@@ -262,12 +268,14 @@ class PostgresSemanticSearchAdapter:
         generation = self._uuid(generation_id, "generation_id")
         with self._tenant_connection(tenant) as connection:
             row = connection.execute(
-                """SELECT state FROM retrieval_index_generations
+                """SELECT state, embedding_provider, embedding_model, embedding_version
+                   FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
             ).fetchone()
             if row is None:
                 raise LookupError("index generation was not found")
+            self._assert_profile(row)
             if row["state"] not in {"building", "validated", "active", "retired"}:
                 raise ValueError(f"generation in state {row['state']} cannot be validated")
             try:
@@ -329,11 +337,13 @@ class PostgresSemanticSearchAdapter:
             transcript = str(identity["transcript_id"])
             self._lock(connection, tenant, transcript)
             row = connection.execute(
-                """SELECT transcript_id, state, previous_generation_id
+                """SELECT transcript_id, state, previous_generation_id,
+                          embedding_provider, embedding_model, embedding_version
                    FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
             ).fetchone()
+            self._assert_profile(row)
             current = connection.execute(
                 """SELECT generation_id FROM retrieval_index_active_generations
                    WHERE tenant_id=%s AND transcript_id=%s FOR UPDATE""",
@@ -396,7 +406,8 @@ class PostgresSemanticSearchAdapter:
             if active_generation is None:
                 raise LookupError("index generation was not found")
             target = connection.execute(
-                """SELECT state FROM retrieval_index_generations
+                """SELECT state, embedding_provider, embedding_model, embedding_version
+                   FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, previous),
             ).fetchone()
@@ -450,10 +461,12 @@ class PostgresSemanticSearchAdapter:
             transcript = str(identity["transcript_id"])
             self._lock(connection, tenant, transcript)
             row = connection.execute(
-                """SELECT transcript_id, state FROM retrieval_index_generations
+                """SELECT transcript_id, state, embedding_provider, embedding_model, embedding_version
+                   FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
             ).fetchone()
+            self._assert_profile(row)
             if row["state"] in {"erased", "invalidated", "failed", "retired"}:
                 return {"generation_id": generation, "state": row["state"], "idempotent": True}
             if row["state"] == "building":
@@ -491,6 +504,7 @@ class PostgresSemanticSearchAdapter:
             ).fetchone()
             if current is None:
                 raise LookupError("index generation was not found")
+            self._assert_profile(current)
             if current["state"] == "erased":
                 return {"generation_id": generation, "state": "erased", "idempotent": True}
             connection.execute(
