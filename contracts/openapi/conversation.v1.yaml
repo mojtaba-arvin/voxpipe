@@ -72,7 +72,7 @@ paths:
         - name: type
           in: query
           required: false
-          schema: {type: string, enum: [pause, overlap, response_latency]}
+          schema: {type: string, enum: [pause, silence, overlap, response_latency]}
         - name: speaker_id
           in: query
           required: false

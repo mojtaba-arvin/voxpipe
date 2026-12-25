@@ -84,6 +84,7 @@
         "annotation_type": {
           "enum": [
             "pause",
+            "silence",
             "overlap",
             "response_latency"
           ]
