@@ -149,7 +149,7 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
                                VALUES (%s,%s,%s,1,'en-US','legacy transcript','test','test','v1',%s,%s)""",
                             (transcript_id, tenant, asset_id, "b" * 64, datetime.now(timezone.utc)),
                         )
-                        connection.executemany(
+                        connection.cursor().executemany(
                             """INSERT INTO transcript_segments(tenant_id,transcript_id,revision,segment_id,
                                    start_ms,end_ms,text,confidence,speaker_id)
                                VALUES (%s,%s,1,%s,%s,%s,%s,0.9,NULL)""",
