@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: VoxPipe Consumer API
-  version: 1.8.0
+  version: 1.9.0
   description: Versioned, authenticated API for independent audio ingestion, durable processing, transcript retrieval/search, evidence-grounded structured extraction, and optional local hybrid retrieval. Tenant identity is derived from the verified bearer principal. VoxPipe does not own end-user accounts, devices, billing, or product recording-library workflows.
 servers:
   - url: https://api.example.invalid
@@ -1517,18 +1517,24 @@ components:
     HybridSearchResponse:
       type: object
       additionalProperties: false
-      required: [items, model, model_version]
+      required: [items, model, model_version, generations]
       properties:
         model:
           type: string
         model_version:
           type: string
+        generations:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
         items:
           type: array
           items:
             type: object
             additionalProperties: false
-            required: [transcript_id, revision, asset_id, segment_id, start_ms, end_ms, text, language, fused_score]
+            required: [transcript_id, revision, asset_id, segment_id, generation_id, start_ms, end_ms, text, language, fused_score]
             properties:
               transcript_id:
                 type: string
@@ -1539,6 +1545,9 @@ components:
                 type: string
                 format: uuid
               segment_id:
+                type: string
+                format: uuid
+              generation_id:
                 type: string
                 format: uuid
               start_ms:
@@ -1563,7 +1572,7 @@ components:
     TranscriptIndexResponse:
       type: object
       additionalProperties: false
-      required: [transcript_id, revision, indexed_segments, model, model_version]
+      required: [transcript_id, revision, indexed_segments, generation_id, model, model_version]
       properties:
         transcript_id:
           type: string
@@ -1573,6 +1582,9 @@ components:
         indexed_segments:
           type: integer
           minimum: 0
+        generation_id:
+          type: string
+          format: uuid
         model:
           type: string
         model_version:
