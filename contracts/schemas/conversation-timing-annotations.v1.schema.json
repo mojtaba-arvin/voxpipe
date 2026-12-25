@@ -73,7 +73,10 @@
         "transcript_revision",
         "source_turn_ids",
         "source_segment_ids",
-        "evidence_references"
+        "evidence_references",
+        "confidence",
+        "confidence_state",
+        "derivation"
       ],
       "properties": {
         "annotation_id": {
@@ -168,6 +171,29 @@
             "simultaneous_speech",
             "overlapping_entry"
           ]
+        },
+        "confidence": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confidence_state": {
+          "enum": [
+            "calibrated",
+            "not_calibrated"
+          ]
+        },
+        "derivation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
         }
       }
     }

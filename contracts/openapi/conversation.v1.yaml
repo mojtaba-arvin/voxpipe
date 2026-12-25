@@ -240,7 +240,7 @@ components:
     ConversationTimingAnnotation:
       type: object
       additionalProperties: false
-      required: [annotation_id, annotation_type, start_ms, end_ms, duration_ms, unit, algorithm, algorithm_version, transcript_id, transcript_revision, source_turn_ids, source_segment_ids, evidence_references, availability]
+      required: [annotation_id, annotation_type, start_ms, end_ms, duration_ms, unit, algorithm, algorithm_version, transcript_id, transcript_revision, source_turn_ids, source_segment_ids, evidence_references, availability, confidence, confidence_state, derivation]
       properties:
         annotation_id: {type: string, minLength: 1, maxLength: 512}
         annotation_type: {type: string, enum: [pause, overlap, response_latency]}
@@ -257,6 +257,12 @@ components:
           type: array
           items: {type: string, format: uuid}
         availability: {type: string, enum: [available, unavailable]}
+        confidence:
+          oneOf:
+            - {type: number, minimum: 0, maximum: 1}
+            - {type: 'null'}
+        confidence_state: {type: string, enum: [calibrated, not_calibrated]}
+        derivation: {type: string, minLength: 1, maxLength: 512}
         reason_code: {type: string}
         interpretation: {type: string}
         overlap_kind: {type: string, enum: [simultaneous_speech, overlapping_entry]}
