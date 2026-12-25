@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 )
 
 type ConversationTimelineStore interface {
@@ -424,7 +423,7 @@ func (s *PostgresStore) GetConversationTimeline(ctx context.Context, tenantID, t
 		}
 		turnValues = append(turnValues, value)
 	}
-	if _, err := tx.Exec(ctx, "SELECT 1"); err != nil { return nil, err }
+	rows.Close()
 	if err := tx.Commit(ctx); err != nil { return nil, err }
 	return map[string]any{
 		"schema_version": "1.0.0", "conversation_id": transcriptID,
@@ -442,5 +441,3 @@ func (s *PostgresStore) GetConversationTimeline(ctx context.Context, tenantID, t
 }
 
 var _ ConversationTimelineStore = (*PostgresStore)(nil)
-
-var _ = pgx.ErrNoRows
