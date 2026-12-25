@@ -163,10 +163,9 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	if quality == "low" { rateReason = "LOW_AUDIO_QUALITY" }
 	speakingRate := 0.0
 	if rateAvailable { speakingRate = float64(len(words))*60000/float64(durationMS) }
-	articulationReason := rateReason
+	articulationReason := ""
+	if quality=="low" { articulationReason="LOW_AUDIO_QUALITY" } else if !longEnough { articulationReason="SHORT_CLIP" } else if len(words)==0 { articulationReason="WORD_ALIGNMENT_UNAVAILABLE" } else if !enoughWords { articulationReason="INSUFFICIENT_WORDS" } else if activeMS==0 { articulationReason="NO_ACTIVE_INTERVAL" }
 	articulationAvailable := rateAvailable && len(words)>0 && activeMS>0
-	if rateAvailable && len(words)==0 { articulationReason="WORD_ALIGNMENT_UNAVAILABLE" }
-	if rateAvailable && activeMS==0 { articulationReason="NO_ACTIVE_INTERVAL" }
 	articulationRate := 0.0
 	if articulationAvailable { articulationRate=float64(len(words))*60000/float64(activeMS) }
 
@@ -180,9 +179,8 @@ func deriveTranscriptAssessment(source map[string]any) map[string]any {
 	}
 	sort.Slice(pauses,func(i,j int)bool{return pauses[i]<pauses[j]})
 	pauseAvailable:=articulationAvailable && len(bySpeaker)>0
-	pauseReason:=rateReason
-	if rateAvailable && len(words)==0 { pauseReason="WORD_ALIGNMENT_UNAVAILABLE" }
-	if rateAvailable && len(bySpeaker)==0 { pauseReason="SPEAKER_UNAVAILABLE" }
+	pauseReason:=articulationReason
+	if articulationAvailable && len(bySpeaker)==0 { pauseReason="SPEAKER_UNAVAILABLE" }
 	pauseCount:=len(pauses)
 	medianPause:=int64(0)
 	p95Pause:=int64(0)
