@@ -269,6 +269,11 @@ class StreamingProtocolTests(unittest.TestCase):
             StreamingLimits(max_chunk_bytes=2_000_000)
         with self.assertRaises(StreamingProtocolError):
             StreamingLimits(max_concurrent_sessions=101)
+        with self.assertRaises(StreamingProtocolError):
+            StreamingSessionRegistry(
+                max_concurrent_sessions_per_tenant=4,
+                max_retained_sessions_per_tenant=2,
+            )
 
 
 if __name__ == "__main__":
