@@ -284,7 +284,8 @@ class StreamingSession:
             if remaining:
                 raise StreamingResourceReleaseError(len(remaining))
 
-    def accept_chunk(self, chunk: ChunkEnvelope, *, now_ms: int) -> str:
+    def classify_chunk(self, chunk: ChunkEnvelope, *, now_ms: int) -> str:
+        """Validate an ingress envelope without advancing the durable chunk cursor."""
         with self._lock:
             self._ensure_live(now_ms)
             if not isinstance(chunk, ChunkEnvelope):
@@ -306,6 +307,13 @@ class StreamingSession:
                 raise StreamingProtocolError("session chunk count limit reached")
             if chunk.start_ms < self.last_chunk_end_ms:
                 raise StreamingProtocolError("chunk timestamps overlap or move backwards")
+            return "new"
+
+    def accept_chunk(self, chunk: ChunkEnvelope, *, now_ms: int) -> str:
+        with self._lock:
+            classification = self.classify_chunk(chunk, now_ms=now_ms)
+            if classification == "duplicate":
+                return classification
             self.accepted_chunks[chunk.sequence] = chunk
             self.next_sequence += 1
             self.last_chunk_end_ms = chunk.start_ms + chunk.duration_ms
@@ -561,6 +569,21 @@ class StreamingSessionRegistry:
             if session is None:
                 raise StreamingSessionNotFound("streaming session was not found for this tenant")
             return session
+
+    def remove_session(self, tenant_id: str, session_id: str) -> bool:
+        """Remove a just-created session when durable registration fails."""
+        tenant_id = self._canonical_uuid(tenant_id, "tenant_id")
+        session_id = self._canonical_uuid(session_id, "session_id")
+        key = (tenant_id, session_id)
+        with self._lock:
+            session = self._sessions.get(key)
+            if session is None:
+                return False
+            with session._lock:
+                if session._resources:
+                    return False
+                del self._sessions[key]
+                return True
 
     def accept_chunk(self, tenant_id: str, chunk: ChunkEnvelope, *, now_ms: int) -> str:
         if not isinstance(chunk, ChunkEnvelope):
