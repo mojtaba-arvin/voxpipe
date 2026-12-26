@@ -2454,7 +2454,7 @@
         "Operator/deployment evidence is explicitly non-blocking for software completion unless a deployment owner and target are approved."
       ],
       "evidence": [
-        "M9 implementation issue #620 is active in PR #666: versioned synthetic ingestion/transcription/extraction/retrieval workloads, multi-tenant round-robin claims, noisy-neighbor fairness, bounded admission and aggregate CI artifact. Production capacity/operator evidence remains explicitly separate."
+        "M9 implementation issue #620 is active in PR #666: versioned synthetic ingestion/transcription/extraction/retrieval workloads, multi-tenant round-robin claims, noisy-neighbor fairness, and a real tenant active-workflow cap (default 1,000) enforced with a transaction advisory lock and retryable WORKFLOW_CAPACITY_EXCEEDED response. Bounded manifest/result schemas and aggregate CI artifact are included; production capacity/operator evidence remains explicitly separate."
       ],
       "blocked_reason": null
     },
@@ -2776,7 +2776,7 @@
         "No private user data or raw audio/transcripts are embedded in benchmark artifacts."
       ],
       "evidence": [
-        "Implementation is under review in PR #666: bounded synthetic multi-tenant workloads for ingestion, transcription, extraction and retrieval; round-robin tenant claims; noisy-neighbor fairness; queue/provider-simulation/end-to-end percentiles; aggregate result schema; and CI artifact upload. No production capacity or real-provider latency claim is made."
+        "Implementation is under review in PR #666: bounded synthetic multi-tenant workloads for ingestion, transcription, extraction and retrieval; round-robin tenant claims measured only while all tenant queues remain backlogged; noisy-neighbor fairness; a configurable active-workflow cap; queue/simulated-provider/end-to-end percentiles; aggregate result schema; and CI artifact upload. No production capacity or real-provider latency claim is made."
       ],
       "blocked_reason": null
     },
