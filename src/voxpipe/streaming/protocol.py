@@ -176,6 +176,7 @@ class StreamingSession:
     final_segment_ids: set[str] = field(default_factory=set)
     _resources: list[CloseableStreamingResource] = field(default_factory=list, repr=False)
     _events: list[StreamEvent] = field(default_factory=list, repr=False)
+    _releasing: bool = field(default=False, repr=False)
     _lock: RLock = field(default_factory=RLock, repr=False, compare=False)
 
     def __post_init__(self):
@@ -246,6 +247,8 @@ class StreamingSession:
             self._ensure_live(now_ms)
             if not callable(getattr(resource, "close", None)):
                 raise StreamingProtocolError("session resources must expose close()")
+            if self._releasing:
+                raise StreamingProtocolError("resources cannot be registered during terminal cleanup")
             if any(existing is resource for existing in self._resources):
                 raise StreamingProtocolError("the same resource cannot be registered twice")
             self._resources.append(resource)
@@ -253,13 +256,19 @@ class StreamingSession:
     def release_resources(self) -> None:
         """Attempt every close; failed handles remain registered for an explicit retry."""
         with self._lock:
-            remaining: list[CloseableStreamingResource] = []
-            for resource in reversed(self._resources):
-                try:
-                    resource.close()
-                except Exception:
-                    remaining.append(resource)
-            self._resources = list(reversed(remaining))
+            if self._releasing:
+                return
+            self._releasing = True
+            try:
+                remaining: list[CloseableStreamingResource] = []
+                for resource in reversed(self._resources):
+                    try:
+                        resource.close()
+                    except Exception:
+                        remaining.append(resource)
+                self._resources = list(reversed(remaining))
+            finally:
+                self._releasing = False
             if remaining:
                 raise StreamingResourceReleaseError(len(remaining))
 
