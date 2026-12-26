@@ -593,7 +593,7 @@ paths:
       operationId: searchHybridTranscripts
       x-required-scope: transcript:read
       summary: Search transcript segments using lexical and local-vector retrieval
-      description: Requires transcript:read. Tenant identity is derived from the bearer principal. Local model configuration is mandatory; the endpoint fails closed when no pre-provisioned model is configured.
+      description: Requires transcript:read. Tenant identity is derived from the bearer principal. Uses hybrid lexical/vector retrieval when a local model is configured and generation-scoped lexical fallback otherwise. Entity filters are versioned and evaluated against the latest completed structured extraction and its segment-level source evidence.
       requestBody:
         required: true
         content:
@@ -618,7 +618,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '503':
-          description: Local embedding model is not configured or the authenticated tenant has no index for the configured model version
+          description: Retrieval database is unavailable or the configured semantic model has no active generation for this tenant
           content:
             application/json:
               schema:
@@ -1514,11 +1514,61 @@ components:
         end_ms:
           type: integer
           minimum: 1
+        entity_filter:
+          $ref: '#/components/schemas/EntityFilter'
+    EntityFilter:
+      type: object
+      additionalProperties: false
+      required: [schema_version]
+      properties:
+        schema_version:
+          type: string
+          const: '1.0.0'
+        entity_ids:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+          description: Structured extraction claim_id values.
+        entity_types:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+        names:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+        aliases:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+      anyOf:
+        - required: [entity_ids]
+        - required: [entity_types]
+        - required: [names]
+        - required: [aliases]
     HybridSearchResponse:
       type: object
       additionalProperties: false
-      required: [items, model, model_version, generations]
+      required: [items, model, model_version, generations, retrieval_mode]
       properties:
+        retrieval_mode:
+          type: string
+          enum: [hybrid, lexical]
         model:
           type: string
         model_version:
