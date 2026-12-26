@@ -179,6 +179,7 @@ def _build_fixture(admin_dsn: str, manifest: dict, tenant_id: str, namespace) ->
             asset_id = str(uuid5(namespace, f"asset:{query_id}"))
             document_id = str(uuid5(namespace, f"document:{query_id}"))
             claim_id = str(uuid5(namespace, f"claim:{query_id}"))
+            extraction_id = str(uuid5(namespace, f"extraction:{query_id}"))
             transcript_ids.append(transcript_id)
             target_text = fixture["target_segment_text_template"].format(
                 query=query["query"], query_id=query_id
@@ -268,10 +269,10 @@ def _build_fixture(admin_dsn: str, manifest: dict, tenant_id: str, namespace) ->
             }
             connection.execute(
                 """INSERT INTO structured_extractions
-                       (tenant_id,document_id,asset_id,transcript_id,transcript_revision,idempotency_key,result)
-                   VALUES (%s,%s,%s,%s,1,%s,%s)""",
+                       (tenant_id,extraction_id,document_id,asset_id,transcript_id,transcript_revision,idempotency_key,result)
+                   VALUES (%s,%s,%s,%s,%s,1,%s,%s)""",
                 (
-                    tenant_id, document_id, asset_id, transcript_id,
+                    tenant_id, extraction_id, document_id, asset_id, transcript_id,
                     f"retrieval-benchmark:{tenant_id}:{query_id}", Jsonb(result),
                 ),
             )
