@@ -65,7 +65,7 @@ func (s *PostgresStore) CreateWebhookSubscription(ctx context.Context, tenantID 
 		return err
 	}
 	if count >= maxWebhookSubscriptionsPerTenant {
-		return ErrConflict
+		return ErrQuotaExceeded
 	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO webhook_subscriptions (
