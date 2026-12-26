@@ -72,7 +72,7 @@ def percentile(values: list[float], quantile: float) -> float:
 
 def deterministic_embedding(text: str, *, model: str, model_version: str) -> Embedding:
     """Create a stable 384-dimensional token-hash vector without external models."""
-    tokens = re.findall(r"[\\w]+", normalize_persian_query(text), flags=re.UNICODE)
+    tokens = re.findall(r"[\w]+", normalize_persian_query(text), flags=re.UNICODE)
     values = [0.0] * DIMENSIONS
     for token in tokens:
         digest = hashlib.sha256(token.encode("utf-8")).digest()
@@ -355,6 +355,7 @@ def _run_search_workload(
 
     per_query = []
     passed = 0
+    top1_matches = 0
     provenance_ok = True
     for query in queries:
         query_id = query["query_id"]
@@ -367,6 +368,7 @@ def _run_search_workload(
             for hit in hits
         ) and bool(hits)
         provenance_ok = provenance_ok and query_provenance_ok
+        top1_matches += int(top1_match)
         passed += int(top1_match and query_provenance_ok)
         ranked_signature = _sha256(_canonical_json(labels))
         values = per_query_latencies[query_id]
@@ -393,7 +395,7 @@ def _run_search_workload(
     return {
         "queries_total": len(queries),
         "queries_passed": passed,
-        "top1_match_rate": round(passed / len(queries), 6),
+        "top1_match_rate": round(top1_matches / len(queries), 6),
         "generation_provenance_ok": provenance_ok,
         "ranking_signature_sha256": ranking_signature,
         "per_query": per_query,
@@ -514,8 +516,7 @@ def run_benchmark(admin_dsn: str, app_dsn: str, manifest_path: Path = DEFAULT_MA
         "generation_count": sum(state_counts.values()),
         "active_generation_count": state_counts.get("active", 0),
         "retired_generation_count": state_counts.get("retired", 0),
-        "segments_per_generation": manifest["fixture"]["transcript_count"]
-        * manifest["fixture"]["segments_per_transcript"],
+        "segments_per_generation": manifest["fixture"]["segments_per_transcript"],
         "total_embedding_rows": (
             manifest["fixture"]["transcript_count"]
             * manifest["fixture"]["segments_per_transcript"] * 2
