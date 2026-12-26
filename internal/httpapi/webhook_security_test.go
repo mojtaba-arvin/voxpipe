@@ -66,6 +66,7 @@ func TestWebhookSignatureMatchesPublishedVector(t *testing.T) {
 	event := map[string]any{
 		"schema_version": "1.1.0",
 		"event_id": "11111111-1111-4111-8111-111111111111",
+		"delivery_id": "22222222-2222-4222-8222-222222222222",
 		"event_type": "ingestion.created",
 		"occurred_at": "2026-12-26T10:00:00Z",
 	}
@@ -73,7 +74,7 @@ func TestWebhookSignatureMatchesPublishedVector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const expected = "v1=c7d8eea7b3ad7e48759fb591559b6ab186529cf951c3fc5d0ad4eb0ffa13f99e"
+	const expected = "v1=b10b8a4d8dbffc5f57eaa0f612b4383782a3cec642b03181c789fd7e5206ca28"
 	if signature != expected {
 		t.Fatalf("signature vector changed: got %s want %s", signature, expected)
 	}
@@ -110,7 +111,7 @@ func TestVerifyWebhookDeliveryRequiresStableDeliveryAndIdempotencyHeaders(t *tes
 	secret := "0123456789abcdef0123456789abcdef"
 	now := time.Now().UTC().Truncate(time.Second)
 	event := map[string]any{
-		"schema_version": "1.0.0",
+		"schema_version": "1.1.0",
 		"event_id": "11111111-1111-4111-8111-111111111111",
 		"delivery_id": "22222222-2222-4222-8222-222222222222",
 		"event_type": "ingestion.created",
