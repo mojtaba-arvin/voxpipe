@@ -18,6 +18,7 @@ var (
 	ErrQuotaExceeded = errors.New("tenant quota exceeded")
 	ErrRateLimited = errors.New("tenant ingestion rate limit exceeded")
 	ErrResultTooLarge = errors.New("transcript result exceeds a bounded field limit")
+	ErrLeaseLost = errors.New("webhook delivery lease was lost")
 )
 
 type TranscriptSearchFilters struct {
@@ -79,6 +80,8 @@ func (s *PostgresStore) Ready(ctx context.Context) error {
 	for _, statement := range []string{
 		"SELECT 1 FROM public.ingestion_sessions LIMIT 0",
 		"SELECT 1 FROM public.ingestion_jobs LIMIT 0",
+		"SELECT 1 FROM public.webhook_deliveries LIMIT 0",
+		"SELECT 1 FROM public.webhook_delivery_attempts LIMIT 0",
 	} {
 		if _, err := s.pool.Exec(ctx, statement); err != nil {
 			return err
@@ -385,9 +388,20 @@ func insertAuditEvent(ctx context.Context, tx pgx.Tx, tenantID, sessionID, asset
 		INSERT INTO ingestion_audit_events (event_id, tenant_id, session_id, asset_id, event_type, outcome, error_code, metadata, occurred_at)
 		VALUES ($1::text::uuid, $2::text::uuid, nullif($3,'')::uuid, nullif($4,'')::uuid, $5, $6, nullif($7,''), $8::jsonb, now())
 	`, eventID, tenantID, sessionID, assetID, eventType, outcome, errorCode, payload)
+	if err != nil { return err }
+	// Audit creation and webhook delivery intent are atomic. The outbox stores
+	// opaque identifiers only; the worker reads sanitized event data and the
+	// current encrypted subscription secret under the tenant RLS context.
+	_, err = tx.Exec(ctx, `
+		INSERT INTO webhook_deliveries (tenant_id, subscription_id, event_id)
+		SELECT $2::uuid, subscription_id, $1::uuid
+		FROM webhook_subscriptions
+		WHERE tenant_id=$2::uuid AND enabled=true AND deleted_at IS NULL
+		  AND $3 = ANY(event_types)
+		ON CONFLICT (tenant_id, subscription_id, event_id) DO NOTHING
+	`, eventID, tenantID, eventType)
 	return err
 }
-
 func (s *PostgresStore) FinalizeSession(ctx context.Context, tenantID, sessionID, jobID string, maxAttempts int, updated map[string]any) (map[string]any, error) {
 	if maxAttempts<1 || maxAttempts>100 {
 		return nil, fmt.Errorf("max_attempts must be between 1 and 100")
@@ -750,6 +764,25 @@ func (s *PostgresStore) GetOperationalSummary(ctx context.Context, tenantID stri
 	if err != nil {
 		return nil, err
 	}
+
+	var webhookPending, webhookLeased, webhookDeadLetters, webhookRetries int64
+	var webhookOldestPendingAge float64
+	err = tx.QueryRow(ctx, `
+		SELECT
+			count(*) FILTER (WHERE state='pending'),
+			count(*) FILTER (WHERE state='leased'),
+			count(*) FILTER (WHERE state='dead_letter'),
+			COALESCE((SELECT count(*) FROM webhook_delivery_attempts a WHERE a.tenant_id=$1::uuid AND a.attempt_number>1),0),
+			COALESCE(max(extract(epoch FROM (now()-created_at))) FILTER (WHERE state='pending'),0)
+		FROM webhook_deliveries
+		WHERE tenant_id=$1::uuid
+	`, tenantID).Scan(
+		&webhookPending, &webhookLeased, &webhookDeadLetters,
+		&webhookRetries, &webhookOldestPendingAge,
+	)
+	if err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -779,6 +812,15 @@ func (s *PostgresStore) GetOperationalSummary(ctx context.Context, tenantID stri
 			"active_leases":activeLeases,
 			"expired_leases":expiredLeases,
 			"dead_letter_count":deadLetters,
+		},
+		"webhooks": map[string]any{
+			"queue": map[string]any{
+				"pending_depth": webhookPending,
+				"oldest_pending_age_seconds": roundMetric(webhookOldestPendingAge),
+				"leased": webhookLeased,
+				"dead_letter_count": webhookDeadLetters,
+			},
+			"retry_count": webhookRetries,
 		},
 		"workers": map[string]any{
 			"active": workersActive,

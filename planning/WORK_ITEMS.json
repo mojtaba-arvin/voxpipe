@@ -2680,7 +2680,7 @@
       "title": "feat(events): add durable delivery retries and dead-letter handling (issue #617)",
       "phase": 19,
       "priority": 106,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0105",
         "VP-0034"
@@ -2691,9 +2691,16 @@
         "Duplicate callbacks are detectable by event ID and delivery ID.",
         "Terminal failures enter a recoverable dead-letter state with reason codes.",
         "Replay requires tenant authorization and produces an auditable new attempt.",
-        "Queue depth, oldest age, retry count and terminal failure metrics are available."
+        "Queue depth, oldest age, retry count and terminal failure metrics are available.",
+        "Terminal delivery and attempt history are pruned under a configurable bounded retention policy; pending and leased work is never pruned."
       ],
-      "evidence": [],
+      "evidence": [
+        "Implementation and review in PR #659: https://github.com/mojtaba-arvin/voxpipe/pull/659",
+        "PostgreSQL outbox migration 0024; tenant-scoped lease fencing, retry scheduling, dead-letter state, replay, and bounded terminal retention in internal/httpapi/webhook_delivery_store.go.",
+        "Worker process, explicit tenant allowlist, encrypted-secret handling, and opt-in Docker/Compose runtime in cmd/voxpipe-webhook-worker, Dockerfile.webhook-worker, and compose.yaml.",
+        "Tenant-authorized delivery list/detail/replay API and aggregate operational metrics in internal/httpapi/webhook_handlers.go and internal/httpapi/store.go.",
+        "Regression coverage added for worker retries, jitter, idempotency headers, API tenant/scope isolation, and PostgreSQL outbox/retry/dead-letter/replay/retention. Exact-head CI is pending."
+      ],
       "blocked_reason": null
     },
     {

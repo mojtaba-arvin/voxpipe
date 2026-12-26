@@ -50,6 +50,7 @@ services:
     environment:
       VOXPIPE_LISTEN_ADDR: ":8080"
       VOXPIPE_DATABASE_DSN: postgresql://voxpipe_app:${APP_DB_PASSWORD}@postgres:5432/voxpipe_dev
+      VOXPIPE_WEBHOOK_ENCRYPTION_KEY: ${VOXPIPE_WEBHOOK_ENCRYPTION_KEY:-}
       VOXPIPE_AUTH_MODE: static
       VOXPIPE_API_TOKEN_HASHES: ${API_TOKEN_HASHES}
       VOXPIPE_STORAGE_BACKEND: ${VOXPIPE_STORAGE_BACKEND:-local}
@@ -147,6 +148,31 @@ services:
       workflow-model-volume-init:
         condition: service_completed_successfully
     restart: "no"
+
+  webhook-worker:
+    profiles: ["webhooks"]
+    build:
+      context: .
+      dockerfile: Dockerfile.webhook-worker
+    environment:
+      VOXPIPE_DATABASE_DSN: postgresql://voxpipe_app:${APP_DB_PASSWORD}@postgres:5432/voxpipe_dev
+      VOXPIPE_WEBHOOK_ENCRYPTION_KEY: ${VOXPIPE_WEBHOOK_ENCRYPTION_KEY:-}
+      VOXPIPE_WEBHOOK_WORKER_TENANT_IDS: ${VOXPIPE_WEBHOOK_WORKER_TENANT_IDS:-}
+      VOXPIPE_WEBHOOK_WORKER_POLL_INTERVAL_SECONDS: ${VOXPIPE_WEBHOOK_WORKER_POLL_INTERVAL_SECONDS:-1}
+      VOXPIPE_WEBHOOK_WORKER_LEASE_SECONDS: ${VOXPIPE_WEBHOOK_WORKER_LEASE_SECONDS:-45}
+      VOXPIPE_WEBHOOK_DELIVERY_RETENTION_DAYS: ${VOXPIPE_WEBHOOK_DELIVERY_RETENTION_DAYS:-90}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/voxpipe-webhook-worker", "healthcheck"]
+      interval: 15s
+      timeout: 6s
+      retries: 3
+      start_period: 20s
 
   workflow-worker:
     profiles: ["speech"]

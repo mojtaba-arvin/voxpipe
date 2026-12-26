@@ -512,3 +512,173 @@ func encodeWebhookEventCursor(cursor webhookEventCursor) (string, error) {
 	}
 	return base64.RawURLEncoding.EncodeToString(encoded), nil
 }
+
+
+type webhookDeliveryCursor struct {
+	CreatedAt  time.Time `json:"created_at"`
+	DeliveryID string    `json:"delivery_id"`
+}
+
+const maxWebhookDeliveryCursorAge = 3650 * 24 * time.Hour
+
+
+func (s *Server) webhookDeliveryStore(w http.ResponseWriter) (WebhookDeliveryStore, bool) {
+	store, ok := s.store.(WebhookDeliveryStore)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "WEBHOOKS_UNAVAILABLE", "Webhook delivery storage is not configured")
+		return nil, false
+	}
+	return store, true
+}
+
+func webhookDeliveryID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := r.PathValue("delivery_id")
+	if !isUUID(id) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Webhook delivery was not found")
+		return "", false
+	}
+	return id, true
+}
+
+func decodeWebhookDeliveryCursor(raw string, now time.Time) (*WebhookDeliveryCursor, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	if len(raw) > 512 {
+		return nil, fmt.Errorf("delivery cursor is too large")
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(decoded))
+	decoder.DisallowUnknownFields()
+	var cursor webhookDeliveryCursor
+	if err := decoder.Decode(&cursor); err != nil {
+		return nil, err
+	}
+	if err := ensureJSONEOF(decoder); err != nil {
+		return nil, err
+	}
+	if cursor.CreatedAt.IsZero() || cursor.CreatedAt.After(now.Add(5*time.Minute)) ||
+		cursor.CreatedAt.Before(now.Add(-maxWebhookDeliveryCursorAge)) || !isUUID(cursor.DeliveryID) {
+		return nil, fmt.Errorf("delivery cursor is outside the supported range")
+	}
+	return &WebhookDeliveryCursor{CreatedAt: cursor.CreatedAt.UTC(), DeliveryID: cursor.DeliveryID}, nil
+}
+
+func encodeWebhookDeliveryCursor(cursor WebhookDeliveryCursor) (string, error) {
+	encoded, err := json.Marshal(webhookDeliveryCursor{CreatedAt: cursor.CreatedAt.UTC(), DeliveryID: cursor.DeliveryID})
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(encoded), nil
+}
+
+func (s *Server) listWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
+	principal, ok := s.principal(w, r, scopeWebhookRead)
+	if !ok {
+		return
+	}
+	subscriptionID, ok := webhookSubscriptionID(w, r)
+	if !ok {
+		return
+	}
+	store, ok := s.webhookDeliveryStore(w)
+	if !ok {
+		return
+	}
+	cursor, err := decodeWebhookDeliveryCursor(r.URL.Query().Get("cursor"), s.clock().UTC())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_DELIVERY_CURSOR", "Delivery cursor is invalid or expired")
+		return
+	}
+	limit := 50
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		limit, err = strconv.Atoi(raw)
+		if err != nil || limit < 1 || limit > 100 {
+			writeError(w, http.StatusBadRequest, "INVALID_DELIVERY_LIMIT", "limit must be between 1 and 100")
+			return
+		}
+	}
+	state := r.URL.Query().Get("state")
+	switch state {
+	case "", "pending", "leased", "succeeded", "dead_letter", "cancelled":
+	default:
+		writeError(w, http.StatusBadRequest, "INVALID_DELIVERY_STATE", "state is not a supported delivery state")
+		return
+	}
+	values, err := store.ListWebhookDeliveries(r.Context(), principal.TenantID, subscriptionID, state, cursor, limit+1)
+	if err != nil {
+		writeWebhookStoreError(w, err)
+		return
+	}
+	hasMore := len(values) > limit
+	if hasMore {
+		values = values[:limit]
+	}
+	nextCursor := ""
+	if len(values) > 0 {
+		last := values[len(values)-1]
+		nextCursor, err = encodeWebhookDeliveryCursor(WebhookDeliveryCursor{CreatedAt: last.CreatedAt, DeliveryID: last.DeliveryID})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to encode delivery cursor")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deliveries": values,
+		"next_cursor": nextCursor,
+		"has_more": hasMore,
+	})
+}
+
+func (s *Server) getWebhookDelivery(w http.ResponseWriter, r *http.Request) {
+	principal, ok := s.principal(w, r, scopeWebhookRead)
+	if !ok {
+		return
+	}
+	subscriptionID, ok := webhookSubscriptionID(w, r)
+	if !ok {
+		return
+	}
+	deliveryID, ok := webhookDeliveryID(w, r)
+	if !ok {
+		return
+	}
+	store, ok := s.webhookDeliveryStore(w)
+	if !ok {
+		return
+	}
+	detail, err := store.GetWebhookDelivery(r.Context(), principal.TenantID, subscriptionID, deliveryID)
+	if err != nil {
+		writeWebhookStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) replayWebhookDelivery(w http.ResponseWriter, r *http.Request) {
+	principal, ok := s.principal(w, r, scopeWebhookWrite)
+	if !ok {
+		return
+	}
+	subscriptionID, ok := webhookSubscriptionID(w, r)
+	if !ok {
+		return
+	}
+	deliveryID, ok := webhookDeliveryID(w, r)
+	if !ok {
+		return
+	}
+	store, ok := s.webhookDeliveryStore(w)
+	if !ok {
+		return
+	}
+	delivery, err := store.ReplayWebhookDelivery(r.Context(), principal.TenantID, subscriptionID, deliveryID)
+	if err != nil {
+		writeWebhookStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"delivery": delivery, "status": "accepted"})
+}

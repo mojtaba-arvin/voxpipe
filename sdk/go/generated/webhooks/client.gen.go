@@ -78,6 +78,78 @@ func (e SubscriptionEventType) Valid() bool {
 	}
 }
 
+// Defines values for WebhookDeliveryState.
+const (
+	WebhookDeliveryStateCancelled  WebhookDeliveryState = "cancelled"
+	WebhookDeliveryStateDeadLetter WebhookDeliveryState = "dead_letter"
+	WebhookDeliveryStateLeased     WebhookDeliveryState = "leased"
+	WebhookDeliveryStatePending    WebhookDeliveryState = "pending"
+	WebhookDeliveryStateSucceeded  WebhookDeliveryState = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryState enum.
+func (e WebhookDeliveryState) Valid() bool {
+	switch e {
+	case WebhookDeliveryStateCancelled:
+		return true
+	case WebhookDeliveryStateDeadLetter:
+		return true
+	case WebhookDeliveryStateLeased:
+		return true
+	case WebhookDeliveryStatePending:
+		return true
+	case WebhookDeliveryStateSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookDeliveryAttemptState.
+const (
+	WebhookDeliveryAttemptStateCancelled      WebhookDeliveryAttemptState = "cancelled"
+	WebhookDeliveryAttemptStateDeadLettered   WebhookDeliveryAttemptState = "dead_lettered"
+	WebhookDeliveryAttemptStateLeaseExpired   WebhookDeliveryAttemptState = "lease_expired"
+	WebhookDeliveryAttemptStateRetryScheduled WebhookDeliveryAttemptState = "retry_scheduled"
+	WebhookDeliveryAttemptStateStarted        WebhookDeliveryAttemptState = "started"
+	WebhookDeliveryAttemptStateSucceeded      WebhookDeliveryAttemptState = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryAttemptState enum.
+func (e WebhookDeliveryAttemptState) Valid() bool {
+	switch e {
+	case WebhookDeliveryAttemptStateCancelled:
+		return true
+	case WebhookDeliveryAttemptStateDeadLettered:
+		return true
+	case WebhookDeliveryAttemptStateLeaseExpired:
+		return true
+	case WebhookDeliveryAttemptStateRetryScheduled:
+		return true
+	case WebhookDeliveryAttemptStateStarted:
+		return true
+	case WebhookDeliveryAttemptStateSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookDeliveryReplayResponseStatus.
+const (
+	WebhookDeliveryReplayResponseStatusAccepted WebhookDeliveryReplayResponseStatus = "accepted"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryReplayResponseStatus enum.
+func (e WebhookDeliveryReplayResponseStatus) Valid() bool {
+	switch e {
+	case WebhookDeliveryReplayResponseStatusAccepted:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WebhookEventEventType.
 const (
 	WebhookEventEventTypeAssetErasureCompleted             WebhookEventEventType = "asset.erasure_completed"
@@ -144,12 +216,15 @@ func (e WebhookEventEventType) Valid() bool {
 // Defines values for WebhookEventSchemaVersion.
 const (
 	WebhookEventSchemaVersionN100 WebhookEventSchemaVersion = "1.0.0"
+	WebhookEventSchemaVersionN110 WebhookEventSchemaVersion = "1.1.0"
 )
 
 // Valid indicates whether the value is a known member of the WebhookEventSchemaVersion enum.
 func (e WebhookEventSchemaVersion) Valid() bool {
 	switch e {
 	case WebhookEventSchemaVersionN100:
+		return true
+	case WebhookEventSchemaVersionN110:
 		return true
 	default:
 		return false
@@ -173,13 +248,40 @@ func (e WebhookPollingResponseSchemaVersion) Valid() bool {
 
 // Defines values for WebhookTestResponseStatus.
 const (
-	Accepted WebhookTestResponseStatus = "accepted"
+	WebhookTestResponseStatusAccepted WebhookTestResponseStatus = "accepted"
 )
 
 // Valid indicates whether the value is a known member of the WebhookTestResponseStatus enum.
 func (e WebhookTestResponseStatus) Valid() bool {
 	switch e {
-	case Accepted:
+	case WebhookTestResponseStatusAccepted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListWebhookDeliveriesParamsState.
+const (
+	ListWebhookDeliveriesParamsStateCancelled  ListWebhookDeliveriesParamsState = "cancelled"
+	ListWebhookDeliveriesParamsStateDeadLetter ListWebhookDeliveriesParamsState = "dead_letter"
+	ListWebhookDeliveriesParamsStateLeased     ListWebhookDeliveriesParamsState = "leased"
+	ListWebhookDeliveriesParamsStatePending    ListWebhookDeliveriesParamsState = "pending"
+	ListWebhookDeliveriesParamsStateSucceeded  ListWebhookDeliveriesParamsState = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the ListWebhookDeliveriesParamsState enum.
+func (e ListWebhookDeliveriesParamsState) Valid() bool {
+	switch e {
+	case ListWebhookDeliveriesParamsStateCancelled:
+		return true
+	case ListWebhookDeliveriesParamsStateDeadLetter:
+		return true
+	case ListWebhookDeliveriesParamsStateLeased:
+		return true
+	case ListWebhookDeliveriesParamsStatePending:
+		return true
+	case ListWebhookDeliveriesParamsStateSucceeded:
 		return true
 	default:
 		return false
@@ -224,15 +326,82 @@ type UpdateWebhookSubscriptionRequest struct {
 	EventTypes  []SubscriptionEventType `json:"event_types"`
 }
 
+// WebhookDelivery Terminal delivery and attempt records are retained for 90 days by default; the worker retention window is configurable from 1 to 3650 days.
+type WebhookDelivery struct {
+	AttemptCount   int                  `json:"attempt_count"`
+	CancelledAt    *time.Time           `json:"cancelled_at,omitempty"`
+	CreatedAt      time.Time            `json:"created_at"`
+	CycleNumber    int                  `json:"cycle_number"`
+	DeadLetteredAt *time.Time           `json:"dead_lettered_at,omitempty"`
+	DeliveredAt    *time.Time           `json:"delivered_at,omitempty"`
+	DeliveryId     openapi_types.UUID   `json:"delivery_id"`
+	EventId        openapi_types.UUID   `json:"event_id"`
+	LastErrorCode  *string              `json:"last_error_code,omitempty"`
+	LastHttpStatus *int                 `json:"last_http_status,omitempty"`
+	MaxAttempts    int                  `json:"max_attempts"`
+	NextAttemptAt  time.Time            `json:"next_attempt_at"`
+	ReplayCount    int                  `json:"replay_count"`
+	State          WebhookDeliveryState `json:"state"`
+	SubscriptionId openapi_types.UUID   `json:"subscription_id"`
+	UpdatedAt      time.Time            `json:"updated_at"`
+}
+
+// WebhookDeliveryState defines model for WebhookDelivery.State.
+type WebhookDeliveryState string
+
+// WebhookDeliveryAttempt defines model for WebhookDeliveryAttempt.
+type WebhookDeliveryAttempt struct {
+	AttemptId         openapi_types.UUID          `json:"attempt_id"`
+	AttemptNumber     int                         `json:"attempt_number"`
+	CompletedAt       *time.Time                  `json:"completed_at,omitempty"`
+	CycleNumber       int                         `json:"cycle_number"`
+	ErrorCode         *string                     `json:"error_code,omitempty"`
+	HttpStatus        *int                        `json:"http_status,omitempty"`
+	RetryAfterSeconds *int                        `json:"retry_after_seconds,omitempty"`
+	StartedAt         time.Time                   `json:"started_at"`
+	State             WebhookDeliveryAttemptState `json:"state"`
+}
+
+// WebhookDeliveryAttemptState defines model for WebhookDeliveryAttempt.State.
+type WebhookDeliveryAttemptState string
+
+// WebhookDeliveryDetail defines model for WebhookDeliveryDetail.
+type WebhookDeliveryDetail struct {
+	Attempts []WebhookDeliveryAttempt `json:"attempts"`
+
+	// Delivery Terminal delivery and attempt records are retained for 90 days by default; the worker retention window is configurable from 1 to 3650 days.
+	Delivery WebhookDelivery `json:"delivery"`
+}
+
+// WebhookDeliveryListResponse defines model for WebhookDeliveryListResponse.
+type WebhookDeliveryListResponse struct {
+	Deliveries []WebhookDelivery `json:"deliveries"`
+	HasMore    bool              `json:"has_more"`
+	NextCursor string            `json:"next_cursor"`
+}
+
+// WebhookDeliveryReplayResponse defines model for WebhookDeliveryReplayResponse.
+type WebhookDeliveryReplayResponse struct {
+	// Delivery Terminal delivery and attempt records are retained for 90 days by default; the worker retention window is configurable from 1 to 3650 days.
+	Delivery WebhookDelivery                     `json:"delivery"`
+	Status   WebhookDeliveryReplayResponseStatus `json:"status"`
+}
+
+// WebhookDeliveryReplayResponseStatus defines model for WebhookDeliveryReplayResponse.Status.
+type WebhookDeliveryReplayResponseStatus string
+
 // WebhookEvent defines model for WebhookEvent.
 type WebhookEvent struct {
 	AssetId *openapi_types.UUID `json:"asset_id,omitempty"`
 	Data    *struct {
 		Message *string `json:"message,omitempty"`
 	} `json:"data,omitempty"`
-	EventId   openapi_types.UUID    `json:"event_id"`
-	EventType WebhookEventEventType `json:"event_type"`
-	Metadata  *struct {
+
+	// DeliveryId Stable idempotency identifier shared by all attempts for one delivery.
+	DeliveryId *openapi_types.UUID   `json:"delivery_id,omitempty"`
+	EventId    openapi_types.UUID    `json:"event_id"`
+	EventType  WebhookEventEventType `json:"event_type"`
+	Metadata   *struct {
 		ActorRef           *string             `json:"actor_ref,omitempty"`
 		AssetDeleted       *bool               `json:"asset_deleted,omitempty"`
 		From               *string             `json:"from,omitempty"`
@@ -315,6 +484,18 @@ type Unauthorized = Error
 
 // Unavailable defines model for Unavailable.
 type Unavailable = Error
+
+// ListWebhookDeliveriesParams defines parameters for ListWebhookDeliveries.
+type ListWebhookDeliveriesParams struct {
+	State *ListWebhookDeliveriesParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Cursor Opaque cursor returned by the previous page.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListWebhookDeliveriesParamsState defines parameters for ListWebhookDeliveries.
+type ListWebhookDeliveriesParamsState string
 
 // PollWebhookSubscriptionEventsParams defines parameters for PollWebhookSubscriptionEvents.
 type PollWebhookSubscriptionEventsParams struct {
@@ -442,6 +623,21 @@ type ClientInterface interface {
 	// Requires webhook:write. Replaces endpoint, event filters and enabled state.
 	UpdateWebhookSubscription(ctx context.Context, subscriptionId SubscriptionID, body UpdateWebhookSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListWebhookDeliveries performs a GET /v1/webhook-subscriptions/{subscription_id}/deliveries (the `ListWebhookDeliveries` operationId) request.
+	//
+	// Requires webhook:read. Lists durable delivery state and bounded attempt metadata for this tenant subscription.
+	ListWebhookDeliveries(ctx context.Context, subscriptionId SubscriptionID, params *ListWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWebhookDelivery performs a GET /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id} (the `GetWebhookDelivery` operationId) request.
+	//
+	// Requires webhook:read. Returns one tenant-scoped delivery and its immutable attempt history; secrets and payload bodies are never exposed.
+	GetWebhookDelivery(ctx context.Context, subscriptionId SubscriptionID, deliveryId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplayWebhookDelivery performs a POST /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}/replay (the `ReplayWebhookDelivery` operationId) request.
+	//
+	// Requires webhook:write for the authenticated tenant. Only a dead-letter delivery on an enabled subscription can be replayed; replay starts a new audited cycle with the stable delivery ID.
+	ReplayWebhookDelivery(ctx context.Context, subscriptionId SubscriptionID, deliveryId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PollWebhookSubscriptionEvents performs a GET /v1/webhook-subscriptions/{subscription_id}/events (the `PollWebhookSubscriptionEvents` operationId) request.
 	//
 	// Requires webhook:read. Returns tenant-filtered audit events with a stable opaque cursor. Only allowlisted event types and sanitized metadata are exposed.
@@ -557,6 +753,51 @@ func (c *Client) UpdateWebhookSubscriptionWithBody(ctx context.Context, subscrip
 // Requires webhook:write. Replaces endpoint, event filters and enabled state.
 func (c *Client) UpdateWebhookSubscription(ctx context.Context, subscriptionId SubscriptionID, body UpdateWebhookSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateWebhookSubscriptionRequest(c.Server, subscriptionId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWebhookDeliveries performs a GET /v1/webhook-subscriptions/{subscription_id}/deliveries (the `ListWebhookDeliveries` operationId) request.
+//
+// Requires webhook:read. Lists durable delivery state and bounded attempt metadata for this tenant subscription.
+func (c *Client) ListWebhookDeliveries(ctx context.Context, subscriptionId SubscriptionID, params *ListWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWebhookDeliveriesRequest(c.Server, subscriptionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWebhookDelivery performs a GET /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id} (the `GetWebhookDelivery` operationId) request.
+//
+// Requires webhook:read. Returns one tenant-scoped delivery and its immutable attempt history; secrets and payload bodies are never exposed.
+func (c *Client) GetWebhookDelivery(ctx context.Context, subscriptionId SubscriptionID, deliveryId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWebhookDeliveryRequest(c.Server, subscriptionId, deliveryId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplayWebhookDelivery performs a POST /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}/replay (the `ReplayWebhookDelivery` operationId) request.
+//
+// Requires webhook:write for the authenticated tenant. Only a dead-letter delivery on an enabled subscription can be replayed; replay starts a new audited cycle with the stable delivery ID.
+func (c *Client) ReplayWebhookDelivery(ctx context.Context, subscriptionId SubscriptionID, deliveryId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplayWebhookDeliveryRequest(c.Server, subscriptionId, deliveryId)
 	if err != nil {
 		return nil, err
 	}
@@ -794,6 +1035,173 @@ func NewUpdateWebhookSubscriptionRequestWithBody(server string, subscriptionId S
 	return req, nil
 }
 
+// NewListWebhookDeliveriesRequest constructs an http.Request for the ListWebhookDeliveries method
+func NewListWebhookDeliveriesRequest(server string, subscriptionId SubscriptionID, params *ListWebhookDeliveriesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "subscription_id", subscriptionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/webhook-subscriptions/%s/deliveries", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWebhookDeliveryRequest constructs an http.Request for the GetWebhookDelivery method
+func NewGetWebhookDeliveryRequest(server string, subscriptionId SubscriptionID, deliveryId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "subscription_id", subscriptionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "delivery_id", deliveryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/webhook-subscriptions/%s/deliveries/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReplayWebhookDeliveryRequest constructs an http.Request for the ReplayWebhookDelivery method
+func NewReplayWebhookDeliveryRequest(server string, subscriptionId SubscriptionID, deliveryId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "subscription_id", subscriptionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "delivery_id", deliveryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/webhook-subscriptions/%s/deliveries/%s/replay", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPollWebhookSubscriptionEventsRequest constructs an http.Request for the PollWebhookSubscriptionEvents method
 func NewPollWebhookSubscriptionEventsRequest(server string, subscriptionId SubscriptionID, params *PollWebhookSubscriptionEventsParams) (*http.Request, error) {
 	var err error
@@ -1027,6 +1435,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Requires webhook:write. Replaces endpoint, event filters and enabled state.
 	UpdateWebhookSubscriptionWithResponse(ctx context.Context, subscriptionId SubscriptionID, body UpdateWebhookSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWebhookSubscriptionClientResponse, error)
+
+	// ListWebhookDeliveriesWithResponse performs a GET /v1/webhook-subscriptions/{subscription_id}/deliveries (the `ListWebhookDeliveries` operationId) request.
+	//
+	// Requires webhook:read. Lists durable delivery state and bounded attempt metadata for this tenant subscription.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListWebhookDeliveriesWithResponse(ctx context.Context, subscriptionId SubscriptionID, params *ListWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*ListWebhookDeliveriesClientResponse, error)
+
+	// GetWebhookDeliveryWithResponse performs a GET /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id} (the `GetWebhookDelivery` operationId) request.
+	//
+	// Requires webhook:read. Returns one tenant-scoped delivery and its immutable attempt history; secrets and payload bodies are never exposed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetWebhookDeliveryWithResponse(ctx context.Context, subscriptionId SubscriptionID, deliveryId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetWebhookDeliveryClientResponse, error)
+
+	// ReplayWebhookDeliveryWithResponse performs a POST /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}/replay (the `ReplayWebhookDelivery` operationId) request.
+	//
+	// Requires webhook:write for the authenticated tenant. Only a dead-letter delivery on an enabled subscription can be replayed; replay starts a new audited cycle with the stable delivery ID.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ReplayWebhookDeliveryWithResponse(ctx context.Context, subscriptionId SubscriptionID, deliveryId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ReplayWebhookDeliveryClientResponse, error)
 
 	// PollWebhookSubscriptionEventsWithResponse performs a GET /v1/webhook-subscriptions/{subscription_id}/events (the `PollWebhookSubscriptionEvents` operationId) request.
 	//
@@ -1386,6 +1815,220 @@ func (r UpdateWebhookSubscriptionClientResponse) ContentType() string {
 	return ""
 }
 
+type ListWebhookDeliveriesClientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDeliveryListResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWebhookDeliveriesClientResponse) GetJSON200() *WebhookDeliveryListResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListWebhookDeliveriesClientResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListWebhookDeliveriesClientResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListWebhookDeliveriesClientResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListWebhookDeliveriesClientResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ListWebhookDeliveriesClientResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWebhookDeliveriesClientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWebhookDeliveriesClientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWebhookDeliveriesClientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWebhookDeliveriesClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWebhookDeliveryClientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDeliveryDetail
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWebhookDeliveryClientResponse) GetJSON200() *WebhookDeliveryDetail {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetWebhookDeliveryClientResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetWebhookDeliveryClientResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetWebhookDeliveryClientResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetWebhookDeliveryClientResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWebhookDeliveryClientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWebhookDeliveryClientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWebhookDeliveryClientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWebhookDeliveryClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReplayWebhookDeliveryClientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *WebhookDeliveryReplayResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ReplayWebhookDeliveryClientResponse) GetJSON202() *WebhookDeliveryReplayResponse {
+	return r.JSON202
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReplayWebhookDeliveryClientResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReplayWebhookDeliveryClientResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ReplayWebhookDeliveryClientResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ReplayWebhookDeliveryClientResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplayWebhookDeliveryClientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplayWebhookDeliveryClientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplayWebhookDeliveryClientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplayWebhookDeliveryClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PollWebhookSubscriptionEventsClientResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1698,6 +2341,45 @@ func (c *ClientWithResponses) UpdateWebhookSubscriptionWithResponse(ctx context.
 	return ParseUpdateWebhookSubscriptionClientResponse(rsp)
 }
 
+// ListWebhookDeliveriesWithResponse performs a GET /v1/webhook-subscriptions/{subscription_id}/deliveries (the `ListWebhookDeliveries` operationId) request.
+//
+// Requires webhook:read. Lists durable delivery state and bounded attempt metadata for this tenant subscription.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListWebhookDeliveriesWithResponse(ctx context.Context, subscriptionId SubscriptionID, params *ListWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*ListWebhookDeliveriesClientResponse, error) {
+	rsp, err := c.ListWebhookDeliveries(ctx, subscriptionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWebhookDeliveriesClientResponse(rsp)
+}
+
+// GetWebhookDeliveryWithResponse performs a GET /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id} (the `GetWebhookDelivery` operationId) request.
+//
+// Requires webhook:read. Returns one tenant-scoped delivery and its immutable attempt history; secrets and payload bodies are never exposed.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetWebhookDeliveryWithResponse(ctx context.Context, subscriptionId SubscriptionID, deliveryId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetWebhookDeliveryClientResponse, error) {
+	rsp, err := c.GetWebhookDelivery(ctx, subscriptionId, deliveryId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWebhookDeliveryClientResponse(rsp)
+}
+
+// ReplayWebhookDeliveryWithResponse performs a POST /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}/replay (the `ReplayWebhookDelivery` operationId) request.
+//
+// Requires webhook:write for the authenticated tenant. Only a dead-letter delivery on an enabled subscription can be replayed; replay starts a new audited cycle with the stable delivery ID.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ReplayWebhookDeliveryWithResponse(ctx context.Context, subscriptionId SubscriptionID, deliveryId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ReplayWebhookDeliveryClientResponse, error) {
+	rsp, err := c.ReplayWebhookDelivery(ctx, subscriptionId, deliveryId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplayWebhookDeliveryClientResponse(rsp)
+}
+
 // PollWebhookSubscriptionEventsWithResponse performs a GET /v1/webhook-subscriptions/{subscription_id}/events (the `PollWebhookSubscriptionEvents` operationId) request.
 //
 // Requires webhook:read. Returns tenant-filtered audit events with a stable opaque cursor. Only allowlisted event types and sanitized metadata are exposed.
@@ -1995,6 +2677,178 @@ func ParseUpdateWebhookSubscriptionClientResponse(rsp *http.Response) (*UpdateWe
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWebhookDeliveriesClientResponse parses an HTTP response from a ListWebhookDeliveriesWithResponse call
+func ParseListWebhookDeliveriesClientResponse(rsp *http.Response) (*ListWebhookDeliveriesClientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWebhookDeliveriesClientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDeliveryListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWebhookDeliveryClientResponse parses an HTTP response from a GetWebhookDeliveryWithResponse call
+func ParseGetWebhookDeliveryClientResponse(rsp *http.Response) (*GetWebhookDeliveryClientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWebhookDeliveryClientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDeliveryDetail
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReplayWebhookDeliveryClientResponse parses an HTTP response from a ReplayWebhookDeliveryWithResponse call
+func ParseReplayWebhookDeliveryClientResponse(rsp *http.Response) (*ReplayWebhookDeliveryClientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplayWebhookDeliveryClientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest WebhookDeliveryReplayResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 409:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	}
 

@@ -22,6 +22,8 @@ type webhookMemoryStore struct {
 	subscriptions map[string]WebhookSubscription
 	deleted map[string]bool
 	events map[string][]WebhookEvent
+	deliveries map[string]WebhookDelivery
+	deliveryAttempts map[string][]WebhookDeliveryAttempt
 }
 
 func newWebhookMemoryStore(base *memoryStore) *webhookMemoryStore {
@@ -30,6 +32,8 @@ func newWebhookMemoryStore(base *memoryStore) *webhookMemoryStore {
 		subscriptions: make(map[string]WebhookSubscription),
 		deleted: make(map[string]bool),
 		events: make(map[string][]WebhookEvent),
+		deliveries: make(map[string]WebhookDelivery),
+		deliveryAttempts: make(map[string][]WebhookDeliveryAttempt),
 	}
 }
 
@@ -154,6 +158,92 @@ func (s *webhookMemoryStore) ListTenantEvents(_ context.Context, tenantID string
 	}
 	return values, nil
 }
+
+func webhookDeliveryMemoryKey(tenantID, subscriptionID, deliveryID string) string {
+	return tenantID + "/" + subscriptionID + "/" + deliveryID
+}
+
+func (s *webhookMemoryStore) ListWebhookDeliveries(_ context.Context, tenantID, subscriptionID, state string, cursor *WebhookDeliveryCursor, limit int) ([]WebhookDelivery, error) {
+	s.webhookMu.Lock()
+	defer s.webhookMu.Unlock()
+	subscriptionKey := webhookMemoryKey(tenantID, subscriptionID)
+	if _, ok := s.subscriptions[subscriptionKey]; !ok || s.deleted[subscriptionKey] {
+		return nil, ErrNotFound
+	}
+	values := make([]WebhookDelivery, 0)
+	prefix := tenantID + "/" + subscriptionID + "/"
+	for key, value := range s.deliveries {
+		if !strings.HasPrefix(key, prefix) || (state != "" && value.State != state) {
+			continue
+		}
+		if cursor != nil && !(value.CreatedAt.Before(cursor.CreatedAt) ||
+			(value.CreatedAt.Equal(cursor.CreatedAt) && value.DeliveryID < cursor.DeliveryID)) {
+			continue
+		}
+		values = append(values, value)
+	}
+	sort.Slice(values, func(i, j int) bool {
+		if values[i].CreatedAt.Equal(values[j].CreatedAt) {
+			return values[i].DeliveryID > values[j].DeliveryID
+		}
+		return values[i].CreatedAt.After(values[j].CreatedAt)
+	})
+	if len(values) > limit {
+		values = values[:limit]
+	}
+	return values, nil
+}
+
+func (s *webhookMemoryStore) GetWebhookDelivery(_ context.Context, tenantID, subscriptionID, deliveryID string) (WebhookDeliveryDetail, error) {
+	s.webhookMu.Lock()
+	defer s.webhookMu.Unlock()
+	subscriptionKey := webhookMemoryKey(tenantID, subscriptionID)
+	if _, ok := s.subscriptions[subscriptionKey]; !ok || s.deleted[subscriptionKey] {
+		return WebhookDeliveryDetail{}, ErrNotFound
+	}
+	key := webhookDeliveryMemoryKey(tenantID, subscriptionID, deliveryID)
+	value, ok := s.deliveries[key]
+	if !ok {
+		return WebhookDeliveryDetail{}, ErrNotFound
+	}
+	attempts := append([]WebhookDeliveryAttempt(nil), s.deliveryAttempts[key]...)
+	return WebhookDeliveryDetail{Delivery: value, Attempts: attempts}, nil
+}
+
+func (s *webhookMemoryStore) ReplayWebhookDelivery(_ context.Context, tenantID, subscriptionID, deliveryID string) (WebhookDelivery, error) {
+	s.webhookMu.Lock()
+	defer s.webhookMu.Unlock()
+	subscriptionKey := webhookMemoryKey(tenantID, subscriptionID)
+	subscription, ok := s.subscriptions[subscriptionKey]
+	if !ok || s.deleted[subscriptionKey] {
+		return WebhookDelivery{}, ErrNotFound
+	}
+	key := webhookDeliveryMemoryKey(tenantID, subscriptionID, deliveryID)
+	value, ok := s.deliveries[key]
+	if !ok {
+		return WebhookDelivery{}, ErrNotFound
+	}
+	if value.State != "dead_letter" || !subscription.Enabled {
+		return WebhookDelivery{}, ErrConflict
+	}
+	value.State = "pending"
+	value.CycleNumber++
+	value.AttemptCount = 0
+	value.ReplayCount++
+	value.NextAttemptAt = time.Now().UTC()
+	value.DeadLetteredAt = nil
+	value.UpdatedAt = time.Now().UTC()
+	s.deliveries[key] = value
+	s.events[tenantID] = append(s.events[tenantID], WebhookEvent{
+		ID: deliveryID, EventType: "webhook.delivery.replayed", OccurredAt: value.UpdatedAt,
+		Metadata: map[string]any{"subscription_id": subscriptionID},
+	})
+	return value, nil
+}
+func (s *webhookMemoryStore) PruneWebhookDeliveries(context.Context, string, int, int) (int64, error) {
+	return 0, nil
+}
+
 
 type fakeWebhookSender struct {
 	status int
@@ -395,3 +485,89 @@ func TestWebhookSubscriptionLimitIsEnforced(t *testing.T) {
 		t.Fatalf("subscription limit should return 429, got %d: %s", response.Code, response.Body.String())
 	}
 }
+
+
+func TestWebhookDeliveryAPIEnforcesTenantAndScopeForHistoryAndReplay(t *testing.T) {
+	server, store, tenantID, token, otherToken, _ := newWebhookTestServer(t)
+	handler := server.Handler()
+	created := createTestWebhookSubscription(t, handler, token, []string{"ingestion.created"})
+	subscriptionID := created["subscription"].(map[string]any)["subscription_id"].(string)
+	deliveryID := "33333333-3333-4333-8333-333333333333"
+	now := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
+	key := webhookDeliveryMemoryKey(tenantID, subscriptionID, deliveryID)
+	store.deliveries[key] = WebhookDelivery{
+		DeliveryID: deliveryID, EventID: "44444444-4444-4444-8444-444444444444",
+		SubscriptionID: subscriptionID, State: "dead_letter", CycleNumber: 1,
+		AttemptCount: 8, MaxAttempts: 8, NextAttemptAt: now, CreatedAt: now, UpdatedAt: now,
+		DeadLetteredAt: &now, LastErrorCode: "WEBHOOK_REMOTE_REJECTED",
+	}
+	store.deliveryAttempts[key] = []WebhookDeliveryAttempt{{
+		AttemptID: "55555555-5555-4555-8555-555555555555", CycleNumber: 1,
+		AttemptNumber: 8, State: "dead_lettered", StartedAt: now,
+	}}
+
+	list := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries?state=dead_letter&limit=10", "voxpipe-webhook-read-only", nil)
+	if list.Code != http.StatusOK {
+		t.Fatalf("list deliveries: %d %s", list.Code, list.Body.String())
+	}
+	listed := decodeResponse(t, list)
+	if len(listed["deliveries"].([]any)) != 1 {
+		t.Fatalf("expected one dead-letter delivery, got %#v", listed["deliveries"])
+	}
+	secondDeliveryID := "22222222-2222-4222-8222-222222222222"
+	secondKey := webhookDeliveryMemoryKey(tenantID, subscriptionID, secondDeliveryID)
+	store.deliveries[secondKey] = WebhookDelivery{
+		DeliveryID: secondDeliveryID, EventID: "55555555-5555-4555-8555-555555555555",
+		SubscriptionID: subscriptionID, State: "dead_letter", CycleNumber: 1,
+		AttemptCount: 8, MaxAttempts: 8, NextAttemptAt: now, CreatedAt: now, UpdatedAt: now,
+		DeadLetteredAt: &now, LastErrorCode: "WEBHOOK_REMOTE_REJECTED",
+	}
+	pageOne := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries?state=dead_letter&limit=1", "voxpipe-webhook-read-only", nil)
+	pageOneBody := decodeResponse(t, pageOne)
+	if pageOne.Code != http.StatusOK || pageOneBody["has_more"] != true || len(pageOneBody["deliveries"].([]any)) != 1 {
+		t.Fatalf("first page must advertise another page: %d %#v", pageOne.Code, pageOneBody)
+	}
+	cursor := pageOneBody["next_cursor"].(string)
+	pageTwo := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries?state=dead_letter&limit=1&cursor="+cursor, "voxpipe-webhook-read-only", nil)
+	pageTwoBody := decodeResponse(t, pageTwo)
+	if pageTwo.Code != http.StatusOK || pageTwoBody["has_more"] != false || len(pageTwoBody["deliveries"].([]any)) != 1 {
+		t.Fatalf("last page must not advertise a phantom page: %d %#v", pageTwo.Code, pageTwoBody)
+	}
+	detailResponse := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries/"+deliveryID, "voxpipe-webhook-read-only", nil)
+	if detailResponse.Code != http.StatusOK { t.Fatalf("delivery detail: %d %s", detailResponse.Code, detailResponse.Body.String()) }
+	detail := decodeResponse(t, detailResponse)
+	if len(detail["attempts"].([]any)) != 1 { t.Fatalf("delivery detail must expose immutable attempt history: %#v", detail["attempts"]) }
+	if _, leaked := detail["secret_ciphertext"]; leaked { t.Fatal("delivery detail must not expose encrypted subscription secrets") }
+	invalidState := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries?state=unknown", "voxpipe-webhook-read-only", nil)
+	if invalidState.Code != http.StatusBadRequest { t.Fatalf("unsupported delivery state must be 400, got %d", invalidState.Code) }
+	invalidCursor := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries?cursor=not-a-cursor", "voxpipe-webhook-read-only", nil)
+	if invalidCursor.Code != http.StatusBadRequest { t.Fatalf("invalid delivery cursor must be 400, got %d", invalidCursor.Code) }
+
+	crossTenant := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries/"+deliveryID, otherToken, nil)
+	if crossTenant.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant delivery read must be 404, got %d: %s", crossTenant.Code, crossTenant.Body.String())
+	}
+	forbiddenReplay := request(handler, http.MethodPost, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries/"+deliveryID+"/replay", "voxpipe-webhook-read-only", nil)
+	if forbiddenReplay.Code != http.StatusForbidden {
+		t.Fatalf("read-only token must not replay deliveries, got %d", forbiddenReplay.Code)
+	}
+	crossTenantReplay := request(handler, http.MethodPost, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries/"+deliveryID+"/replay", otherToken, nil)
+	if crossTenantReplay.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant replay must be 404, got %d", crossTenantReplay.Code)
+	}
+
+	replayed := request(handler, http.MethodPost, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries/"+deliveryID+"/replay", token, nil)
+	if replayed.Code != http.StatusAccepted {
+		t.Fatalf("authorized replay: %d %s", replayed.Code, replayed.Body.String())
+	}
+	result := decodeResponse(t, replayed)["delivery"].(map[string]any)
+	if result["state"] != "pending" || result["cycle_number"] != float64(2) || result["replay_count"] != float64(1) {
+		t.Fatalf("replay did not create a new auditable cycle: %#v", result)
+	}
+	repeated := request(handler, http.MethodPost, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries/"+deliveryID+"/replay", token, nil)
+	if repeated.Code != http.StatusConflict {
+		t.Fatalf("replaying a non-dead-letter delivery must conflict, got %d", repeated.Code)
+	}
+}
+
+

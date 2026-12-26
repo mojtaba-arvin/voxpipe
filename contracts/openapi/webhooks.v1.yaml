@@ -153,6 +153,86 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: Subscription is disabled }
+  /v1/webhook-subscriptions/{subscription_id}/deliveries:
+    parameters:
+      - $ref: "#/components/parameters/SubscriptionID"
+    get:
+      operationId: listWebhookDeliveries
+      x-required-scope: webhook:read
+      description: Requires webhook:read. Lists durable delivery state and bounded attempt metadata for this tenant subscription.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, leased, succeeded, dead_letter, cancelled]
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+          description: Opaque cursor returned by the previous page.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Tenant-scoped delivery page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDeliveryListResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}:
+    parameters:
+      - $ref: "#/components/parameters/SubscriptionID"
+      - name: delivery_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getWebhookDelivery
+      x-required-scope: webhook:read
+      description: Requires webhook:read. Returns one tenant-scoped delivery and its immutable attempt history; secrets and payload bodies are never exposed.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Delivery and attempt history
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDeliveryDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}/replay:
+    parameters:
+      - $ref: "#/components/parameters/SubscriptionID"
+      - name: delivery_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: replayWebhookDelivery
+      x-required-scope: webhook:write
+      description: Requires webhook:write for the authenticated tenant. Only a dead-letter delivery on an enabled subscription can be replayed; replay starts a new audited cycle with the stable delivery ID.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "202":
+          description: Replay accepted and queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDeliveryReplayResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Delivery is not dead-lettered or subscription is disabled }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /v1/webhook-subscriptions/{subscription_id}/test:
     parameters:
       - $ref: "#/components/parameters/SubscriptionID"
@@ -310,8 +390,9 @@ components:
       type: object
       required: [schema_version, event_id, event_type, occurred_at]
       properties:
-        schema_version: { type: string, const: "1.0.0" }
+        schema_version: { type: string, enum: ["1.0.0", "1.1.0"] }
         event_id: { type: string, format: uuid }
+        delivery_id: { type: string, format: uuid, description: Stable idempotency identifier shared by all attempts for one delivery. }
         event_type:
           type: string
           enum:
@@ -370,6 +451,63 @@ components:
           items: { $ref: "#/components/schemas/WebhookEvent" }
         next_cursor: { type: string, maxLength: 512 }
         has_more: { type: boolean }
+    WebhookDelivery:
+      type: object
+      description: Terminal delivery and attempt records are retained for 90 days by default; the worker retention window is configurable from 1 to 3650 days.
+      required: [delivery_id, event_id, subscription_id, state, cycle_number, attempt_count, max_attempts, replay_count, next_attempt_at, created_at, updated_at]
+      properties:
+        delivery_id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        subscription_id: { type: string, format: uuid }
+        state: { type: string, enum: [pending, leased, succeeded, dead_letter, cancelled] }
+        cycle_number: { type: integer, minimum: 1 }
+        attempt_count: { type: integer, minimum: 0 }
+        max_attempts: { type: integer, minimum: 1, maximum: 20 }
+        replay_count: { type: integer, minimum: 0 }
+        next_attempt_at: { type: string, format: date-time }
+        last_http_status: { type: integer, minimum: 100, maximum: 599 }
+        last_error_code: { type: string, pattern: "^[A-Z0-9_]{1,64}$" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        delivered_at: { type: string, format: date-time }
+        dead_lettered_at: { type: string, format: date-time }
+        cancelled_at: { type: string, format: date-time }
+    WebhookDeliveryAttempt:
+      type: object
+      required: [attempt_id, cycle_number, attempt_number, state, started_at]
+      properties:
+        attempt_id: { type: string, format: uuid }
+        cycle_number: { type: integer, minimum: 1 }
+        attempt_number: { type: integer, minimum: 1 }
+        state: { type: string, enum: [started, succeeded, retry_scheduled, dead_lettered, lease_expired, cancelled] }
+        http_status: { type: integer, minimum: 100, maximum: 599 }
+        error_code: { type: string, pattern: "^[A-Z0-9_]{1,64}$" }
+        retry_after_seconds: { type: integer, minimum: 0, maximum: 3600 }
+        started_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time }
+    WebhookDeliveryDetail:
+      type: object
+      required: [delivery, attempts]
+      properties:
+        delivery: { $ref: "#/components/schemas/WebhookDelivery" }
+        attempts:
+          type: array
+          items: { $ref: "#/components/schemas/WebhookDeliveryAttempt" }
+    WebhookDeliveryListResponse:
+      type: object
+      required: [deliveries, next_cursor, has_more]
+      properties:
+        deliveries:
+          type: array
+          items: { $ref: "#/components/schemas/WebhookDelivery" }
+        next_cursor: { type: string, maxLength: 512 }
+        has_more: { type: boolean }
+    WebhookDeliveryReplayResponse:
+      type: object
+      required: [delivery, status]
+      properties:
+        delivery: { $ref: "#/components/schemas/WebhookDelivery" }
+        status: { type: string, const: accepted }
     WebhookTestResponse:
       type: object
       required: [subscription_id, event_id, status, http_status]

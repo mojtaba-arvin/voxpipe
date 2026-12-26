@@ -1542,3 +1542,127 @@ func TestPostgresWebhookSubscriptionsAreTenantScopedAndAuditable(t *testing.T) {
 		t.Fatalf("deleted subscription should be hidden, got %v", err)
 	}
 }
+
+
+func TestPostgresWebhookDeliveryOutboxRetryDeadLetterReplayAndTenantIsolation(t *testing.T) {
+	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
+	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	store, err := NewPostgresStore(ctx, dsn)
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+
+	tenantID, _ := newUUID()
+	otherTenant, _ := newUUID()
+	subscriptionID, _ := newUUID()
+	workerID, _ := newUUID()
+	vault, err := NewWebhookSecretVault([]byte("0123456789abcdef0123456789abcdef"))
+	if err != nil { t.Fatal(err) }
+	ciphertext, nonce, err := vault.Encrypt("integration-webhook-secret")
+	if err != nil { t.Fatal(err) }
+	deliverySecret := WebhookSubscription{
+		ID: subscriptionID, EndpointURL: "https://hooks.example.com/events",
+		EventTypes: []string{"ingestion.created"}, Enabled: true,
+		KeyID: "whk_0123456789abcdef", SecretCiphertext: ciphertext, SecretNonce: nonce,
+	}
+	if err := store.CreateWebhookSubscription(ctx, tenantID, deliverySecret); err != nil {
+		t.Fatalf("create tenant webhook subscription: %v", err)
+	}
+	if err := store.RecordAuditEvent(ctx, tenantID, "", "", "ingestion.created", "succeeded", "", map[string]any{"result_state":"accepted"}); err != nil {
+		t.Fatalf("record event and enqueue delivery atomically: %v", err)
+	}
+	job, err := store.ClaimNextWebhookDelivery(ctx, tenantID, workerID, 10*time.Second)
+	if err != nil || job == nil {
+		t.Fatalf("claim durable delivery after event commit: job=%+v err=%v", job, err)
+	}
+	if job.TenantID != tenantID || job.SubscriptionID != subscriptionID || job.Event.DeliveryID != job.DeliveryID || job.Event.ID != job.EventID {
+		t.Fatalf("claimed delivery lost tenant or stable event/delivery identity: %+v", job)
+	}
+	if err := store.CompleteWebhookDelivery(ctx, tenantID, workerID, job.AttemptID, WebhookDeliveryResult{
+		Retryable: true, HTTPStatus: 503, ErrorCode: "WEBHOOK_REMOTE_REJECTED",
+	}); err != nil { t.Fatalf("persist retryable attempt: %v", err) }
+	detail, err := store.GetWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID)
+	if err != nil { t.Fatal(err) }
+	if detail.Delivery.State != "pending" || detail.Delivery.AttemptCount != 1 || len(detail.Attempts) != 1 || detail.Attempts[0].State != "retry_scheduled" {
+		t.Fatalf("retry state/history is inconsistent: %+v", detail)
+	}
+
+	tx, err := store.beginTenant(ctx, tenantID)
+	if err != nil { t.Fatal(err) }
+	if _, err := tx.Exec(ctx, "UPDATE webhook_deliveries SET next_attempt_at=now()-interval '1 second' WHERE tenant_id=$1::uuid AND delivery_id=$2::uuid", tenantID, job.DeliveryID); err != nil {
+		_ = tx.Rollback(ctx); t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
+	retryJob, err := store.ClaimNextWebhookDelivery(ctx, tenantID, workerID, 10*time.Second)
+	if err != nil || retryJob == nil || retryJob.DeliveryID != job.DeliveryID || retryJob.AttemptNumber != 2 {
+		t.Fatalf("retry must retain delivery identity and increment attempt: job=%+v err=%v", retryJob, err)
+	}
+	if err := store.CompleteWebhookDelivery(ctx, tenantID, workerID, retryJob.AttemptID, WebhookDeliveryResult{
+		HTTPStatus: 400, ErrorCode: "WEBHOOK_REMOTE_REJECTED",
+	}); err != nil { t.Fatalf("persist terminal failure: %v", err) }
+	detail, err = store.GetWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID)
+	if err != nil { t.Fatal(err) }
+	if detail.Delivery.State != "dead_letter" || detail.Delivery.LastErrorCode != "WEBHOOK_REMOTE_REJECTED" ||
+		len(detail.Attempts) != 2 || detail.Attempts[1].State != "dead_lettered" {
+		t.Fatalf("terminal failure was not recoverable with reason history: %+v", detail)
+	}
+
+	if _, err := store.GetWebhookDelivery(ctx, otherTenant, subscriptionID, job.DeliveryID); err != ErrNotFound {
+		t.Fatalf("cross-tenant delivery read must be hidden, got %v", err)
+	}
+	if _, err := store.ListWebhookDeliveries(ctx, otherTenant, subscriptionID, "", nil, 10); err != ErrNotFound {
+		t.Fatalf("cross-tenant delivery listing must be hidden, got %v", err)
+	}
+	replayed, err := store.ReplayWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID)
+	if err != nil { t.Fatalf("authorized tenant replay: %v", err) }
+	if replayed.State != "pending" || replayed.CycleNumber != 2 || replayed.ReplayCount != 1 || replayed.AttemptCount != 0 {
+		t.Fatalf("replay did not start a fresh auditable cycle: %+v", replayed)
+	}
+	if _, err := store.ReplayWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID); err != ErrConflict {
+		t.Fatalf("replay of non-dead-letter state must conflict, got %v", err)
+	}
+	// Reclaim the replayed delivery, then disable the subscription while the
+	// worker owns a lease. Both the delivery and its started attempt must be cancelled.
+	leasedReplay, err := store.ClaimNextWebhookDelivery(ctx, tenantID, workerID, 10*time.Second)
+	if err != nil || leasedReplay == nil || leasedReplay.DeliveryID != job.DeliveryID {
+		t.Fatalf("claim replay cycle before disable: job=%+v err=%v", leasedReplay, err)
+	}
+	subscription, err := store.GetWebhookSubscription(ctx, tenantID, subscriptionID)
+	if err != nil { t.Fatal(err) }
+	subscription.Enabled = false
+	if err := store.UpdateWebhookSubscription(ctx, tenantID, subscription); err != nil {
+		t.Fatalf("disable subscription with leased delivery: %v", err)
+	}
+	detail, err = store.GetWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID)
+	if err != nil { t.Fatal(err) }
+	if detail.Delivery.State != "cancelled" || detail.Attempts[len(detail.Attempts)-1].State != "cancelled" {
+		t.Fatalf("disabling a subscription must cancel the lease and its attempt: %+v", detail)
+	}
+	if err := store.CompleteWebhookDelivery(ctx, tenantID, workerID, leasedReplay.AttemptID, WebhookDeliveryResult{Delivered: true, HTTPStatus: 204}); err != ErrLeaseLost {
+		t.Fatalf("a cancelled lease must fence late worker completion, got %v", err)
+	}
+	// Recent terminal work remains inside retention; only expired terminal rows are pruned.
+	if pruned, err := store.PruneWebhookDeliveries(ctx, tenantID, 1, 100); err != nil || pruned != 0 {
+		t.Fatalf("recent terminal delivery must remain inside retention: pruned=%d err=%v", pruned, err)
+	}
+	tx, err = store.beginTenant(ctx, tenantID)
+	if err != nil { t.Fatal(err) }
+	if _, err := tx.Exec(ctx, "UPDATE webhook_deliveries SET state='succeeded',delivered_at=now()-interval '2 days',dead_lettered_at=NULL,cancelled_at=NULL WHERE tenant_id=$1::uuid AND delivery_id=$2::uuid", tenantID, job.DeliveryID); err != nil {
+		_ = tx.Rollback(ctx); t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
+	if pruned, err := store.PruneWebhookDeliveries(ctx, tenantID, 1, 100); err != nil || pruned != 1 {
+		t.Fatalf("old terminal delivery should be pruned: pruned=%d err=%v", pruned, err)
+	}
+	if _, err := store.GetWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID); err != ErrNotFound {
+		t.Fatalf("pruned terminal delivery and attempts should be absent, got %v", err)
+	}
+	summary, err := store.GetOperationalSummary(ctx, tenantID, 24)
+	if err != nil { t.Fatalf("tenant webhook operational metrics: %v", err) }
+	webhooks := summary["webhooks"].(map[string]any)
+	queue := webhooks["queue"].(map[string]any)
+	if queue["pending_depth"] != int64(0) || webhooks["retry_count"] != int64(0) {
+		t.Fatalf("webhook queue metrics missing durable replay/retry evidence: %#v", webhooks)
+	}
+}

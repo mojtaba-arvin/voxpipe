@@ -124,6 +124,10 @@ jobs:
         run: docker compose --profile speech config --quiet
       - name: Build the dedicated local speech workflow image
         run: docker build --pull=false -f Dockerfile.workflow-worker -t voxpipe-workflow-worker:ci .
+      - name: Validate opt-in webhook worker Compose profile
+        run: docker compose --profile webhooks config --quiet
+      - name: Build the dedicated webhook delivery worker image
+        run: docker build --pull=false -f Dockerfile.webhook-worker -t voxpipe-webhook-worker:ci .
       - name: Stop the disposable stack
         if: always()
         run: |
