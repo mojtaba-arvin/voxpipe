@@ -24,8 +24,8 @@ def entity_filter_predicate(segment_alias: str = "s") -> str:
           CROSS JOIN LATERAL jsonb_array_elements(coalesce(latest_extraction.result->'entities', '[]'::jsonb)) AS entity(value)
           CROSS JOIN LATERAL jsonb_array_elements(coalesce(entity.value->'evidence', '[]'::jsonb)) AS source_evidence(value)
           WHERE latest_extraction.result->>'schema_version' = '1.0.0'
-            AND source_evidence.value->>'segment_id' = s.segment_id::text
-            AND (cardinality(%s::text[]) = 0 OR entity.value->>'claim_id' = ANY(%s::text[]))
+            AND lower(source_evidence.value->>'segment_id') = s.segment_id::text
+            AND (cardinality(%s::text[]) = 0 OR lower(entity.value->>'claim_id') = ANY(%s::text[]))
             AND (cardinality(%s::text[]) = 0 OR entity.value->'value'->>'entity_type' = ANY(%s::text[]))
             AND (cardinality(%s::text[]) = 0 OR entity.value->'value'->>'name' = ANY(%s::text[]))
             AND (cardinality(%s::text[]) = 0 OR coalesce(entity.value->'value'->'aliases', '[]'::jsonb) ?| %s::text[])
