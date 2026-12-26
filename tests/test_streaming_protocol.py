@@ -203,6 +203,10 @@ class StreamingProtocolTests(unittest.TestCase):
         self.assertNotEqual(first.session_id, other.session_id)
         with self.assertRaises(StreamingSessionNotFound):
             registry.get_session(TENANT_B, first.session_id)
+        foreign_resource = FakeResource()
+        with self.assertRaises(StreamingSessionNotFound):
+            registry.register_resource(TENANT_B, first.session_id, foreign_resource, now_ms=1002)
+        self.assertEqual(foreign_resource.close_calls, 0)
         self.assertEqual(registry.active_session_count(TENANT_A, now_ms=1002), 1)
         expired_events = registry.expire_due(now_ms=other.expires_at_ms)
         self.assertEqual(len(expired_events), 2)
