@@ -447,6 +447,7 @@ func (s *PostgresStore) FinalizeSession(ctx context.Context, tenantID, sessionID
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	return job, nil
 }
 
 func (s *PostgresStore) GetStatus(ctx context.Context, tenantID, sessionID string) (map[string]any, map[string]any, error) {
