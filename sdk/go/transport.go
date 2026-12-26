@@ -202,6 +202,7 @@ type APIError struct {
 	Code       string
 	Message    string
 	RequestID  string
+	RetryAfter time.Duration
 }
 
 func (e *APIError) Error() string {
@@ -247,5 +248,37 @@ func APIErrorFromResponse(response *http.Response) (*APIError, error) {
 	if envelope.Error.Code == "" || envelope.Error.Message == "" {
 		return nil, errors.New("voxpipe: API error envelope is missing code or message")
 	}
-	return &APIError{StatusCode: response.StatusCode, Code: envelope.Error.Code, Message: envelope.Error.Message, RequestID: envelope.Error.RequestID}, nil
+	return &APIError{
+		StatusCode: response.StatusCode,
+		Code: envelope.Error.Code,
+		Message: envelope.Error.Message,
+		RequestID: envelope.Error.RequestID,
+		RetryAfter: parseAPIErrorRetryAfter(response.Header.Get("Retry-After")),
+	}, nil
+}
+
+const maxAPIErrorRetryAfter = 30 * time.Second
+
+func parseAPIErrorRetryAfter(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil && seconds >= 0 {
+		if seconds > int64(maxAPIErrorRetryAfter/time.Second) {
+			return maxAPIErrorRetryAfter
+		}
+		return time.Duration(seconds) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		delay := time.Until(at)
+		if delay <= 0 {
+			return 0
+		}
+		if delay > maxAPIErrorRetryAfter {
+			return maxAPIErrorRetryAfter
+		}
+		return delay
+	}
+	return 0
 }
