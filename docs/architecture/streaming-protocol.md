@@ -18,7 +18,7 @@ Each chunk envelope carries protocol version, session ID, chunk UUID, zero-based
 
 A duplicate is idempotent only when the complete envelope matches the previously accepted envelope. Reusing a chunk UUID at another sequence, reusing a sequence with changed metadata or digest, out-of-order sequences, timestamp regressions, overlap, foreign-session chunks and oversized chunks are rejected.
 
-A reconnecting client resumes from `ResumeCursor`: `next_chunk_sequence`, `last_event_sequence` and `transcript_revision`. `events_after(cursor)` returns the ordered immutable event suffix, allowing clients to deduplicate by the stable `session_id:event_sequence` event ID. Durable cursor persistence and transport-level replay across process restarts are handled by Issue #619.
+A reconnecting client resumes from `ResumeCursor`: `next_chunk_sequence`, `last_event_sequence` and `transcript_revision`. `events_after(cursor)` returns the ordered immutable event suffix, allowing clients to deduplicate by the stable `session_id:event_sequence` event ID. Durable cursor persistence and event replay are provided by `PostgresStreamingSessionStore`. Session metadata, accepted chunk envelopes and immutable events are stored in tenant-isolated PostgreSQL tables under forced RLS; raw audio bytes are never stored in the journal. Reconnect returns the ordered suffix after the supplied event cursor plus the current durable `ResumeCursor`.
 
 ## Transcript events
 
@@ -30,7 +30,9 @@ Event sequence numbers are strictly increasing within a session. The event schem
 
 Provider stream handles, temporary buffers and storage handles can be registered as closeable session-owned resources. Completion, cancellation, expiry and failure all transition the session to a terminal state, emit one terminal event and attempt to close every registered resource. A failed close does not prevent other resources from being released; failed handles remain registered for an explicit cleanup retry. The registry's expiry sweep also retries cleanup for terminal sessions.
 
-The protocol state machine and tenant-scoped in-memory registry define deterministic lifecycle and cleanup semantics. Durable session persistence, network transport, bounded backpressure and reconnect integration remain implementation work for Issue #619 and parent #606.
+The protocol state machine and tenant-scoped registry remain the source of deterministic session transitions. `StreamingRuntime` adds a bounded FIFO ingress buffer with hard chunk, byte and audio-duration ceilings. Capacity includes queued, reserved and in-flight leases; the consumer must acknowledge a lease before capacity is released. A slow consumer receives retryable `STREAM_BACKPRESSURE` with `retry_after_ms`, and the session chunk cursor is not advanced. Lease retry preserves FIFO order. Cancellation, completion and failure close the buffer and every registered provider resource.
+
+The PostgreSQL journal binds an active session to one runtime instance. If a different instance reconnects while the session is active, it appends exactly one terminal `session.failed` event with `STREAM_RUNTIME_RESTARTED` (or `session.expired` when the deadline has passed). The client can replay all prior immutable events and receives a durable cursor; it must start a new session rather than silently continuing with audio that existed only in the previous process's memory. Repeated reconnects are idempotent. The runtime is transport-neutral; an authenticated HTTP/WebSocket adapter and a concrete provider streaming adapter are not claimed by this library change.
 
 ## Privacy and tenant boundary
 
