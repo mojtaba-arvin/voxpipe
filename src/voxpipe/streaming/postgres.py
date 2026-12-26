@@ -203,7 +203,7 @@ class PostgresStreamingSessionStore:
                     raise StreamingProtocolError("chunk exceeds negotiated session limits")
                 existing = connection.execute(
                     """
-                    SELECT chunk_id, start_ms, duration_ms, byte_length, payload_sha256
+                    SELECT chunk_id, start_ms, duration_ms, byte_length, payload_sha256, content_type
                     FROM streaming_chunks
                     WHERE tenant_id=%s::uuid AND session_id=%s::uuid AND chunk_sequence=%s
                     """,
@@ -216,6 +216,7 @@ class PostgresStreamingSessionStore:
                         and existing["duration_ms"] == chunk.duration_ms
                         and existing["byte_length"] == chunk.byte_length
                         and existing["payload_sha256"] == chunk.payload_sha256
+                        and existing["content_type"] == chunk.content_type
                     )
                     if same:
                         return "duplicate"
@@ -239,12 +240,12 @@ class PostgresStreamingSessionStore:
                     """
                     INSERT INTO streaming_chunks (
                         tenant_id, session_id, chunk_sequence, chunk_id,
-                        start_ms, duration_ms, byte_length, payload_sha256
-                    ) VALUES (%s::uuid, %s::uuid, %s, %s::uuid, %s, %s, %s, %s)
+                        start_ms, duration_ms, byte_length, payload_sha256, content_type
+                    ) VALUES (%s::uuid, %s::uuid, %s, %s::uuid, %s, %s, %s, %s, %s)
                     """,
                     (
                         tenant, chunk.session_id, chunk.sequence, chunk.chunk_id,
-                        chunk.start_ms, chunk.duration_ms, chunk.byte_length, chunk.payload_sha256,
+                        chunk.start_ms, chunk.duration_ms, chunk.byte_length, chunk.payload_sha256, chunk.content_type,
                     ),
                 )
                 connection.execute(
@@ -261,6 +262,8 @@ class PostgresStreamingSessionStore:
     def persist_event(self, tenant_id: str, event: StreamEvent) -> str:
         if not isinstance(event, StreamEvent):
             raise StreamingProtocolError("event must be a StreamEvent")
+        if event.protocol_version != "1.0.0":
+            raise StreamingProtocolError("event protocol version is unsupported")
         tenant = self._tenant(tenant_id)
         payload = dict(event.payload)
         payload_json = json.dumps(payload, separators=(",", ":"), sort_keys=True)
@@ -309,11 +312,11 @@ class PostgresStreamingSessionStore:
                 connection.execute(
                     """
                     INSERT INTO streaming_events (
-                        tenant_id, session_id, event_sequence, event_id, event_type, payload
-                    ) VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s::jsonb)
+                        tenant_id, session_id, event_sequence, event_id, event_type, protocol_version, payload
+                    ) VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s, %s::jsonb)
                     """,
                     (tenant, event.session_id, event.event_sequence, event.event_id,
-                     event.event_type, payload_json),
+                     event.event_type, event.protocol_version, payload_json),
                 )
                 connection.execute(
                     """
@@ -399,7 +402,7 @@ class PostgresStreamingSessionStore:
                         raise StreamingProtocolError("resume cursor is ahead of the durable session state")
                 records = connection.execute(
                     """
-                    SELECT event_id, session_id, event_sequence, event_type, payload
+                    SELECT event_id, session_id, event_sequence, event_type, protocol_version, payload
                     FROM streaming_events
                     WHERE tenant_id=%s::uuid AND session_id=%s::uuid AND event_sequence>%s
                     ORDER BY event_sequence ASC
@@ -412,7 +415,7 @@ class PostgresStreamingSessionStore:
                         session_id=str(record["session_id"]),
                         event_sequence=record["event_sequence"],
                         event_type=record["event_type"],
-                        protocol_version="1.0.0",
+                        protocol_version=record["protocol_version"],
                         payload=MappingProxyType(dict(record["payload"])),
                     )
                     for record in records
