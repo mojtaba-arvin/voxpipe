@@ -92,6 +92,7 @@ type WebhookDeliveryStore interface {
 	ListWebhookDeliveries(context.Context, string, string, string, *WebhookDeliveryCursor, int) ([]WebhookDelivery, error)
 	GetWebhookDelivery(context.Context, string, string, string) (WebhookDeliveryDetail, error)
 	ReplayWebhookDelivery(context.Context, string, string, string) (WebhookDelivery, error)
+	PruneWebhookDeliveries(context.Context, string, int, int) (int64, error)
 }
 
 func scanWebhookDelivery(row pgx.Row) (WebhookDelivery, error) {
@@ -517,4 +518,46 @@ func (s *PostgresStore) ReplayWebhookDelivery(ctx context.Context, tenantID, sub
 	}
 	detail, err := s.GetWebhookDelivery(ctx, tenantID, subscriptionID, deliveryID)
 	return detail.Delivery, err
+}
+
+
+// PruneWebhookDeliveries removes only terminal delivery records older than the
+// configured retention window. Pending and leased work is never eligible.
+func (s *PostgresStore) PruneWebhookDeliveries(ctx context.Context, tenantID string, retentionDays, limit int) (int64, error) {
+	if !isUUID(tenantID) {
+		return 0, fmt.Errorf("tenant ID must be a UUID")
+	}
+	if retentionDays < 1 || retentionDays > 3650 {
+		return 0, fmt.Errorf("webhook delivery retention must be between 1 and 3650 days")
+	}
+	if limit < 1 || limit > 10000 {
+		return 0, fmt.Errorf("webhook delivery prune limit must be between 1 and 10000")
+	}
+	tx, err := s.beginTenant(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `
+		WITH expired AS (
+			SELECT delivery_id
+			FROM webhook_deliveries
+			WHERE tenant_id=$1::uuid
+			  AND state IN ('succeeded','dead_letter','cancelled')
+			  AND COALESCE(delivered_at,dead_lettered_at,cancelled_at) < now()-make_interval(days => $2)
+			ORDER BY COALESCE(delivered_at,dead_lettered_at,cancelled_at), delivery_id
+			LIMIT $3
+			FOR UPDATE SKIP LOCKED
+		)
+		DELETE FROM webhook_deliveries d
+		USING expired e
+		WHERE d.tenant_id=$1::uuid AND d.delivery_id=e.delivery_id
+	`, tenantID, retentionDays, limit)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
