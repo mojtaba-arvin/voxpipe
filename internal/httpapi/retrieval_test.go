@@ -48,7 +48,7 @@ func TestHybridSearchUsesAuthenticatedTenantAndRejectsCallerTenant(t *testing.T)
 	server.SetHybridRetrievalClient(client)
 	asset := "22222222-2222-4222-8222-222222222222"
 	response := request(server.Handler(), http.MethodPost, "/v1/retrieval/hybrid-search", token,
-		[]byte(`{"query":"جلسه فروش","limit":7,"asset_id":"22222222-2222-4222-8222-222222222222","language":"fa"}`))
+		[]byte(`{"query":"جلسه فروش","limit":7,"asset_id":"22222222-2222-4222-8222-222222222222","language":"fa","entity_filter":{"schema_version":"1.0.0","entity_ids":["44444444-4444-4444-8444-444444444444"],"entity_types":["topic"],"names":["بودجه"],"aliases":["finance"]}}`))
 	if response.Code != http.StatusOK { t.Fatalf("search failed: %d %s", response.Code, response.Body.String()) }
 	if client.tenant != tenant || client.search.Query != "جلسه فروش" || client.search.Limit != 7 {
 		t.Fatalf("authenticated search context was not forwarded: %#v", client)
@@ -56,9 +56,30 @@ func TestHybridSearchUsesAuthenticatedTenantAndRejectsCallerTenant(t *testing.T)
 	if client.search.AssetID == nil || *client.search.AssetID != asset || client.search.Language == nil || *client.search.Language != "fa" {
 		t.Fatalf("search filters were not forwarded: %#v", client.search)
 	}
+	if client.search.EntityFilter == nil || client.search.EntityFilter.SchemaVersion != "1.0.0" ||
+		len(client.search.EntityFilter.EntityIDs) != 1 || client.search.EntityFilter.EntityTypes[0] != "topic" {
+		t.Fatalf("versioned entity filter was not forwarded: %#v", client.search.EntityFilter)
+	}
 	response = request(server.Handler(), http.MethodPost, "/v1/retrieval/hybrid-search", token,
 		[]byte(`{"query":"meeting","tenant_id":"33333333-3333-4333-8333-333333333333"}`))
 	if response.Code != http.StatusBadRequest { t.Fatalf("caller tenant must be rejected: %d %s", response.Code, response.Body.String()) }
+}
+
+func TestHybridSearchRejectsUnsupportedOrUnboundedEntityFilters(t *testing.T) {
+	server, _, token := retrievalTestServer(t, "transcript:read")
+	server.SetHybridRetrievalClient(&fakeHybridRetrieval{})
+	for _, payload := range []string{
+		`{"query":"meeting","entity_filter":{"schema_version":"2.0.0","entity_types":["topic"]}}`,
+		`{"query":"meeting","entity_filter":{"schema_version":"1.0.0"}}`,
+		`{"query":"meeting","entity_filter":{"schema_version":"1.0.0","entity_ids":["not-a-uuid"]}}`,
+		`{"query":"meeting","entity_filter":{"schema_version":"1.0.0","entity_types":[" topic"]}}`,
+		`{"query":"meeting","entity_filter":{"schema_version":"1.0.0","raw_sql":["drop table"]}}`,
+	} {
+		response := request(server.Handler(), http.MethodPost, "/v1/retrieval/hybrid-search", token, []byte(payload))
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("invalid entity filter must be rejected, got %d for %s", response.Code, payload)
+		}
+	}
 }
 
 func TestHybridSearchFailsClosedWithoutConfiguredLocalModel(t *testing.T) {
