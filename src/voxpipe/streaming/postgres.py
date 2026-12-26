@@ -265,6 +265,8 @@ class PostgresStreamingSessionStore:
         if event.protocol_version != "1.0.0":
             raise StreamingProtocolError("event protocol version is unsupported")
         tenant = self._tenant(tenant_id)
+        if event.event_id != f"{event.session_id}:{event.event_sequence}":
+            raise StreamingProtocolError("event_id does not match the durable session sequence")
         payload = dict(event.payload)
         payload_json = json.dumps(payload, separators=(",", ":"), sort_keys=True)
         with self._tenant_connection(tenant) as connection:
@@ -283,6 +285,8 @@ class PostgresStreamingSessionStore:
                     raise StreamingSessionNotFound("streaming session was not found for this tenant")
                 if str(row["owner_instance_id"]) != self.instance_id:
                     raise StreamingProtocolError("streaming session belongs to another runtime instance")
+                if row["state"] in _TERMINAL_STATES and event.event_type not in _TERMINAL_EVENTS:
+                    raise StreamingProtocolError("no transcript events may follow a terminal session event")
                 existing = connection.execute(
                     """
                     SELECT event_id, event_type, payload
@@ -395,6 +399,15 @@ class PostgresStreamingSessionStore:
                 if cursor_sequence > row["last_event_sequence"]:
                     raise StreamingProtocolError("event cursor is ahead of the durable session history")
                 if isinstance(cursor, ResumeCursor):
+                    if any(
+                        isinstance(value, bool) or not isinstance(value, int) or value < 0
+                        for value in (
+                            cursor.next_chunk_sequence,
+                            cursor.last_event_sequence,
+                            cursor.transcript_revision,
+                        )
+                    ):
+                        raise StreamingProtocolError("resume cursor fields must be non-negative integers")
                     if (
                         cursor.next_chunk_sequence > row["next_chunk_sequence"]
                         or cursor.transcript_revision > row["transcript_revision"]
