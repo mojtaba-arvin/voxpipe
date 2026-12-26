@@ -116,6 +116,8 @@ func scanWebhookDelivery(row pgx.Row) (WebhookDelivery, error) {
 	return value, err
 }
 
+const webhookDeliveryEventSchemaVersion = "1.1.0"
+
 const webhookDeliverySelect = "SELECT delivery_id::text,event_id::text,subscription_id::text,state," +
 	"cycle_number,attempt_count,max_attempts,replay_count,next_attempt_at,last_http_status," +
 	"COALESCE(last_error_code,''),created_at,updated_at,delivered_at,dead_lettered_at,cancelled_at " +
@@ -224,7 +226,7 @@ func (s *PostgresStore) ClaimNextWebhookDelivery(ctx context.Context, tenantID, 
 	if err != nil {
 		return nil, err
 	}
-	job.Event.SchemaVersion = webhookEventSchemaVersion
+	job.Event.SchemaVersion = webhookDeliveryEventSchemaVersion
 	job.Event.ID = eventID
 	job.Event.DeliveryID = deliveryID
 	if len(metadata) > 0 {
