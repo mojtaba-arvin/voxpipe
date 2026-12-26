@@ -18,6 +18,7 @@ var (
 	ErrQuotaExceeded = errors.New("tenant quota exceeded")
 	ErrRateLimited = errors.New("tenant ingestion rate limit exceeded")
 	ErrResultTooLarge = errors.New("transcript result exceeds a bounded field limit")
+	ErrLeaseLost = errors.New("webhook delivery lease was lost")
 )
 
 type TranscriptSearchFilters struct {
