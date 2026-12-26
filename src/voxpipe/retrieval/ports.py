@@ -59,6 +59,8 @@ class EntityFilter:
                 canonical_ids.append(str(UUID(value)))
             except (ValueError, TypeError, AttributeError):
                 raise ValueError("entity_ids must contain UUIDs") from None
+        if len(set(canonical_ids)) != len(canonical_ids):
+            raise ValueError("entity_ids must be unique")
         object.__setattr__(self, "entity_ids", tuple(canonical_ids))
         for field_name, maximum in (("entity_types", 20), ("names", 20), ("aliases", 20)):
             values = getattr(self, field_name)
