@@ -519,6 +519,9 @@ type webhookDeliveryCursor struct {
 	DeliveryID string    `json:"delivery_id"`
 }
 
+const maxWebhookDeliveryCursorAge = 3650 * 24 * time.Hour
+
+
 func (s *Server) webhookDeliveryStore(w http.ResponseWriter) (WebhookDeliveryStore, bool) {
 	store, ok := s.store.(WebhookDeliveryStore)
 	if !ok {
@@ -558,7 +561,7 @@ func decodeWebhookDeliveryCursor(raw string, now time.Time) (*WebhookDeliveryCur
 		return nil, err
 	}
 	if cursor.CreatedAt.IsZero() || cursor.CreatedAt.After(now.Add(5*time.Minute)) ||
-		cursor.CreatedAt.Before(now.Add(-maxWebhookCursorAge)) || !isUUID(cursor.DeliveryID) {
+		cursor.CreatedAt.Before(now.Add(-maxWebhookDeliveryCursorAge)) || !isUUID(cursor.DeliveryID) {
 		return nil, fmt.Errorf("delivery cursor is outside the supported range")
 	}
 	return &WebhookDeliveryCursor{CreatedAt: cursor.CreatedAt.UTC(), DeliveryID: cursor.DeliveryID}, nil
