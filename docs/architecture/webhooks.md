@@ -92,7 +92,7 @@ func verifyVoxPipeDelivery(
     ctx context.Context,
     event map[string]any,
     secret []byte,
-    timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader string,
+    timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader, deliveryIDHeader, idempotencyKeyHeader string,
     now time.Time,
     replay ReplayGuard,
 ) error {
@@ -108,6 +108,13 @@ func verifyVoxPipeDelivery(
     eventType, _ := event["event_type"].(string)
     if eventID == "" || eventID != eventIDHeader || eventType == "" || eventType != eventTypeHeader {
         return errors.New("webhook headers do not match the body")
+    }
+    deliveryID, _ := event["delivery_id"].(string)
+    if deliveryID != "" && (deliveryID != deliveryIDHeader || deliveryID != idempotencyKeyHeader) {
+        return errors.New("webhook delivery headers do not match the body")
+    }
+    if deliveryID == "" && (deliveryIDHeader != "" || idempotencyKeyHeader != "") {
+        return errors.New("unexpected webhook delivery headers")
     }
     canonical, err := canonicalWebhookJSON(event)
     if err != nil {
