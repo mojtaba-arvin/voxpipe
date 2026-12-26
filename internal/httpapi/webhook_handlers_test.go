@@ -514,6 +514,25 @@ func TestWebhookDeliveryAPIEnforcesTenantAndScopeForHistoryAndReplay(t *testing.
 	if len(listed["deliveries"].([]any)) != 1 {
 		t.Fatalf("expected one dead-letter delivery, got %#v", listed["deliveries"])
 	}
+	secondDeliveryID := "22222222-2222-4222-8222-222222222222"
+	secondKey := webhookDeliveryMemoryKey(tenantID, subscriptionID, secondDeliveryID)
+	store.deliveries[secondKey] = WebhookDelivery{
+		DeliveryID: secondDeliveryID, EventID: "55555555-5555-4555-8555-555555555555",
+		SubscriptionID: subscriptionID, State: "dead_letter", CycleNumber: 1,
+		AttemptCount: 8, MaxAttempts: 8, NextAttemptAt: now, CreatedAt: now, UpdatedAt: now,
+		DeadLetteredAt: &now, LastErrorCode: "WEBHOOK_REMOTE_REJECTED",
+	}
+	pageOne := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries?state=dead_letter&limit=1", "voxpipe-webhook-read-only", nil)
+	pageOneBody := decodeResponse(t, pageOne)
+	if pageOne.Code != http.StatusOK || pageOneBody["has_more"] != true || len(pageOneBody["deliveries"].([]any)) != 1 {
+		t.Fatalf("first page must advertise another page: %d %#v", pageOne.Code, pageOneBody)
+	}
+	cursor := pageOneBody["next_cursor"].(string)
+	pageTwo := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries?state=dead_letter&limit=1&cursor="+cursor, "voxpipe-webhook-read-only", nil)
+	pageTwoBody := decodeResponse(t, pageTwo)
+	if pageTwo.Code != http.StatusOK || pageTwoBody["has_more"] != false || len(pageTwoBody["deliveries"].([]any)) != 1 {
+		t.Fatalf("last page must not advertise a phantom page: %d %#v", pageTwo.Code, pageTwoBody)
+	}
 	detailResponse := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries/"+deliveryID, "voxpipe-webhook-read-only", nil)
 	if detailResponse.Code != http.StatusOK { t.Fatalf("delivery detail: %d %s", detailResponse.Code, detailResponse.Body.String()) }
 	detail := decodeResponse(t, detailResponse)
