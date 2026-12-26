@@ -20,9 +20,6 @@ CREATE TABLE webhook_subscriptions (
     )
 );
 
-CREATE INDEX idx_ingestion_audit_events_webhook_polling
-    ON ingestion_audit_events (tenant_id, event_type, occurred_at, event_id);
-
 CREATE INDEX idx_webhook_subscriptions_tenant_active
     ON webhook_subscriptions (tenant_id, created_at DESC)
     WHERE deleted_at IS NULL;
