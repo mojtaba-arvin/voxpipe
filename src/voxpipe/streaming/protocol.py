@@ -15,6 +15,8 @@ MAX_CHUNK_BYTES = 1_048_576
 MAX_CHUNK_DURATION_MS = 1_000
 MAX_SESSION_DURATION_MS = 3_600_000
 MAX_CONCURRENT_SESSIONS = 100
+MAX_CHUNKS_PER_SESSION = 36_000
+MAX_EVENTS_PER_SESSION = 100_000
 PROTOCOL_VERSION = "1.0.0"
 SUPPORTED_PROTOCOL_VERSIONS = (PROTOCOL_VERSION,)
 
@@ -74,6 +76,8 @@ class StreamingLimits:
     max_chunk_duration_ms: int = MAX_CHUNK_DURATION_MS
     max_session_duration_ms: int = MAX_SESSION_DURATION_MS
     max_concurrent_sessions: int = 4
+    max_chunks_per_session: int = 3_600
+    max_events_per_session: int = 10_000
 
     def __post_init__(self):
         bounds = (
@@ -81,6 +85,8 @@ class StreamingLimits:
             ("max_chunk_duration_ms", self.max_chunk_duration_ms, MAX_CHUNK_DURATION_MS),
             ("max_session_duration_ms", self.max_session_duration_ms, MAX_SESSION_DURATION_MS),
             ("max_concurrent_sessions", self.max_concurrent_sessions, MAX_CONCURRENT_SESSIONS),
+            ("max_chunks_per_session", self.max_chunks_per_session, MAX_CHUNKS_PER_SESSION),
+            ("max_events_per_session", self.max_events_per_session, MAX_EVENTS_PER_SESSION),
         )
         for name, value, maximum in bounds:
             if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
@@ -226,6 +232,8 @@ class StreamingSession:
                     "max_chunk_duration_ms": self.limits.max_chunk_duration_ms,
                     "max_session_duration_ms": self.limits.max_session_duration_ms,
                     "max_concurrent_sessions": self.limits.max_concurrent_sessions,
+                    "max_chunks_per_session": self.limits.max_chunks_per_session,
+                    "max_events_per_session": self.limits.max_events_per_session,
                 },
             }
 
@@ -294,6 +302,8 @@ class StreamingSession:
                 raise StreamingProtocolError("chunk_id was already used by another sequence")
             if chunk.sequence != self.next_sequence:
                 raise StreamingProtocolError("chunk sequence is out of order")
+            if len(self.accepted_chunks) >= self.limits.max_chunks_per_session:
+                raise StreamingProtocolError("session chunk count limit reached")
             if chunk.start_ms < self.last_chunk_end_ms:
                 raise StreamingProtocolError("chunk timestamps overlap or move backwards")
             self.accepted_chunks[chunk.sequence] = chunk
@@ -308,6 +318,7 @@ class StreamingSession:
             if not isinstance(text, str) or len(text) > 16_384:
                 raise StreamingProtocolError("partial hypothesis text is invalid or too large")
             self._validate_source_sequence(source_sequence)
+            self._ensure_transcript_event_capacity()
             return self._event("transcript.partial", {
                 "text": text, "source_chunk_sequence": source_sequence, "immutable": False,
             })
@@ -332,6 +343,7 @@ class StreamingSession:
                 raise StreamingProtocolError("final segment interval is outside its source chunk")
             if segment_id in self.final_segment_ids:
                 raise StreamingProtocolError("final segment ID was already used; corrections require a new segment ID")
+            self._ensure_transcript_event_capacity()
             self.final_segment_ids.add(segment_id)
             self.final_revision += 1
             return self._event("transcript.final", {
@@ -339,6 +351,11 @@ class StreamingSession:
                 "source_chunk_sequence": source_sequence, "transcript_revision": self.final_revision,
                 "immutable": True,
             })
+
+    def _ensure_transcript_event_capacity(self) -> None:
+        # Keep one event slot available for a terminal lifecycle event.
+        if self.event_sequence >= self.limits.max_events_per_session - 1:
+            raise StreamingProtocolError("session transcript event limit reached")
 
     def _validate_source_sequence(self, source_sequence: int) -> None:
         if (isinstance(source_sequence, bool) or not isinstance(source_sequence, int)
@@ -392,6 +409,8 @@ class StreamingSession:
             return tuple(event for event in self._events if event.event_sequence > event_sequence)
 
     def _event(self, event_type: str, payload: dict) -> StreamEvent:
+        if self.event_sequence >= self.limits.max_events_per_session:
+            raise StreamingProtocolError("session event limit reached")
         self.event_sequence += 1
         event = StreamEvent(
             event_id=f"{self.session_id}:{self.event_sequence}",
@@ -473,6 +492,8 @@ class StreamingSessionRegistry:
                 max_chunk_duration_ms=selected_limits.max_chunk_duration_ms,
                 max_session_duration_ms=selected_limits.max_session_duration_ms,
                 max_concurrent_sessions=effective_concurrency,
+                max_chunks_per_session=selected_limits.max_chunks_per_session,
+                max_events_per_session=selected_limits.max_events_per_session,
             )
         tenant_limit = selected_limits.max_concurrent_sessions
         while True:
