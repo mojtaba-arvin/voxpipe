@@ -38,7 +38,9 @@ CREATE TABLE streaming_chunks (
     start_ms BIGINT NOT NULL CHECK (start_ms >= 0),
     duration_ms INTEGER NOT NULL CHECK (duration_ms BETWEEN 1 AND 1000),
     byte_length INTEGER NOT NULL CHECK (byte_length BETWEEN 1 AND 1048576),
-    payload_sha256 TEXT NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}
+    payload_sha256 TEXT NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}$'),
+    content_type TEXT NOT NULL CHECK (content_type IN ('audio/pcm', 'audio/wav')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, session_id, chunk_sequence),
     UNIQUE (tenant_id, session_id, chunk_id),
     FOREIGN KEY (tenant_id, session_id)
