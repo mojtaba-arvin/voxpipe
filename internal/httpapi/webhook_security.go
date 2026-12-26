@@ -231,7 +231,7 @@ type WebhookReplayGuard interface {
 
 // VerifyWebhookDelivery validates the timestamped HMAC and atomically claims the
 // event ID. Consumers should back WebhookReplayGuard with a durable TTL store.
-func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader string, now time.Time, replayGuard WebhookReplayGuard, deliveryIDHeader ...string, idempotencyKeyHeader ...string) error {
+func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader string, now time.Time, replayGuard WebhookReplayGuard, deliveryHeaders ...string) error {
 	if replayGuard == nil {
 		return fmt.Errorf("a replay guard is required")
 	}
@@ -254,12 +254,12 @@ func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, ti
 	replayKey := eventID
 	eventDeliveryID, _ := event["delivery_id"].(string)
 	providedDeliveryID := ""
-	if len(deliveryIDHeader) > 0 {
-		providedDeliveryID = strings.TrimSpace(deliveryIDHeader[0])
+	if len(deliveryHeaders) > 0 {
+		providedDeliveryID = strings.TrimSpace(deliveryHeaders[0])
 	}
 	providedIdempotencyKey := ""
-	if len(idempotencyKeyHeader) > 0 {
-		providedIdempotencyKey = strings.TrimSpace(idempotencyKeyHeader[0])
+	if len(deliveryHeaders) > 1 {
+		providedIdempotencyKey = strings.TrimSpace(deliveryHeaders[1])
 	}
 	if eventDeliveryID != "" || providedDeliveryID != "" || providedIdempotencyKey != "" {
 		if !isUUID(eventDeliveryID) || providedDeliveryID != eventDeliveryID || providedIdempotencyKey != eventDeliveryID {
