@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:benchmark:capacity-results:1.0.0",
+  "title": "VoxPipe multi-tenant capacity benchmark results v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["benchmark", "schema_version", "complete", "manifest_sha256", "metadata", "workload", "metrics", "fairness", "per_tenant", "per_stage", "resource_usage", "limitations"],
+  "properties": {
+    "benchmark": {"const": "voxpipe-multitenant-capacity-v1"},
+    "schema_version": {"const": "1.0.0"},
+    "complete": {"type": "boolean"},
+    "manifest_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "metadata": {"type": "object"},
+    "workload": {"type": "object"},
+    "metrics": {"type": "object"},
+    "fairness": {"type": "object"},
+    "per_tenant": {"type": "object", "minProperties": 2},
+    "per_stage": {
+      "type": "object",
+      "required": ["ingestion", "transcription", "extraction", "retrieval"],
+      "properties": {
+        "ingestion": {"type": "object"},
+        "transcription": {"type": "object"},
+        "extraction": {"type": "object"},
+        "retrieval": {"type": "object"}
+      },
+      "additionalProperties": false
+    },
+    "resource_usage": {"type": "object"},
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  }
+}
