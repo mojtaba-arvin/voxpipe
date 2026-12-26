@@ -8,6 +8,8 @@
     "max_chunk_bytes": 1048576,
     "max_chunk_duration_ms": 1000,
     "max_session_duration_ms": 3600000,
-    "max_concurrent_sessions": 4
+    "max_concurrent_sessions": 4,
+    "max_chunks_per_session": 3600,
+    "max_events_per_session": 10000
   }
 }
