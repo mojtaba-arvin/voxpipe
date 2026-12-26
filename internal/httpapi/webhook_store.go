@@ -51,6 +51,10 @@ func (s *PostgresStore) CreateWebhookSubscription(ctx context.Context, tenantID 
 	tx, err := s.beginTenant(ctx, tenantID)
 	if err != nil { return err }
 	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID+"|webhook-subscriptions"); err != nil { return err }
+	var count int
+	if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM webhook_subscriptions WHERE tenant_id=$1::uuid AND deleted_at IS NULL", tenantID).Scan(&count); err != nil { return err }
+	if count >= maxWebhookSubscriptionsPerTenant { return ErrConflict }
 	_, err = tx.Exec(ctx, `
 		INSERT INTO webhook_subscriptions (
 			subscription_id, tenant_id, endpoint_url, event_types, enabled,
