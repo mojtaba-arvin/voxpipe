@@ -440,7 +440,6 @@ class StreamingSessionRegistry:
         tenant_id: str,
         *,
         now_ms: int,
-        session_id: str | None = None,
         limits: StreamingLimits | None = None,
         offered_protocol_versions: tuple[str, ...] | list[str] = (PROTOCOL_VERSION,),
     ) -> StreamingSession:
@@ -475,8 +474,7 @@ class StreamingSessionRegistry:
                 tenant_limit = selected_limits.max_concurrent_sessions
                 if active_count >= tenant_limit:
                     raise StreamingSessionLimitExceeded("tenant concurrent streaming session limit reached")
-                identifier = str(uuid4()) if session_id is None else session_id
-                identifier = self._canonical_uuid(identifier, "session_id")
+                identifier = str(uuid4())
                 key = (tenant_id, identifier)
                 if key in self._sessions:
                     raise StreamingProtocolError("session_id already exists for this tenant")
