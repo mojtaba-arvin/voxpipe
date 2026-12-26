@@ -234,7 +234,7 @@ def run_benchmark(args: argparse.Namespace) -> dict:
                     egress_queue_wait_samples.append(lease.queue_wait_ms)
                     processed_events += 1
                     if event.event_type == "transcript.final":
-                        key = (session.session_id, event.payload["source_sequence"])
+                        key = (session.session_id, event.payload["source_chunk_sequence"])
                         base_latency = processing_by_chunk.pop(key, 0.0)
                         end_to_end_samples.append(base_latency + lease.queue_wait_ms)
                     snapshot = runtime.event_buffer_snapshot(tenant_id, session.session_id)
