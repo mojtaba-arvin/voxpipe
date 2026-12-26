@@ -296,23 +296,27 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
         entity_a, entity_b = str(uuid4()), str(uuid4())
         def evidence(segment_id, start_ms, end_ms, quote):
             return {
-                "schema_version": "1.0.0", "transcript_id": self.transcript,
-                "transcript_revision": 1, "asset_id": self.asset, "segment_id": segment_id,
-                "start_ms": start_ms, "end_ms": end_ms, "quote": quote,
-                "start_char": 0, "end_char": len(quote),
-                "quote_sha256": hashlib.sha256(quote.encode("utf-8")).hexdigest(),
+                "segment_id": segment_id, "start_ms": start_ms, "end_ms": end_ms,
+                "quote": quote, "start_char": 0, "end_char": len(quote),
             }
         result = {
             "schema_version": "1.0.0",
+            "document_id": str(uuid4()), "asset_id": self.asset,
+            "transcript_id": self.transcript, "transcript_revision": 1,
+            "provenance": {
+                "provider": "test-provider", "model": "test-model",
+                "model_version": "test-v1", "prompt_version": "test-prompt-v1",
+                "schema_version": "1.0.0", "extracted_at": datetime.now(timezone.utc).isoformat(),
+            },
             "entities": [
                 {"claim_id": entity_a, "value": {"name": "بودجه", "entity_type": "topic",
                     "aliases": ["finance"], "description": "برنامه مالی"},
-                 "source_evidence": [evidence(self.segment_a, 0, 1500, self.text_a)]},
+                 "evidence": [evidence(self.segment_a, 0, 1500, self.text_a)], "confidence": 0.99},
                 {"claim_id": entity_b, "value": {"name": "فروش", "entity_type": "metric",
                     "aliases": ["sales"], "description": "شاخص درآمد"},
-                 "source_evidence": [evidence(self.segment_b, 1500, 3000, self.text_b)]},
+                 "evidence": [evidence(self.segment_b, 1500, 3000, self.text_b)], "confidence": 0.98},
             ],
-            "claims": [], "relations": [], "summary": "دو موضوع مستقل",
+            "events": [], "topics": [], "relations": [], "action_items": [],
         }
         with psycopg.connect(ADMIN_DSN) as connection:
             connection.execute(
