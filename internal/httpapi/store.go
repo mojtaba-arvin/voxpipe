@@ -221,6 +221,21 @@ func sanitizeAuditMetadata(metadata map[string]any) map[string]any {
 			if text, ok := value.(string); ok && len(text) <= 64 {
 				safe[key] = text
 			}
+		case "subscription_id":
+			if text, ok := value.(string); ok && isUUID(text) {
+				safe[key] = strings.ToLower(text)
+			}
+		case "key_id":
+			if text, ok := value.(string); ok && len(text) >= 1 && len(text) <= 64 {
+				valid := true
+				for _, character := range text {
+					if !((character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == '_' || character == '-') {
+						valid = false
+						break
+					}
+				}
+				if valid { safe[key] = text }
+			}
 		case "actor_ref":
 			if text, ok := value.(string); ok && len(text) == 64 {
 				valid := true
