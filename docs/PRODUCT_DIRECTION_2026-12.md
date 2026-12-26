@@ -128,3 +128,9 @@ Do not prioritize a Rust rewrite or Ghif-specific integration before measured ev
 The dated downstream iOS test observations recorded in earlier revisions of this document are retained as historical evidence only. They do not define current VoxPipe completion or release gates. Under [ADR-0049](decisions/ADR-0049-repository-ownership-boundaries.md), iOS PR #315 and independent review #313 are owned by the iOS repository; GHif OTP/backend investigation #433 is owned by GHif. VoxPipe validates its own pinned provider image/API/runtime contract and attributes failures only when provider-side evidence identifies a VoxPipe defect.
 
 The current state of those consumer workflows must be read from their owning repositories. Their pending or failed state does not reopen VP-0083 or VoxPipe #544.
+
+
+## Current M8/M9 delivery status — 2026-12-26
+
+- **M8 complete:** [PR #665](https://github.com/mojtaba-arvin/voxpipe/pull/665) merged as 38a97ac40c288c41a09dbb2af89d0e9ff499dfc3. Exact-head Validate/Runtime and post-merge main Validate/Runtime passed; Issues #606, #618 and #619 are closed. Streaming benchmarks use synthetic fixtures and do not claim deployment SLOs.
+- **M9 in progress:** [PR #666](https://github.com/mojtaba-arvin/voxpipe/pull/666) adds a reproducible mixed-tenant capacity/fairness benchmark, bounded workload manifests and aggregate-only CI evidence. Provider delays are synthetic; no production capacity claim is made. Operator-owned backup, off-host recovery, key custody and deployment SLO evidence remains separate and non-blocking for repository software completion.
