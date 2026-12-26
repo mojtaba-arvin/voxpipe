@@ -266,6 +266,8 @@ class StreamingSession:
     def accept_chunk(self, chunk: ChunkEnvelope, *, now_ms: int) -> str:
         with self._lock:
             self._ensure_live(now_ms)
+            if not isinstance(chunk, ChunkEnvelope):
+                raise StreamingProtocolError("chunk must be a ChunkEnvelope")
             if chunk.session_id != self.session_id:
                 raise StreamingProtocolError("chunk belongs to a different session")
             if chunk.byte_length > self.limits.max_chunk_bytes or chunk.duration_ms > self.limits.max_chunk_duration_ms:
@@ -520,6 +522,8 @@ class StreamingSessionRegistry:
             return session
 
     def accept_chunk(self, tenant_id: str, chunk: ChunkEnvelope, *, now_ms: int) -> str:
+        if not isinstance(chunk, ChunkEnvelope):
+            raise StreamingProtocolError("chunk must be a ChunkEnvelope")
         session = self.get_session(tenant_id, chunk.session_id)
         return session.accept_chunk(chunk, now_ms=now_ms)
 
