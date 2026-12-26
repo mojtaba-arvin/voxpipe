@@ -249,8 +249,15 @@ func sanitizeAuditMetadata(metadata map[string]any) map[string]any {
 				if valid { safe[key] = text }
 			}
 		case "limit", "offset", "revision":
-			if number, ok := value.(int); ok && number >= 0 && number <= 10000 {
-				safe[key] = number
+			switch number := value.(type) {
+			case int:
+				if number >= 0 && number <= 10000 { safe[key] = number }
+			case int64:
+				if number >= 0 && number <= 10000 { safe[key] = number }
+			case float64:
+				if number >= 0 && number <= 10000 && math.Trunc(number) == number { safe[key] = int(number) }
+			case json.Number:
+				if parsed, err := number.Int64(); err == nil && parsed >= 0 && parsed <= 10000 { safe[key] = parsed }
 			}
 		case "staging_deleted", "asset_deleted", "object_deleted":
 			if flag, ok := value.(bool); ok {
