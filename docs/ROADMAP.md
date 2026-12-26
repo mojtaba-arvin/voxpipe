@@ -449,3 +449,10 @@ Issue [#586](https://github.com/mojtaba-arvin/voxpipe/issues/586) / VP-0086 is c
 - GitHub ref deletion is not atomic (`atomic_sha_guard=false)); the pre-delete expected-SHA guard passed and post-delete absence was verified. Gateway did not claim full-file replacement equality (`merged_pr_content_preserved=false)); manual review separately verified that the useful Hub 2.8.0 lines from all six requirement sets are present on main, while the remaining unique Torch/Pillow lines were explicitly discarded.
 
 VP-0086 is recorded as done in `planning/WORK_ITEMS.json`. The separate operator-evidence deferrals [#327](https://github.com/mojtaba-arvin/voxpipe/issues/327), [#339](https://github.com/mojtaba-arvin/voxpipe/issues/339), [#361](https://github.com/mojtaba-arvin/voxpipe/issues/361), and [#362](https://github.com/mojtaba-arvin/voxpipe/issues/362) remain deferred and do not block repository-owned software completion.
+
+
+## 2026-12-26 — M7 durable webhook delivery implementation
+
+Issue [#617](https://github.com/mojtaba-arvin/voxpipe/issues/617), child of M7 [#605](https://github.com/mojtaba-arvin/voxpipe/issues/605), is under implementation in [PR #659](https://github.com/mojtaba-arvin/voxpipe/pull/659).
+
+The PR adds a PostgreSQL tenant-scoped delivery outbox, lease-fenced worker claims, bounded jittered retries, stable delivery/idempotency identifiers, dead-letter and replay lifecycle, authenticated delivery history APIs, aggregate operational metrics, configurable 90-day terminal retention, and an opt-in worker image/Compose profile. Focused Go, API, security, and PostgreSQL regression coverage is included. Exact-head CI, generated SDK refresh, merge, post-merge validation, and issue closure remain pending; this is not yet recorded as completed.
