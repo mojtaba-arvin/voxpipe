@@ -21,14 +21,14 @@ def entity_filter_predicate(segment_alias: str = "s") -> str:
               ORDER BY se.created_at DESC, se.extraction_id DESC
               LIMIT 1
           ) AS latest_extraction
-          CROSS JOIN LATERAL jsonb_array_elements(coalesce(latest_extraction.result->'entities', '[]'::jsonb)) AS entity(value)
-          CROSS JOIN LATERAL jsonb_array_elements(coalesce(entity.value->'evidence', '[]'::jsonb)) AS source_evidence(value)
+          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(latest_extraction.result->'entities') = 'array' THEN latest_extraction.result->'entities' ELSE '[]'::jsonb END) AS entity(value)
+          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(entity.value->'evidence') = 'array' THEN entity.value->'evidence' ELSE '[]'::jsonb END) AS source_evidence(value)
           WHERE latest_extraction.result->>'schema_version' = '1.0.0'
             AND lower(source_evidence.value->>'segment_id') = s.segment_id::text
             AND (cardinality(%s::text[]) = 0 OR lower(entity.value->>'claim_id') = ANY(%s::text[]))
             AND (cardinality(%s::text[]) = 0 OR entity.value->'value'->>'entity_type' = ANY(%s::text[]))
             AND (cardinality(%s::text[]) = 0 OR entity.value->'value'->>'name' = ANY(%s::text[]))
-            AND (cardinality(%s::text[]) = 0 OR coalesce(entity.value->'value'->'aliases', '[]'::jsonb) ?| %s::text[])
+            AND (cardinality(%s::text[]) = 0 OR (CASE WHEN jsonb_typeof(entity.value->'value'->'aliases') = 'array' THEN entity.value->'value'->'aliases' ELSE '[]'::jsonb END) ?| %s::text[])
       )
     """
 
