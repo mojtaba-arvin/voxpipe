@@ -1,23 +1,37 @@
 # Real-time Streaming Protocol v1
 
-## Session and transport
+## Versioned contracts and negotiated limits
 
-Protocol v1 sessions have a UUID identity, explicit state, creation/expiry timestamps, and negotiated bounded limits. The maximum session duration is one hour. A session is terminal after completion, cancellation, expiry, or failure; terminal sessions cannot accept additional chunks or transcript events.
+Protocol v1 defines three JSON contracts:
 
-Audio bytes travel on the streaming transport, not inside JSON event envelopes. Each chunk envelope carries a session ID, chunk UUID, zero-based sequence, source start time, duration, byte length, SHA-256 digest and content type. V1 accepts PCM or WAV metadata, chunks up to 1 MiB and up to 1,000 ms.
+- `streaming-session.v1.schema.json`: session identity, lifecycle timestamps, state and negotiated limits.
+- `streaming-chunk.v1.schema.json`: one metadata envelope per audio chunk; audio bytes remain on the transport and are never embedded in JSON.
+- `streaming-event.v1.schema.json`: ordered provisional, final and terminal session events.
 
-## Ordering and replay
+A session has a UUID identity, explicit state, creation/expiry timestamps and bounded limits. The maximum session duration is one hour. V1 accepts PCM or WAV chunks up to 1 MiB and 1,000 ms. The default tenant concurrency ceiling is four active sessions; the negotiated value may be lower, and the protocol ceiling is 100. Terminal sessions cannot accept additional chunks or transcript events.
 
-The next accepted chunk sequence is exact and monotonic. A repeated sequence with the same digest is idempotently recognized as a duplicate; the same sequence with a different digest is rejected. Out-of-order sequences, timestamp regressions, overlap, foreign-session chunks and oversized chunks are rejected. Reconnect resumes from the next expected sequence; clients must not silently restart sequence numbering.
+The authenticated caller supplies the tenant identity to `StreamingSessionRegistry`; tenant identity is never trusted from a chunk or event payload. The registry enforces per-tenant concurrent-session limits atomically and returns the same not-found result for unknown and cross-tenant session IDs.
+
+## Chunk ordering and replay
+
+Each chunk envelope carries protocol version, session ID, chunk UUID, zero-based sequence, source start time, duration, byte length, SHA-256 digest and content type. The next accepted sequence is exact and monotonic.
+
+A duplicate is idempotent only when the complete envelope matches the previously accepted envelope. Reusing a chunk UUID at another sequence, reusing a sequence with changed metadata or digest, out-of-order sequences, timestamp regressions, overlap, foreign-session chunks and oversized chunks are rejected.
+
+A reconnecting client resumes from `ResumeCursor`: `next_chunk_sequence`, `last_event_sequence` and `transcript_revision`. `events_after(cursor)` returns the ordered immutable event suffix, allowing clients to deduplicate by the stable `session_id:event_sequence` event ID. Durable cursor persistence and transport-level replay across process restarts are handled by Issue #619.
 
 ## Transcript events
 
-Partial hypotheses are provisional and explicitly marked immutable=false. Final segments are immutable, reference an accepted source chunk and receive a monotonically increasing transcript revision. A later correction must be a new revision, not an in-place mutation. Event sequence numbers are strictly increasing within a session.
+Partial hypotheses are provisional and explicitly marked `immutable=false`. Final segments are immutable, reference an accepted source chunk, and their time interval must be contained within that chunk. Each final segment ID is unique and receives a monotonically increasing transcript revision. A correction must use a new segment ID and revision, never mutate an earlier final segment.
 
-## Cancellation, expiry and recovery
+Event sequence numbers are strictly increasing within a session. The event schema includes `session.completed`, `session.cancelled`, `session.expired` and `session.failed` terminal events. Failure events carry only a stable uppercase error code, not provider messages, secrets or raw payloads.
 
-Cancellation and expiry are terminal state transitions. Runtime adapters must propagate cancellation to provider work and release session-owned buffers, provider handles and temporary storage. The pure state machine in this change defines deterministic protocol semantics; durable persistence, network transport, bounded backpressure, reconnect integration and resource-release integration remain implementation work for Issue #619 and the parent #606.
+## Cancellation, expiry and resource ownership
+
+Provider stream handles, temporary buffers and storage handles can be registered as closeable session-owned resources. Completion, cancellation, expiry and failure all transition the session to a terminal state, emit one terminal event and attempt to close every registered resource. A failed close does not prevent other resources from being released; failed handles remain registered for an explicit cleanup retry. The registry's expiry sweep also retries cleanup for terminal sessions.
+
+The protocol state machine and tenant-scoped in-memory registry define deterministic lifecycle and cleanup semantics. Durable session persistence, network transport, bounded backpressure and reconnect integration remain implementation work for Issue #619 and parent #606.
 
 ## Privacy and tenant boundary
 
-Tenant identity is established by authenticated session creation and is not accepted from chunk/event payloads. Audio bytes and transcript content must not appear in routine logs or metrics. This protocol does not authorize provider egress; configured provider policy and spend controls remain separate.
+Audio bytes and transcript content must not appear in routine logs or metrics. Resource ownership is explicit and terminal cleanup is observable through typed errors without exposing underlying provider/storage exception text. This protocol does not authorize provider egress; configured provider policy and spend controls remain separate.
