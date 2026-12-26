@@ -52,6 +52,19 @@ The signed message is the ASCII timestamp, a literal period, then the canonical 
 
 Canonical JSON is UTF-8 compact JSON with object keys sorted lexicographically at every level, standard JSON escaping, HTML escaping disabled, and no trailing newline. The implementation uses Go's `encoding/json` encoder with `SetEscapeHTML(false)`; the event schema deliberately limits metadata to bounded scalar values. The HMAC key is the subscription secret. Consumers must compare the signature in constant time and also compare the event ID/type headers with the body.
 
+A fixed test vector (not a production secret) is used by the repository's signature tests:
+
+```text
+secret:    0123456789abcdef0123456789abcdef
+timestamp: 1800000000
+body:      {"event_id":"11111111-1111-4111-8111-111111111111","event_type":"ingestion.created","occurred_at":"2026-12-26T10:00:00Z","schema_version":"1.0.0"}
+signature: v1=c7d8eea7b3ad7e48759fb591559b6ab186529cf951c3fc5d0ad4eb0ffa13f99e
+```
+
+## Schema compatibility
+
+The current envelope is `schema_version: 1.0.0`. Within major version 1, existing field names, types and meanings remain stable. New optional fields and new event types are additive; consumers should ignore unknown optional fields and must not assume that an event type they did not subscribe to will be delivered. A subscription receives only its explicitly selected event types. Removing/renaming a field, changing a field type or changing event semantics requires a new major schema version and a new versioned contract file; no breaking change is silently introduced within 1.x.
+
 The timestamp must be within ±5 minutes of the receiver's clock. Consumers must also atomically claim each event ID in a durable TTL store (for example Redis `SET key value NX EX`) and retain claims for at least the replay window. A duplicate event ID is rejected even when its timestamp is still fresh. Timestamp verification alone is not replay protection.
 
 ### Consumer verification example
