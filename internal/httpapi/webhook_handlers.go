@@ -103,17 +103,25 @@ func validateWebhookEndpoint(ctx context.Context, resolver WebhookIPResolver, en
 
 func newWebhookKeyID() (string, error) {
 	id, err := newUUID()
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	return "whk_" + strings.ReplaceAll(id, "-", "")[:16], nil
 }
 
 func (s *Server) createWebhookSubscription(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeWebhookWrite)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	store, ok := s.webhookStore(w)
-	if !ok || !s.requireWebhookVault(w) { return }
+	if !ok || !s.requireWebhookVault(w) {
+		return
+	}
 	var request createWebhookSubscriptionRequest
-	if !decodeWebhookJSON(w, r, &request) { return }
+	if !decodeWebhookJSON(w, r, &request) {
+		return
+	}
 	endpoint, err := validateWebhookEndpoint(r.Context(), s.webhookResolver, request.EndpointURL)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_WEBHOOK_DESTINATION", "Endpoint must be a publicly routable HTTPS destination on port 443")
@@ -125,19 +133,34 @@ func (s *Server) createWebhookSubscription(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	existing, err := store.ListWebhookSubscriptions(r.Context(), principal.TenantID)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	if len(existing) >= maxWebhookSubscriptionsPerTenant {
 		writeError(w, http.StatusTooManyRequests, "WEBHOOK_SUBSCRIPTION_LIMIT", "Tenant webhook subscription limit has been reached")
 		return
 	}
 	subscriptionID, err := newUUID()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create webhook subscription"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create webhook subscription")
+		return
+	}
 	keyID, err := newWebhookKeyID()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create webhook subscription"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create webhook subscription")
+		return
+	}
 	secret, err := newWebhookSecret()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create webhook secret"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create webhook secret")
+		return
+	}
 	ciphertext, nonce, err := s.webhookVault.Encrypt(secret)
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to protect webhook secret"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to protect webhook secret")
+		return
+	}
 	subscription := WebhookSubscription{
 		ID: subscriptionID, EndpointURL: endpoint, EventTypes: eventTypes, Enabled: true,
 		KeyID: keyID, SecretCiphertext: ciphertext, SecretNonce: nonce,
@@ -157,37 +180,63 @@ func (s *Server) createWebhookSubscription(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) listWebhookSubscriptions(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeWebhookRead)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	store, ok := s.webhookStore(w)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	values, err := store.ListWebhookSubscriptions(r.Context(), principal.TenantID)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	subscriptions := make([]map[string]any, 0, len(values))
-	for _, value := range values { subscriptions = append(subscriptions, webhookSubscriptionView(value)) }
+	for _, value := range values {
+		subscriptions = append(subscriptions, webhookSubscriptionView(value))
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"subscriptions": subscriptions})
 }
 
 func (s *Server) getWebhookSubscription(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeWebhookRead)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	id, ok := webhookSubscriptionID(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	store, ok := s.webhookStore(w)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	value, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"subscription": webhookSubscriptionView(value)})
 }
 
 func (s *Server) updateWebhookSubscription(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeWebhookWrite)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	id, ok := webhookSubscriptionID(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	store, ok := s.webhookStore(w)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	var request updateWebhookSubscriptionRequest
-	if !decodeWebhookJSON(w, r, &request) { return }
+	if !decodeWebhookJSON(w, r, &request) {
+		return
+	}
 	if request.Enabled == nil {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "enabled is required")
 		return
@@ -203,36 +252,65 @@ func (s *Server) updateWebhookSubscription(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	value, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	value.EndpointURL, value.EventTypes, value.Enabled = endpoint, eventTypes, *request.Enabled
 	if err := store.UpdateWebhookSubscription(r.Context(), principal.TenantID, value); err != nil {
 		writeStoreError(w, err)
 		return
 	}
 	updated, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"subscription": webhookSubscriptionView(updated)})
 }
 
 func (s *Server) rotateWebhookSubscriptionSecret(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeWebhookWrite)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	id, ok := webhookSubscriptionID(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	store, ok := s.webhookStore(w)
-	if !ok || !s.requireWebhookVault(w) { return }
-	if r.Body != nil { r.Body = http.MaxBytesReader(w, r.Body, 1024) }
+	if !ok || !s.requireWebhookVault(w) {
+		return
+	}
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	}
 	current, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	keyID, err := newWebhookKeyID()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to rotate webhook secret"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to rotate webhook secret")
+		return
+	}
 	secret, err := newWebhookSecret()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to rotate webhook secret"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to rotate webhook secret")
+		return
+	}
 	ciphertext, nonce, err := s.webhookVault.Encrypt(secret)
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to protect webhook secret"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to protect webhook secret")
+		return
+	}
 	previousValidUntil := s.clock().UTC().Add(webhookRotationOverlap)
 	rotated, err := store.RotateWebhookSubscriptionSecret(r.Context(), principal.TenantID, id, keyID, ciphertext, nonce, previousValidUntil)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"subscription": webhookSubscriptionView(rotated),
@@ -244,11 +322,17 @@ func (s *Server) rotateWebhookSubscriptionSecret(w http.ResponseWriter, r *http.
 
 func (s *Server) deleteWebhookSubscription(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeWebhookWrite)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	id, ok := webhookSubscriptionID(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	store, ok := s.webhookStore(w)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	if err := store.DeleteWebhookSubscription(r.Context(), principal.TenantID, id); err != nil {
 		writeStoreError(w, err)
 		return
@@ -258,13 +342,22 @@ func (s *Server) deleteWebhookSubscription(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) listWebhookSubscriptionEvents(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeWebhookRead)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	id, ok := webhookSubscriptionID(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	store, ok := s.webhookStore(w)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	subscription, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	if !subscription.Enabled {
 		writeError(w, http.StatusConflict, "WEBHOOK_SUBSCRIPTION_DISABLED", "Polling is unavailable for a disabled subscription")
 		return
@@ -284,15 +377,24 @@ func (s *Server) listWebhookSubscriptionEvents(w http.ResponseWriter, r *http.Re
 		}
 	}
 	events, err := store.ListTenantEvents(r.Context(), principal.TenantID, subscription.EventTypes, since, afterEventID, limit)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	nextCursor := r.URL.Query().Get("cursor")
 	if len(events) > 0 {
 		last := events[len(events)-1]
 		nextCursor, err = encodeWebhookEventCursor(webhookEventCursor{OccurredAt: last.OccurredAt, EventID: last.ID})
-		if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to encode event cursor"); return }
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to encode event cursor")
+			return
+		}
 	} else if nextCursor == "" {
 		nextCursor, err = encodeWebhookEventCursor(webhookEventCursor{OccurredAt: now})
-		if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to encode event cursor"); return }
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to encode event cursor")
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"schema_version": webhookEventSchemaVersion,
@@ -304,13 +406,22 @@ func (s *Server) listWebhookSubscriptionEvents(w http.ResponseWriter, r *http.Re
 
 func (s *Server) testWebhookSubscription(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeWebhookWrite)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	id, ok := webhookSubscriptionID(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	store, ok := s.webhookStore(w)
-	if !ok || !s.requireWebhookVault(w) { return }
+	if !ok || !s.requireWebhookVault(w) {
+		return
+	}
 	subscription, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	if !subscription.Enabled {
 		writeError(w, http.StatusConflict, "WEBHOOK_SUBSCRIPTION_DISABLED", "Enable the subscription before testing delivery")
 		return
@@ -321,7 +432,10 @@ func (s *Server) testWebhookSubscription(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	eventID, err := newUUID()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create test delivery"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create test delivery")
+		return
+	}
 	now := s.clock().UTC()
 	event := map[string]any{
 		"schema_version": webhookEventSchemaVersion,
@@ -356,7 +470,9 @@ func (s *Server) testWebhookSubscription(w http.ResponseWriter, r *http.Request)
 }
 
 func decodeWebhookEventCursor(raw string, now time.Time) (time.Time, string, error) {
-	if raw == "" { return now.Add(-24 * time.Hour), "", nil }
+	if raw == "" {
+		return now.Add(-24 * time.Hour), "", nil
+	}
 	if len(raw) > 512 { return time.Time{}, "", fmt.Errorf("event cursor is too large") }
 	decoded, err := base64.RawURLEncoding.DecodeString(raw)
 	if err != nil { return time.Time{}, "", err }
@@ -374,6 +490,8 @@ func decodeWebhookEventCursor(raw string, now time.Time) (time.Time, string, err
 
 func encodeWebhookEventCursor(cursor webhookEventCursor) (string, error) {
 	encoded, err := json.Marshal(cursor)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	return base64.RawURLEncoding.EncodeToString(encoded), nil
 }
