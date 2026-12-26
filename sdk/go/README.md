@@ -14,7 +14,7 @@ From the repository root:
 - make sdk-go-check-generated
 - go test ./sdk/go/...
 
-The generator is pinned to oapi-codegen v2.9.0; the generated client runtime is pinned to github.com/oapi-codegen/runtime v1.8.0 in the root go.mod to preserve the repository's Go 1.25 minimum. The drift check generates into a temporary directory and does not modify the working tree.
+The generator is pinned to oapi-codegen v2.9.0; the generated client runtime is pinned to github.com/oapi-codegen/runtime v1.9.0 in the root go.mod to preserve the repository's Go 1.25 minimum. The drift check generates into a temporary directory and does not modify the working tree.
 
 ## Client behavior
 
