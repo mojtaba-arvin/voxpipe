@@ -245,6 +245,9 @@ func TestWebhookSubscriptionLifecycleAndSecretRedaction(t *testing.T) {
 	if crossTenant.Code != http.StatusNotFound {
 		t.Fatalf("cross-tenant read should be 404, got %d: %s", crossTenant.Code, crossTenant.Body.String())
 	}
+	if !strings.Contains(crossTenant.Body.String(), "Webhook subscription was not found") || strings.Contains(crossTenant.Body.String(), "Ingestion session") {
+		t.Fatalf("cross-tenant webhook error must use the webhook contract: %s", crossTenant.Body.String())
+	}
 
 	updateBody, _ := json.Marshal(updateWebhookSubscriptionRequest{EndpointURL: "https://hooks.example.com/updated", EventTypes: []string{"ingestion.created"}, Enabled: ptrBool(false)})
 	updated := request(handler, http.MethodPut, "/v1/webhook-subscriptions/"+id, token, updateBody)
