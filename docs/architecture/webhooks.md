@@ -1,6 +1,6 @@
 # Tenant-scoped webhooks
 
-VoxPipe exposes tenant-scoped webhook subscription management, safe polling fallback and a synthetic delivery-test endpoint. Durable event fan-out, delivery queues, retry scheduling and delivery IDs are tracked separately in Issue #617; this API does not claim that those delivery-worker capabilities are complete.
+VoxPipe exposes tenant-scoped webhook subscription management, safe polling fallback, a synthetic delivery-test endpoint and durable outbound delivery with retry/dead-letter recovery. Delivery intent and attempt history are persisted in PostgreSQL; an opt-in tenant-scoped worker dispatches callbacks.
 
 ## Configuration
 
@@ -127,7 +127,6 @@ func verifyVoxPipeDelivery(
     if subtle.ConstantTimeCompare(expected, []byte(signatureHeader)) != 1 {
         return errors.New("invalid webhook signature")
     }
-    deliveryID, _ := event["delivery_id"].(string)
     replayKey := eventID
     if deliveryID != "" {
         replayKey = eventID + ":" + deliveryID
