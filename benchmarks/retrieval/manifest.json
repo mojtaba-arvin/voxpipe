@@ -8,7 +8,7 @@
     "transcript_count": 8,
     "segments_per_transcript": 8,
     "target_segment_text_template": "{query} synthetic benchmark evidence for {query_id}.",
-    "distractor_text_template": "{query_id} unrelated synthetic meeting note discussion item {index} agenda update.",
+    "distractor_text_template": "synthetic unrelated meeting note qid={query_id} agenda update item {index}.",
     "human_labels": false,
     "silver_labels": false
   },
@@ -37,7 +37,7 @@
   },
   "queries": [
     {
-      "query_id": "budget_forecast",
+      "query_id": "q001",
       "query": "budget forecast",
       "entity_name": "budget",
       "aliases": [
@@ -47,7 +47,7 @@
       "expected_segment_label": "target:budget_forecast"
     },
     {
-      "query_id": "sales_pipeline",
+      "query_id": "q002",
       "query": "sales pipeline",
       "entity_name": "sales",
       "aliases": [
@@ -57,7 +57,7 @@
       "expected_segment_label": "target:sales_pipeline"
     },
     {
-      "query_id": "roadmap_release",
+      "query_id": "q003",
       "query": "roadmap release",
       "entity_name": "roadmap",
       "aliases": [
@@ -67,7 +67,7 @@
       "expected_segment_label": "target:roadmap_release"
     },
     {
-      "query_id": "support_escalation",
+      "query_id": "q004",
       "query": "support escalation",
       "entity_name": "support",
       "aliases": [
@@ -77,7 +77,7 @@
       "expected_segment_label": "target:support_escalation"
     },
     {
-      "query_id": "incident_response",
+      "query_id": "q005",
       "query": "incident response",
       "entity_name": "incident",
       "aliases": [
@@ -87,7 +87,7 @@
       "expected_segment_label": "target:incident_response"
     },
     {
-      "query_id": "customer_retention",
+      "query_id": "q006",
       "query": "customer retention",
       "entity_name": "customer",
       "aliases": [
@@ -97,7 +97,7 @@
       "expected_segment_label": "target:customer_retention"
     },
     {
-      "query_id": "delivery_milestone",
+      "query_id": "q007",
       "query": "delivery milestone",
       "entity_name": "delivery",
       "aliases": [
@@ -107,7 +107,7 @@
       "expected_segment_label": "target:delivery_milestone"
     },
     {
-      "query_id": "finance_review",
+      "query_id": "q008",
       "query": "finance review",
       "entity_name": "finance",
       "aliases": [
