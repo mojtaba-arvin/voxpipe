@@ -154,6 +154,27 @@ func (s *PostgresStore) ListWebhookSubscriptions(ctx context.Context, tenantID s
 	return values, nil
 }
 
+func cancelWebhookDeliveries(ctx context.Context, tx pgx.Tx, tenantID, subscriptionID, reasonCode string, eventTypes []string, cancelAll bool) error {
+	_, err := tx.Exec(ctx, `
+		WITH cancelled AS (
+			UPDATE webhook_deliveries d
+			SET state='cancelled', cancelled_at=now(), lease_owner=NULL, lease_expires_at=NULL,
+			    last_error_code=$3, updated_at=now()
+			FROM ingestion_audit_events e
+			WHERE d.tenant_id=$1::uuid AND d.subscription_id=$2::uuid
+			  AND d.state IN ('pending','leased')
+			  AND e.tenant_id=d.tenant_id AND e.event_id=d.event_id
+			  AND ($4::boolean OR NOT (e.event_type = ANY($5::text[])))
+			RETURNING d.delivery_id
+		)
+		UPDATE webhook_delivery_attempts a
+		SET state='cancelled', error_code=$3, completed_at=now()
+		FROM cancelled c
+		WHERE a.tenant_id=$1::uuid AND a.delivery_id=c.delivery_id AND a.state='started'
+	`, tenantID, subscriptionID, reasonCode, cancelAll, eventTypes)
+	return err
+}
+
 func (s *PostgresStore) UpdateWebhookSubscription(ctx context.Context, tenantID string, subscription WebhookSubscription) error {
 	tx, err := s.beginTenant(ctx, tenantID)
 	if err != nil {
@@ -181,6 +202,15 @@ func (s *PostgresStore) UpdateWebhookSubscription(ctx context.Context, tenantID 
 	`, subscription.EndpointURL, subscription.EventTypes, subscription.Enabled, tenantID, subscription.ID)
 	if err != nil {
 		return err
+	}
+	if !subscription.Enabled {
+		if err := cancelWebhookDeliveries(ctx, tx, tenantID, subscription.ID, "WEBHOOK_SUBSCRIPTION_DISABLED", nil, true); err != nil {
+			return err
+		}
+	} else {
+		if err := cancelWebhookDeliveries(ctx, tx, tenantID, subscription.ID, "WEBHOOK_EVENT_TYPE_UNSUBSCRIBED", subscription.EventTypes, false); err != nil {
+			return err
+		}
 	}
 	eventType := "webhook.subscription.updated"
 	if previousEnabled && !subscription.Enabled {
@@ -229,13 +259,9 @@ func (s *PostgresStore) DeleteWebhookSubscription(ctx context.Context, tenantID,
 	`, tenantID, subscriptionID)
 	if err != nil { return err }
 	if tag.RowsAffected() != 1 { return ErrNotFound }
-	_, err = tx.Exec(ctx, `
-		UPDATE webhook_deliveries
-		SET state='cancelled', cancelled_at=now(), lease_owner=NULL, lease_expires_at=NULL,
-		    last_error_code='WEBHOOK_SUBSCRIPTION_DELETED', updated_at=now()
-		WHERE tenant_id=$1::uuid AND subscription_id=$2::uuid AND state IN ('pending','leased')
-	`, tenantID, subscriptionID)
-	if err != nil { return err }
+	if err := cancelWebhookDeliveries(ctx, tx, tenantID, subscriptionID, "WEBHOOK_SUBSCRIPTION_DELETED", nil, true); err != nil {
+		return err
+	}
 	if err := insertAuditEvent(ctx, tx, tenantID, "", "", "webhook.subscription.deleted", "succeeded", "", map[string]any{
 		"subscription_id": subscriptionID,
 	}); err != nil { return err }
