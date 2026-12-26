@@ -2637,7 +2637,7 @@
       "title": "feat(events): add signed tenant-scoped webhook subscriptions (issue #616)",
       "phase": 19,
       "priority": 105,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2651,10 +2651,11 @@
         "Event schema versions and backward compatibility are explicit."
       ],
       "evidence": [
-        "PR #646 merged as dd2b3d185cd424a9b49dc01475e8d8edf3628877 with HMAC signature canonicalization, replay-window verification and HTTPS destination validation.",
-        "PR #656 implements tenant-scoped subscription create/read/update/disable/soft-delete, forced-RLS PostgreSQL persistence, encrypted one-time secrets and five-minute key rotation, allowlisted event filters, sanitized audit polling with stable cursors, synthetic delivery tests, and HTTPS delivery pinned to validated public IPs with redirects and proxies disabled.",
-        "Versioned OpenAPI and JSON Schema contracts plus the architecture guide document canonical signing, consumer verification, replay protection, destination policy, secret handling, polling cursors and compatibility boundaries. Durable fan-out/retry queues remain Issue #617 and are not claimed complete.",
-        "Regression coverage includes tenant isolation and RLS, secret redaction, signature vectors, replay/stale timestamps, DNS/private-address rejection, redirects, subscription lifecycle and synthetic delivery. Exact-head CI is pending final validation."
+        "PR #656 merged to main as 35633c504eb53752e2c4e0d489145a86e61d3de1. The implementation provides tenant-scoped create/read/update/disable/soft-delete, forced-RLS PostgreSQL persistence, encrypted one-time secrets and five-minute key rotation, allowlisted event filters, sanitized audit polling with stable cursors, synthetic delivery tests, and HTTPS delivery pinned to validated public IPs with redirects and proxies disabled.",
+        "Exact PR-head required checks passed on cbdf3676b8c5723e767e4e4658ccfe62ed6b2918: Validate run 51929121313, Runtime Integration run 51929121228, and S3 adapter smoke run 51929121192.",
+        "Post-merge main validation passed on 35633c504eb53752e2c4e0d489145a86e61d3de1: Validate run 51929675051 and Runtime Integration run 51929675069. All five required Ruleset checks passed.",
+        "Versioned OpenAPI and JSON Schema contracts plus architecture documentation define canonical HMAC signing, consumer verification, replay protection, destination policy, secret handling, polling cursors, compatibility and required scopes. Durable fan-out/retry queues remain Issue #617 and are not claimed complete.",
+        "Regression coverage includes tenant isolation and forced RLS, migration 0023 upgrade/idempotence, secret redaction, signature vectors, replay/stale timestamps, DNS/private-address rejection, redirects, subscription lifecycle, synthetic delivery, OpenAPI route coverage and machine-readable authorization scopes."
       ],
       "blocked_reason": null
     },
