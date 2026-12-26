@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/subtle"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +21,7 @@ import (
 	"net/netip"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -98,13 +101,122 @@ func (systemWebhookResolver) LookupIPAddr(ctx context.Context, host string) ([]n
 	return net.DefaultResolver.LookupIPAddr(ctx, host)
 }
 
+var webhookNonPublicPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.31.196.0/24"),
+	netip.MustParsePrefix("192.52.193.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"),
+	netip.MustParsePrefix("192.175.48.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2001:20::/28"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
+}
+
 func isPublicWebhookIP(raw string) bool {
 	parsed, err := netip.ParseAddr(strings.Split(raw, "%")[0])
 	if err != nil { return false }
 	parsed = parsed.Unmap()
-	return parsed.IsGlobalUnicast() && !parsed.IsPrivate() && !parsed.IsLoopback() &&
-		!parsed.IsLinkLocalUnicast() && !parsed.IsLinkLocalMulticast() &&
-		!parsed.IsMulticast() && !parsed.IsUnspecified()
+	if !parsed.IsGlobalUnicast() || parsed.IsPrivate() || parsed.IsLoopback() ||
+		parsed.IsLinkLocalUnicast() || parsed.IsLinkLocalMulticast() ||
+		parsed.IsMulticast() || parsed.IsUnspecified() {
+		return false
+	}
+	for _, prefix := range webhookNonPublicPrefixes {
+		if prefix.Contains(parsed) { return false }
+	}
+	return true
+}
+
+var webhookEventTypes = []string{
+	"asset.erasure_requested",
+	"asset.erasure_completed",
+	"asset.retention_deleted",
+	"conversation.timeline.read",
+	"conversation.timing_annotations.read",
+	"evidence.excerpt.prepared",
+	"evidence.excerpt.streamed",
+	"evidence.resolve",
+	"ingestion.cancelled",
+	"ingestion.created",
+	"ingestion.queued",
+	"ingestion.state_transition",
+	"speech.assessment.read",
+	"structured_extraction.read",
+	"structured_extraction.request",
+	"transcript.result.read",
+}
+
+func allowedWebhookEventTypes() []string {
+	return append([]string(nil), webhookEventTypes...)
+}
+
+func normalizeWebhookEventTypes(values []string) ([]string, error) {
+	if len(values) < 1 || len(values) > 10 { return nil, fmt.Errorf("between 1 and 10 event types are required") }
+	allowed := make(map[string]struct{}, len(webhookEventTypes))
+	for _, value := range webhookEventTypes { allowed[value] = struct{}{} }
+	seen := make(map[string]struct{}, len(values))
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if value == "" || strings.TrimSpace(value) != value { return nil, fmt.Errorf("event type is invalid") }
+		if _, ok := allowed[value]; !ok { return nil, fmt.Errorf("event type is not supported") }
+		if _, duplicate := seen[value]; duplicate { return nil, fmt.Errorf("event types must be unique") }
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	sort.Strings(result)
+	return result, nil
+}
+
+var (
+	ErrWebhookTimestamp = errors.New("webhook timestamp is outside the replay window")
+	ErrWebhookSignature = errors.New("webhook signature is invalid")
+	ErrWebhookReplay = errors.New("webhook event was already processed")
+)
+
+type WebhookReplayGuard interface {
+	Claim(context.Context, string, time.Time) (bool, error)
+}
+
+// VerifyWebhookDelivery validates the timestamped HMAC and atomically claims the
+// event ID. Consumers should back WebhookReplayGuard with a durable TTL store.
+func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader string, now time.Time, replayGuard WebhookReplayGuard) error {
+	if replayGuard == nil { return fmt.Errorf("a replay guard is required") }
+	timestamp, err := strconv.ParseInt(strings.TrimSpace(timestampHeader), 10, 64)
+	if err != nil || timestamp < 0 { return ErrWebhookTimestamp }
+	sentAt := time.Unix(timestamp, 0)
+	if sentAt.Before(now.Add(-webhookReplayWindow)) || sentAt.After(now.Add(webhookReplayWindow)) {
+		return ErrWebhookTimestamp
+	}
+	eventID, ok := event["event_id"].(string)
+	if !ok || !isUUID(eventID) || eventIDHeader != eventID { return ErrWebhookSignature }
+	eventType, ok := event["event_type"].(string)
+	if !ok || eventType == "" || eventTypeHeader != eventType { return ErrWebhookSignature }
+	expected, err := signWebhookEvent(event, secret, timestamp)
+	if err != nil { return ErrWebhookSignature }
+	provided := strings.TrimSpace(signatureHeader)
+	if !strings.HasPrefix(provided, "v1=") { return ErrWebhookSignature }
+	providedBytes, err := hex.DecodeString(strings.TrimPrefix(provided, "v1="))
+	if err != nil { return ErrWebhookSignature }
+	expectedBytes, err := hex.DecodeString(strings.TrimPrefix(expected, "v1="))
+	if err != nil || len(providedBytes) != len(expectedBytes) || subtle.ConstantTimeCompare(providedBytes, expectedBytes) != 1 {
+		return ErrWebhookSignature
+	}
+	claimed, err := replayGuard.Claim(ctx, eventID, now.Add(webhookReplayWindow))
+	if err != nil { return err }
+	if !claimed { return ErrWebhookReplay }
+	return nil
 }
 
 func validateWebhookDestination(ctx context.Context, destination string, resolver WebhookIPResolver) (*url.URL, []string, error) {
@@ -158,8 +270,9 @@ func validateWebhookDestination(ctx context.Context, destination string, resolve
 	}
 	if len(result) == 0 { return nil, nil, fmt.Errorf("destination has no public address") }
 	sort.Strings(result)
-	parsed.Host = host
-	if parsed.Port() != "" { parsed.Host = net.JoinHostPort(host, "443") }
+	port := parsed.Port()
+	if strings.Contains(host, ":") { parsed.Host = "[" + host + "]" } else { parsed.Host = host }
+	if port != "" { parsed.Host = net.JoinHostPort(host, "443") }
 	return parsed, result, nil
 }
 
@@ -210,7 +323,7 @@ func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secre
 		Timeout: timeout,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, destination, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, parsed.String(), bytes.NewReader(body))
 	if err != nil { return 0, fmt.Errorf("webhook request could not be created") }
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("User-Agent", "VoxPipe-Webhooks/1.0")
