@@ -2310,7 +2310,7 @@
       "title": "feat(speech): expose measurable speech-assessment evidence (issue #602)",
       "phase": 16,
       "priority": 91,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0021",
@@ -2324,7 +2324,7 @@
         "Tests cover noise, silence, short clips, language limitations and deterministic synthetic signals."
       ],
       "evidence": [
-        "Parent assessment work is in progress: PR #649 implements the transcript assessment API and PR #650 adds the aggregate-only evaluation protocol."
+        "PR #649 and PR #650 merged; exact-head CI and main post-merge runtime validation 51857201245 plus repository validation 51857201281 succeeded. Parent issue #602 closed as completed."
       ],
       "blocked_reason": null
     },
@@ -2333,7 +2333,7 @@
       "title": "feat(retrieval): complete reproducible evidence-aware retrieval lifecycle (issue #603)",
       "phase": 17,
       "priority": 92,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0089",
@@ -2347,7 +2347,9 @@
         "Results preserve source transcript revision and evidence references.",
         "Human-judged relevance data is optional/non-gating; technical benchmarks use reproducible authorized fixtures."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #651 is implementing immutable index generations and activation/recovery semantics; issue #613 evidence-aware filters and issue #614 reproducible retrieval benchmarks remain."
+      ],
       "blocked_reason": null
     },
     {
@@ -2376,7 +2378,7 @@
       "title": "feat(events): deliver secure asynchronous event notifications (issue #605)",
       "phase": 19,
       "priority": 94,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2389,7 +2391,9 @@
         "Delivery retries are durable, bounded and observable; terminal failures are recoverable.",
         "Polling remains available when webhook delivery is unavailable."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged HMAC signing, replay-window verification and HTTPS destination validation; issue #616 subscription lifecycle/test/polling APIs and issue #617 durable delivery retries remain."
+      ],
       "blocked_reason": null
     },
     {
@@ -2397,7 +2401,7 @@
       "title": "feat(streaming): deliver a versioned real-time speech streaming foundation (issue #606)",
       "phase": 20,
       "priority": 95,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2410,7 +2414,9 @@
         "Backpressure and overload return explicit retryable/non-retryable states.",
         "Latency benchmarks report percentiles and workload assumptions."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged versioned streaming schemas and deterministic chunk/session state-machine primitives; issue #618 tenant-bound session lifecycle and issue #619 backpressure/reconnect conformance remain."
+      ],
       "blocked_reason": null
     },
     {
@@ -2479,7 +2485,7 @@
         "Tests cover silence, noise, short clips, missing alignment and deterministic synthetic signals."
       ],
       "evidence": [
-        "PR #649 merged into main at 8af5ce485c4586c4c65da2e76f5a3b397a05ca4c; post-merge repository validation run 51853744799 succeeded."
+        "PR #649 merged into main at 8af5ce485c4586c4c65da2e76f5a3b397a05ca4c; exact-head CI and post-merge repository validation run 51853744799 succeeded."
       ],
       "blocked_reason": null
     },
@@ -2488,7 +2494,7 @@
       "title": "test(speech): add assessment feature conformance and evidence protocol (issue #610)",
       "phase": 16,
       "priority": 99,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0098"
       ],
@@ -2500,7 +2506,7 @@
         "No human-labelled corpus is a release blocker unless separately approved and available."
       ],
       "evidence": [
-        "PR #650 contains the aggregate-only synthetic evaluation implementation and is reconciled to main after PR #649 merge; exact-head CI rerun is in progress."
+        "PR #650 merged into main at 3c6c096905b2dc6a321e70d57e688fd5d7d52955; exact-head CI passed and main post-merge runtime validation 51857201245 plus repository validation 51857201281 succeeded."
       ],
       "blocked_reason": null
     },
@@ -2532,7 +2538,7 @@
       "title": "feat(retrieval): add immutable index-generation lifecycle and reindexing (issue #612)",
       "phase": 17,
       "priority": 101,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0087",
         "VP-0089"
@@ -2545,7 +2551,9 @@
         "Retention/erasure invalidates or rebuilds affected generations deterministically.",
         "Rebuild and rollback tests prove no cross-generation contamination."
       ],
-      "evidence": [],
+      "evidence": [
+        "Implementation started on feat/issue-612-immutable-index-generations from the current main SHA. Plan: add immutable tenant-scoped generation identity and generation-scoped vectors; isolate build/validation from the active pointer; make activation/rollback transactional; invalidate affected generations on source erasure; add PostgreSQL/RLS lifecycle and cross-generation tests."
+      ],
       "blocked_reason": null
     },
     {
@@ -2553,7 +2561,7 @@
       "title": "feat(retrieval): add evidence-aware entity filters and secure hybrid ranking (issue #613)",
       "phase": 17,
       "priority": 102,
-      "status": "in_progress",
+      "status": "planned",
       "depends_on": [
         "VP-0087",
         "VP-0089"
@@ -2566,9 +2574,7 @@
         "Cross-tenant negative tests cover query, cache, index and evidence expansion paths.",
         "Semantic-provider absence does not break lexical fallback."
       ],
-      "evidence": [
-        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with webhook destination/security primitives; subscription lifecycle and durable delivery integration remain."
-      ],
+      "evidence": [],
       "blocked_reason": null
     },
     {
@@ -2588,9 +2594,7 @@
         "Synthetic fixtures are not described as real-world relevance evidence.",
         "No human assessor or private relevance dataset is required for repository software completion."
       ],
-      "evidence": [
-        "PR #647 merged at 8af5ce485c4586c4c65da2e76f5a3b397a05ca4c with versioned streaming protocol/state-machine foundations; runtime session transport, persistence and resource cleanup remain."
-      ],
+      "evidence": [],
       "blocked_reason": null
     },
     {
@@ -2620,7 +2624,7 @@
       "title": "feat(events): add signed tenant-scoped webhook subscriptions (issue #616)",
       "phase": 19,
       "priority": 105,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2633,7 +2637,9 @@
         "Secret material is never returned after creation or logged.",
         "Event schema versions and backward compatibility are explicit."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with HMAC signature canonicalization, replay-window verification and HTTPS destination validation; tenant-scoped subscription CRUD, event-type filters, audit events, polling/test endpoint and pinned-IP outbound delivery remain."
+      ],
       "blocked_reason": null
     },
     {
@@ -2662,7 +2668,7 @@
       "title": "feat(streaming): define versioned real-time session and chunk protocol (issue #618)",
       "phase": 20,
       "priority": 107,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2675,7 +2681,9 @@
         "Reconnect behavior cannot silently duplicate or lose transcript segments.",
         "Chunk size, duration and concurrent-session limits are explicit."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with versioned session/chunk schemas, deterministic sequencing, duplicate handling, partial/final events and terminal state transitions; authenticated session persistence, transport integration and resource-release integration remain."
+      ],
       "blocked_reason": null
     },
     {

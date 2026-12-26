@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol, Sequence
 from uuid import UUID
 
@@ -24,18 +24,24 @@ class SearchCandidate:
     text: str
     language: str
     speaker_id: str | None = None
+    generation_id: str | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
-        for field in ("transcript_id", "asset_id", "segment_id"):
+        for name in ("transcript_id", "asset_id", "segment_id"):
             try:
-                UUID(getattr(self, field))
+                object.__setattr__(self, name, str(UUID(getattr(self, name))))
             except (ValueError, TypeError, AttributeError):
-                raise ValueError(f"{field} must be a UUID") from None
+                raise ValueError(f"{name} must be a UUID") from None
         if self.speaker_id is not None:
             try:
-                UUID(self.speaker_id)
+                object.__setattr__(self, "speaker_id", str(UUID(self.speaker_id)))
             except (ValueError, TypeError, AttributeError):
                 raise ValueError("speaker_id must be a UUID or null") from None
+        if self.generation_id is not None:
+            try:
+                object.__setattr__(self, "generation_id", str(UUID(self.generation_id)))
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("generation_id must be a UUID or null") from None
         if not isinstance(self.revision, int) or isinstance(self.revision, bool) or self.revision < 1:
             raise ValueError("revision must be a positive integer")
         if (not isinstance(self.start_ms, int) or isinstance(self.start_ms, bool) or self.start_ms < 0
@@ -93,6 +99,7 @@ def _candidate(value: SearchCandidate | dict) -> SearchCandidate:
         asset_id=str(value["asset_id"]), segment_id=str(value["segment_id"]),
         start_ms=value["start_ms"], end_ms=value["end_ms"], text=value["text"],
         language=value["language"], speaker_id=str(value["speaker_id"]) if value.get("speaker_id") is not None else None,
+        generation_id=str(value["generation_id"]) if value.get("generation_id") is not None else None,
     )
 
 
@@ -129,7 +136,10 @@ def reciprocal_rank_fusion(
             existing = candidates.get(key)
             if existing is not None and existing != candidate:
                 raise ValueError("retrieval backends disagree on immutable candidate provenance")
-            candidates[key] = candidate
+            if existing is not None and existing.generation_id is None and candidate.generation_id is not None:
+                candidates[key] = candidate
+            else:
+                candidates[key] = existing or candidate
             ranks.setdefault(key, {})[source] = rank
 
     hits = []
@@ -175,12 +185,20 @@ class HybridRetrievalService:
             filters.tenant_id, normalized_query, transcript_id=filters.transcript_id,
             asset_id=filters.asset_id, revision=filters.revision, language=filters.language,
             speaker_id=filters.speaker_id, start_ms=filters.start_ms, end_ms=filters.end_ms,
-            limit=limit, offset=0,
+            limit=100, offset=0,
         )
         embedding = self._embeddings.embed_query(normalized_query)
         semantic = self._semantic.search_similar(
-            filters.tenant_id, embedding, filters=filters, limit=limit,
+            filters.tenant_id, embedding, filters=filters, limit=100,
         )
-        return reciprocal_rank_fusion(lexical, semantic,
+        # Keep lexical ranks only for candidates that also carry active-generation
+        # provenance from the semantic index. This prevents unindexed lexical rows
+        # from displacing query-visible generation results before the output limit.
+        semantic_ids = {_candidate(value).identity for value in semantic}
+        attributed_lexical = [
+            value for value in lexical if _candidate(value).identity in semantic_ids
+        ]
+        fused = reciprocal_rank_fusion(attributed_lexical, semantic,
             lexical_weight=self._lexical_weight, semantic_weight=self._semantic_weight,
-            rank_constant=self._rank_constant, limit=limit)
+            rank_constant=self._rank_constant, limit=100)
+        return tuple(hit for hit in fused if hit.candidate.generation_id is not None)[:limit]

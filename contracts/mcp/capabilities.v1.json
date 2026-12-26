@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.2.0",
+  "contract_version": "1.3.0",
   "transport": "stdio",
   "authorization": {
     "tenant_source": "verified bearer-token principal",
@@ -588,7 +588,7 @@
     },
     {
       "name": "search_hybrid_transcripts",
-      "description": "Search transcript segments with authenticated lexical and local-vector retrieval, deterministic rank fusion, and source/time/speaker filters.",
+      "description": "Search transcript segments with authenticated lexical and local-vector retrieval, deterministic rank fusion, source/time/speaker filters, and active-generation provenance.",
       "scope": "transcript:read",
       "method": "POST",
       "path": "/v1/retrieval/hybrid-search",
@@ -674,7 +674,8 @@
         "required": [
           "items",
           "model",
-          "model_version"
+          "model_version",
+          "generations"
         ],
         "properties": {
           "model": {
@@ -696,7 +697,8 @@
                 "end_ms",
                 "text",
                 "language",
-                "fused_score"
+                "fused_score",
+                "generation_id"
               ],
               "properties": {
                 "transcript_id": {
@@ -738,8 +740,20 @@
                 },
                 "semantic_rank": {
                   "type": "integer"
+                },
+                "generation_id": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
+            }
+          },
+          "generations": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }
@@ -747,11 +761,11 @@
     },
     {
       "name": "index_transcript",
-      "description": "Idempotently index one immutable transcript revision with the deployment-configured local embedding model.",
+      "description": "Build, validate and atomically activate an immutable generation for one transcript revision using the deployment-configured local embedding model.",
       "scope": "transcript:index",
       "method": "POST",
       "path": "/v1/transcripts/{transcript_id}/index",
-      "retry": "Idempotent upsert by tenant, transcript revision, segment, model and model version.",
+      "retry": "Idempotent generation build keyed by tenant/source snapshot/provider/model version/schema and indexing configuration.",
       "errors": [
         {
           "code": "INVALID_RETRIEVAL_REQUEST",
@@ -802,7 +816,8 @@
           "revision",
           "indexed_segments",
           "model",
-          "model_version"
+          "model_version",
+          "generation_id"
         ],
         "properties": {
           "transcript_id": {
@@ -821,6 +836,10 @@
           },
           "model_version": {
             "type": "string"
+          },
+          "generation_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       }

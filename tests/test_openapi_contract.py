@@ -73,7 +73,7 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
 
     def test_consumer_contract_version_and_authentication_boundaries(self) -> None:
         self.assertEqual(self.spec["openapi"], "3.1.0")
-        self.assertEqual(self.spec["info"]["version"], "1.8.0")
+        self.assertEqual(self.spec["info"]["version"], "1.9.0")
         self.assertEqual(self.spec["security"], [{"bearerAuth": []}])
         self.assertEqual(
             self.spec["paths"]["/health/live"]["get"]["security"], []
@@ -125,6 +125,18 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
         self.assertEqual(operation["x-required-scope"], "transcript:read")
         self.assertIn("410", operation["responses"])
         self.assertIn("422", operation["responses"])
+
+    def test_hybrid_retrieval_contract_requires_immutable_generation_provenance(self) -> None:
+        schemas = self.spec["components"]["schemas"]
+        search = schemas["HybridSearchResponse"]
+        self.assertIn("generations", search["required"])
+        self.assertEqual(search["properties"]["generations"]["items"]["format"], "uuid")
+        item = search["properties"]["items"]["items"]
+        self.assertIn("generation_id", item["required"])
+        self.assertEqual(item["properties"]["generation_id"]["format"], "uuid")
+        indexed = schemas["TranscriptIndexResponse"]
+        self.assertIn("generation_id", indexed["required"])
+        self.assertEqual(indexed["properties"]["generation_id"]["format"], "uuid")
 
     def test_job_status_is_reachable_through_tenant_scoped_ingestion_status(self) -> None:
         status = self.spec["paths"]["/v1/ingestions/{session_id}"]["get"]

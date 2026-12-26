@@ -1,6 +1,6 @@
 # MCP Capability Contract
 
-Contract version: 1.2.0. Transport: stdio.
+Contract version: 1.3.0. Transport: stdio.
 
 The MCP server is a thin authenticated adapter over the Go HTTP API. Tenant identity is derived from the bearer token; callers cannot supply tenant IDs.
 
@@ -12,7 +12,7 @@ The MCP server is a thin authenticated adapter over the Go HTTP API. Tenant iden
 | search_assets | ingestion:read | GET /v1/assets/search | Retry transient transport and server errors with bounded backoff. |
 | search_transcripts | transcript:read | GET /v1/transcripts/search | Retry transient transport and server errors with bounded backoff; search is read-only. |
 | search_hybrid_transcripts | transcript:read | POST /v1/retrieval/hybrid-search | Read-only; retry transient service failures with bounded backoff. |
-| index_transcript | transcript:index | POST /v1/transcripts/{transcript_id}/index | Idempotent upsert by tenant, transcript revision, segment, model and model version. |
+| index_transcript | transcript:index | POST /v1/transcripts/{transcript_id}/index | Idempotent generation build keyed by tenant/source snapshot/provider/model version/schema and indexing configuration. |
 
 ## Tool contracts
 
@@ -507,7 +507,7 @@ Stable errors:
 
 ### search_hybrid_transcripts
 
-Search transcript segments with authenticated lexical and local-vector retrieval, deterministic rank fusion, and source/time/speaker filters.
+Search transcript segments with authenticated lexical and local-vector retrieval, deterministic rank fusion, source/time/speaker filters, and active-generation provenance.
 
 Required scope: transcript:read.
 
@@ -571,7 +571,8 @@ Output schema:
   "required": [
     "items",
     "model",
-    "model_version"
+    "model_version",
+    "generations"
   ],
   "properties": {
     "model": {
@@ -593,7 +594,8 @@ Output schema:
           "end_ms",
           "text",
           "language",
-          "fused_score"
+          "fused_score",
+          "generation_id"
         ],
         "properties": {
           "transcript_id": {
@@ -635,8 +637,20 @@ Output schema:
           },
           "semantic_rank": {
             "type": "integer"
+          },
+          "generation_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
+      }
+    },
+    "generations": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
       }
     }
   }
@@ -652,7 +666,7 @@ Stable errors:
 
 ### index_transcript
 
-Idempotently index one immutable transcript revision with the deployment-configured local embedding model.
+Build, validate and atomically activate an immutable generation for one transcript revision using the deployment-configured local embedding model.
 
 Required scope: transcript:index.
 
@@ -685,7 +699,8 @@ Output schema:
     "revision",
     "indexed_segments",
     "model",
-    "model_version"
+    "model_version",
+    "generation_id"
   ],
   "properties": {
     "transcript_id": {
@@ -704,6 +719,10 @@ Output schema:
     },
     "model_version": {
       "type": "string"
+    },
+    "generation_id": {
+      "type": "string",
+      "format": "uuid"
     }
   }
 }
@@ -720,6 +739,6 @@ Stable errors:
 
 - Tenant identity comes from the authenticated principal; caller-supplied tenant IDs are forbidden.
 - Asset responses omit tenant identifiers and private storage/object references.
-- search_assets performs metadata search only; search_transcripts performs lexical full-text search; search_hybrid_transcripts performs fused lexical/local-vector retrieval only when a pre-provisioned local model is explicitly configured.
-- index_transcript idempotently indexes immutable transcript revisions under the dedicated transcript:index scope; model weights are never downloaded at runtime.
+- search_assets performs metadata search only; search_transcripts performs lexical full-text search; search_hybrid_transcripts returns only active-generation-attributed fused lexical/local-vector results and includes generation IDs.
+- index_transcript builds an isolated immutable generation, validates source/vector coverage, then atomically activates it under the dedicated transcript:index scope; failed builds leave the prior generation active and model weights are never downloaded at runtime.
 - MCP creates ingestion sessions; audio bytes are transferred separately through the authenticated HTTP upload API.

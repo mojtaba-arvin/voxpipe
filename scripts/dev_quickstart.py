@@ -158,7 +158,7 @@ def run_up() -> int:
         subprocess.run(
             [
                 "docker", "compose", "-f", "compose.yaml", "--profile", "speech",
-                "logs", "--no-color", "workflow-model-volume-init", "workflow-model-init",
+                "logs", "--no-color", "bootstrap", "workflow-model-volume-init", "workflow-model-init",
             ],
             cwd=ROOT,
             check=False,

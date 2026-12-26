@@ -37,6 +37,7 @@ def main() -> int:
         connection.execute("GRANT SELECT, INSERT ON ingestion_provider_retention_events TO voxpipe_app")
         connection.execute("GRANT SELECT, INSERT, UPDATE ON workflow_runs, workflow_steps TO voxpipe_app")
         connection.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON transcript_segment_embeddings, provider_circuit_breakers TO voxpipe_app")
+        connection.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON retrieval_index_generations, retrieval_index_generation_segments, retrieval_index_active_generations TO voxpipe_app")
         attributes = connection.execute("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'voxpipe_app'").fetchone()
         if attributes != (False, False):
             raise RuntimeError("voxpipe_app must remain NOSUPERUSER and NOBYPASSRLS")
