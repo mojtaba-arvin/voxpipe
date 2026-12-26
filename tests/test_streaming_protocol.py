@@ -270,11 +270,31 @@ class StreamingProtocolTests(unittest.TestCase):
             registry.create_session(TENANT_A, now_ms=1000, offered_protocol_versions=["0.9.0"])
         self.assertEqual(registry.active_session_count(TENANT_A, now_ms=1001), 0)
 
+    def test_session_chunk_and_event_caps_reserve_terminal_lifecycle_event(self):
+        value = StreamingSession(
+            SESSION, 1000, 10000,
+            limits=StreamingLimits(max_chunks_per_session=1, max_events_per_session=2),
+        )
+        value.accept_chunk(chunk(), now_ms=1001)
+        with self.assertRaises(StreamingProtocolError):
+            value.accept_chunk(chunk(1, 100, "b"), now_ms=1002)
+        partial = value.partial_hypothesis(text="hello", source_sequence=0, now_ms=1002)
+        with self.assertRaises(StreamingProtocolError):
+            value.partial_hypothesis(text="another update", source_sequence=0, now_ms=1003)
+        terminal = value.cancel(now_ms=1004)
+        self.assertEqual(partial.event_sequence, 1)
+        self.assertEqual(terminal.event_sequence, 2)
+        self.assertEqual(value.state, SessionState.CANCELLED)
+
     def test_limits_are_bounded(self):
         with self.assertRaises(StreamingProtocolError):
             StreamingLimits(max_chunk_bytes=2_000_000)
         with self.assertRaises(StreamingProtocolError):
             StreamingLimits(max_concurrent_sessions=101)
+        with self.assertRaises(StreamingProtocolError):
+            StreamingLimits(max_chunks_per_session=36_001)
+        with self.assertRaises(StreamingProtocolError):
+            StreamingLimits(max_events_per_session=100_001)
         with self.assertRaises(StreamingProtocolError):
             StreamingSessionRegistry(
                 max_concurrent_sessions_per_tenant=4,
