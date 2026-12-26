@@ -196,9 +196,9 @@ class StreamingProtocolTests(unittest.TestCase):
         with self.assertRaises(StreamingSessionNotFound):
             registry.get_session(TENANT_B, first.session_id)
         self.assertEqual(registry.active_session_count(TENANT_A, now_ms=1002), 1)
-        expired_events = registry.expire_due(now_ms=first.expires_at_ms)
+        expired_events = registry.expire_due(now_ms=other.expires_at_ms)
         self.assertEqual(len(expired_events), 2)
-        replacement = registry.create_session(TENANT_A, now_ms=first.expires_at_ms + 1)
+        replacement = registry.create_session(TENANT_A, now_ms=other.expires_at_ms + 1)
         self.assertEqual(replacement.state, SessionState.CREATED)
 
     def test_registry_concurrent_create_is_atomic_per_tenant(self):
