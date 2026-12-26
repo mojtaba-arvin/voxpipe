@@ -101,7 +101,7 @@ class ChunkEnvelope:
             raise StreamingProtocolError("chunk byte length is outside the protocol bound")
         if not isinstance(self.payload_sha256, str) or not _SHA256.fullmatch(self.payload_sha256):
             raise StreamingProtocolError("payload_sha256 must be a lowercase SHA-256 digest")
-        if self.content_type not in {"audio/pcm", "audio/wav"}:
+        if not isinstance(self.content_type, str) or self.content_type not in {"audio/pcm", "audio/wav"}:
             raise StreamingProtocolError("content_type is not supported by protocol v1")
 
     def to_dict(self) -> dict:
@@ -334,7 +334,7 @@ class StreamingSession:
             self._validate_now(now_ms)
             if self.state == SessionState.EXPIRED:
                 self.release_resources()
-                return self._events[-1]
+                return self._events[-1] if self._events else self._event("session.expired", {})
             if self.state in {SessionState.COMPLETED, SessionState.CANCELLED, SessionState.FAILED}:
                 raise StreamingProtocolError(f"session is terminal: {self.state.value}")
             if now_ms < self.expires_at_ms:
@@ -414,6 +414,17 @@ class StreamingSessionRegistry:
         self._validate_uuid(tenant_id, "tenant_id")
         StreamingSession._validate_now(now_ms)
         selected_limits = limits or self.default_limits
+        effective_concurrency = min(
+            self.max_concurrent_sessions_per_tenant,
+            selected_limits.max_concurrent_sessions,
+        )
+        if selected_limits.max_concurrent_sessions != effective_concurrency:
+            selected_limits = StreamingLimits(
+                max_chunk_bytes=selected_limits.max_chunk_bytes,
+                max_chunk_duration_ms=selected_limits.max_chunk_duration_ms,
+                max_session_duration_ms=selected_limits.max_session_duration_ms,
+                max_concurrent_sessions=effective_concurrency,
+            )
         with self._lock:
             self.expire_due(now_ms=now_ms)
             active_count = sum(
@@ -422,13 +433,10 @@ class StreamingSessionRegistry:
                     SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED
                 }
             )
-            tenant_limit = min(
-                self.max_concurrent_sessions_per_tenant,
-                selected_limits.max_concurrent_sessions,
-            )
+            tenant_limit = selected_limits.max_concurrent_sessions
             if active_count >= tenant_limit:
                 raise StreamingSessionLimitExceeded("tenant concurrent streaming session limit reached")
-            identifier = session_id or str(uuid4())
+            identifier = str(uuid4()) if session_id is None else session_id
             self._validate_uuid(identifier, "session_id")
             key = (tenant_id, identifier)
             if key in self._sessions:
