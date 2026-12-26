@@ -273,9 +273,19 @@ class ContractSchemaTests(unittest.TestCase):
         invalid_session["limits"] = dict(invalid_session["limits"])
         invalid_session["limits"]["max_concurrent_sessions"] = 101
         self.assertFalse(self.streaming_session_validator.is_valid(invalid_session))
+        invalid_session = dict(self.streaming_session_example)
+        invalid_session["limits"] = dict(invalid_session["limits"])
+        invalid_session["limits"]["max_chunks_per_session"] = 36001
+        self.assertFalse(self.streaming_session_validator.is_valid(invalid_session))
+        invalid_session = dict(self.streaming_session_example)
+        invalid_session["limits"] = dict(invalid_session["limits"])
+        invalid_session["limits"]["max_events_per_session"] = 100001
+        self.assertFalse(self.streaming_session_validator.is_valid(invalid_session))
         legacy_session = dict(self.streaming_session_example)
         legacy_session["limits"] = dict(legacy_session["limits"])
         legacy_session["limits"].pop("max_concurrent_sessions")
+        legacy_session["limits"].pop("max_chunks_per_session")
+        legacy_session["limits"].pop("max_events_per_session")
         self.assertTrue(self.streaming_session_validator.is_valid(legacy_session))
         invalid_session = dict(self.streaming_session_example)
         invalid_session["tenant_id"] = "00000000-0000-4000-8000-000000000099"
