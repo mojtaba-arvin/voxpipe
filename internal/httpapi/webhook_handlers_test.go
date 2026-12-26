@@ -220,7 +220,7 @@ func createTestWebhookSubscription(t *testing.T, handler http.Handler, token str
 }
 
 func TestWebhookSubscriptionLifecycleAndSecretRedaction(t *testing.T) {
-	server, _, tenantID, token, otherToken, _ := newWebhookTestServer(t)
+	server, _, _, token, otherToken, _ := newWebhookTestServer(t)
 	handler := server.Handler()
 	created := createTestWebhookSubscription(t, handler, token, []string{"ingestion.created", "asset.erasure_requested"})
 	secret, ok := created["secret"].(string)
@@ -246,7 +246,7 @@ func TestWebhookSubscriptionLifecycleAndSecretRedaction(t *testing.T) {
 		t.Fatalf("cross-tenant read should be 404, got %d: %s", crossTenant.Code, crossTenant.Body.String())
 	}
 
-	updateBody, _ := json.Marshal(updateWebhookSubscriptionRequest{EndpointURL: "https://hooks.example.com/updated", EventTypes: []string{"ingestion.created"}, Enabled: webhookBool(false)})
+	updateBody, _ := json.Marshal(updateWebhookSubscriptionRequest{EndpointURL: "https://hooks.example.com/updated", EventTypes: []string{"ingestion.created"}, Enabled: ptrBool(false)})
 	updated := request(handler, http.MethodPut, "/v1/webhook-subscriptions/"+id, token, updateBody)
 	if updated.Code != http.StatusOK {
 		t.Fatalf("update: %d %s", updated.Code, updated.Body.String())
