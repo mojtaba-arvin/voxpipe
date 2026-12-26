@@ -453,6 +453,6 @@ VP-0086 is recorded as done in `planning/WORK_ITEMS.json`. The separate operator
 
 ## 2026-12-26 — M7 durable webhook delivery implementation
 
-Issue [#617](https://github.com/mojtaba-arvin/voxpipe/issues/617), child of M7 [#605](https://github.com/mojtaba-arvin/voxpipe/issues/605), is under implementation in [PR #659](https://github.com/mojtaba-arvin/voxpipe/pull/659).
+Issue [#617](https://github.com/mojtaba-arvin/voxpipe/issues/617), child of M7 [#605](https://github.com/mojtaba-arvin/voxpipe/issues/605), completed in [PR #659](https://github.com/mojtaba-arvin/voxpipe/pull/659), merged as `c7cb539c8f619fc79646d34d02d9642063dd3c9c`; exact-head and post-merge validation passed and the issue is closed.
 
 The PR adds a PostgreSQL tenant-scoped delivery outbox, lease-fenced worker claims, bounded jittered retries, stable delivery/idempotency identifiers, dead-letter and replay lifecycle, authenticated delivery history APIs, aggregate operational metrics, configurable 90-day terminal retention, and an opt-in worker image/Compose profile. Focused Go, API, security, and PostgreSQL regression coverage is included. The pinned Go SDK generation workflow completed and committed the delivery API client/types. Exact-head PR CI, merge, post-merge validation, and issue closure remain pending; this is not yet recorded as completed.
