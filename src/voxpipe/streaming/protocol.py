@@ -101,9 +101,10 @@ class ChunkEnvelope:
     def __post_init__(self):
         for name in ("session_id", "chunk_id"):
             try:
-                UUID(getattr(self, name))
+                canonical = str(UUID(getattr(self, name)))
             except (ValueError, TypeError, AttributeError):
                 raise StreamingProtocolError(f"{name} must be a UUID") from None
+            object.__setattr__(self, name, canonical)
         for name, value in (("sequence", self.sequence), ("start_ms", self.start_ms),
                             ("duration_ms", self.duration_ms), ("byte_length", self.byte_length)):
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -179,9 +180,13 @@ class StreamingSession:
 
     def __post_init__(self):
         try:
-            UUID(self.session_id)
+            self.session_id = str(UUID(self.session_id))
         except (ValueError, TypeError, AttributeError):
             raise StreamingProtocolError("session_id must be a UUID") from None
+        if not isinstance(self.limits, StreamingLimits):
+            raise StreamingProtocolError("limits must be a StreamingLimits instance")
+        if not isinstance(self.state, SessionState):
+            raise StreamingProtocolError("state must be a SessionState")
         for name, value in (("created_at_ms", self.created_at_ms), ("expires_at_ms", self.expires_at_ms)):
             if isinstance(value, bool) or not isinstance(value, int):
                 raise StreamingProtocolError(f"{name} must be an integer")
@@ -241,6 +246,8 @@ class StreamingSession:
             self._ensure_live(now_ms)
             if not callable(getattr(resource, "close", None)):
                 raise StreamingProtocolError("session resources must expose close()")
+            if any(existing is resource for existing in self._resources):
+                raise StreamingProtocolError("the same resource cannot be registered twice")
             self._resources.append(resource)
 
     def release_resources(self) -> None:
@@ -295,7 +302,7 @@ class StreamingSession:
         with self._lock:
             self._ensure_live(now_ms)
             try:
-                UUID(segment_id)
+                segment_id = str(UUID(segment_id))
             except (ValueError, TypeError, AttributeError):
                 raise StreamingProtocolError("segment_id must be a UUID") from None
             self._validate_source_sequence(source_sequence)
@@ -410,9 +417,9 @@ class StreamingSessionRegistry:
         self._lock = RLock()
 
     @staticmethod
-    def _validate_uuid(value: str, name: str) -> None:
+    def _canonical_uuid(value: str, name: str) -> str:
         try:
-            UUID(value)
+            return str(UUID(value))
         except (ValueError, TypeError, AttributeError):
             raise StreamingProtocolError(f"{name} must be a UUID") from None
 
@@ -425,9 +432,11 @@ class StreamingSessionRegistry:
         limits: StreamingLimits | None = None,
         offered_protocol_versions: tuple[str, ...] | list[str] = (PROTOCOL_VERSION,),
     ) -> StreamingSession:
-        self._validate_uuid(tenant_id, "tenant_id")
+        tenant_id = self._canonical_uuid(tenant_id, "tenant_id")
         StreamingSession._validate_now(now_ms)
         negotiate_protocol_version(offered_protocol_versions)
+        if limits is not None and not isinstance(limits, StreamingLimits):
+            raise StreamingProtocolError("limits must be a StreamingLimits instance")
         selected_limits = limits or self.default_limits
         effective_concurrency = min(
             self.max_concurrent_sessions_per_tenant,
@@ -452,7 +461,7 @@ class StreamingSessionRegistry:
             if active_count >= tenant_limit:
                 raise StreamingSessionLimitExceeded("tenant concurrent streaming session limit reached")
             identifier = str(uuid4()) if session_id is None else session_id
-            self._validate_uuid(identifier, "session_id")
+            identifier = self._canonical_uuid(identifier, "session_id")
             key = (tenant_id, identifier)
             if key in self._sessions:
                 raise StreamingProtocolError("session_id already exists for this tenant")
@@ -466,8 +475,8 @@ class StreamingSessionRegistry:
             return session
 
     def get_session(self, tenant_id: str, session_id: str) -> StreamingSession:
-        self._validate_uuid(tenant_id, "tenant_id")
-        self._validate_uuid(session_id, "session_id")
+        tenant_id = self._canonical_uuid(tenant_id, "tenant_id")
+        session_id = self._canonical_uuid(session_id, "session_id")
         with self._lock:
             session = self._sessions.get((tenant_id, session_id))
             if session is None:
@@ -488,6 +497,30 @@ class StreamingSessionRegistry:
         self, tenant_id: str, session_id: str, *, error_code: str, now_ms: int,
     ) -> StreamEvent:
         return self.get_session(tenant_id, session_id).fail(error_code=error_code, now_ms=now_ms)
+
+    def partial_hypothesis(
+        self, tenant_id: str, session_id: str, *, text: str, source_sequence: int, now_ms: int,
+    ) -> StreamEvent:
+        return self.get_session(tenant_id, session_id).partial_hypothesis(
+            text=text, source_sequence=source_sequence, now_ms=now_ms,
+        )
+
+    def final_segment(
+        self, tenant_id: str, session_id: str, *, segment_id: str, text: str,
+        start_ms: int, end_ms: int, source_sequence: int, now_ms: int,
+    ) -> StreamEvent:
+        return self.get_session(tenant_id, session_id).final_segment(
+            segment_id=segment_id, text=text, start_ms=start_ms, end_ms=end_ms,
+            source_sequence=source_sequence, now_ms=now_ms,
+        )
+
+    def register_resource(
+        self, tenant_id: str, session_id: str, resource: CloseableStreamingResource, *, now_ms: int,
+    ) -> None:
+        self.get_session(tenant_id, session_id).register_resource(resource, now_ms=now_ms)
+
+    def events_after(self, tenant_id: str, session_id: str, event_sequence: int) -> tuple[StreamEvent, ...]:
+        return self.get_session(tenant_id, session_id).events_after(event_sequence)
 
     def expire_due(self, *, now_ms: int) -> tuple[StreamEvent, ...]:
         StreamingSession._validate_now(now_ms)
@@ -512,7 +545,7 @@ class StreamingSessionRegistry:
         return tuple(events)
 
     def active_session_count(self, tenant_id: str, *, now_ms: int) -> int:
-        self._validate_uuid(tenant_id, "tenant_id")
+        tenant_id = self._canonical_uuid(tenant_id, "tenant_id")
         self.expire_due(now_ms=now_ms)
         with self._lock:
             return sum(
