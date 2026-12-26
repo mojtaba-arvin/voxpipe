@@ -409,6 +409,8 @@ class StreamingSessionRegistry:
             raise StreamingProtocolError(
                 f"max_concurrent_sessions_per_tenant must be between 1 and {MAX_CONCURRENT_SESSIONS}"
             )
+        if default_limits is not None and not isinstance(default_limits, StreamingLimits):
+            raise StreamingProtocolError("default_limits must be a StreamingLimits instance")
         self.max_concurrent_sessions_per_tenant = max_concurrent_sessions_per_tenant
         self.default_limits = default_limits or StreamingLimits(
             max_concurrent_sessions=max_concurrent_sessions_per_tenant,
@@ -449,8 +451,8 @@ class StreamingSessionRegistry:
                 max_session_duration_ms=selected_limits.max_session_duration_ms,
                 max_concurrent_sessions=effective_concurrency,
             )
+        self.expire_due(now_ms=now_ms)
         with self._lock:
-            self.expire_due(now_ms=now_ms)
             active_count = sum(
                 1 for (owner, _), session in self._sessions.items()
                 if owner == tenant_id and session.state not in {
@@ -527,19 +529,20 @@ class StreamingSessionRegistry:
         events: list[StreamEvent] = []
         failures: list[StreamingResourceReleaseError] = []
         with self._lock:
-            for session in self._sessions.values():
-                if session.state in {SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED}:
-                    if session._resources:
-                        try:
-                            session.release_resources()
-                        except StreamingResourceReleaseError as exc:
-                            failures.append(exc)
-                    continue
-                if now_ms >= session.expires_at_ms:
+            sessions = tuple(self._sessions.values())
+        for session in sessions:
+            if session.state in {SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED}:
+                if session._resources:
                     try:
-                        events.append(session.expire(now_ms=now_ms))
+                        session.release_resources()
                     except StreamingResourceReleaseError as exc:
                         failures.append(exc)
+                continue
+            if now_ms >= session.expires_at_ms:
+                try:
+                    events.append(session.expire(now_ms=now_ms))
+                except StreamingResourceReleaseError as exc:
+                    failures.append(exc)
         if failures:
             raise StreamingResourceReleaseError(sum(error.failed_count for error in failures))
         return tuple(events)
