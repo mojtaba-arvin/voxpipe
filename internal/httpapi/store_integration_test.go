@@ -1258,3 +1258,83 @@ func TestPostgresEvidenceExcerptReadGuardBlocksErasureAndEnforcesTenantBudget(t 
 	}
 }
 
+
+func TestPostgresWebhookSubscriptionsAreTenantScopedAndAuditable(t *testing.T) {
+	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
+	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	store, err := NewPostgresStore(ctx, dsn)
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+
+	tenantA, err := newUUID()
+	if err != nil { t.Fatal(err) }
+	tenantB, err := newUUID()
+	if err != nil { t.Fatal(err) }
+	subscriptionID, err := newUUID()
+	if err != nil { t.Fatal(err) }
+	keyID, err := newWebhookKeyID()
+	if err != nil { t.Fatal(err) }
+	vault, err := NewWebhookSecretVault([]byte(strings.Repeat("k", 32)))
+	if err != nil { t.Fatal(err) }
+	secret, err := newWebhookSecret()
+	if err != nil { t.Fatal(err) }
+	ciphertext, nonce, err := vault.Encrypt(secret)
+	if err != nil { t.Fatal(err) }
+	subscription := WebhookSubscription{
+		ID: subscriptionID, EndpointURL: "https://hooks.example.com/events",
+		EventTypes: []string{"ingestion.created"}, Enabled: true,
+		KeyID: keyID, SecretCiphertext: ciphertext, SecretNonce: nonce,
+	}
+	if err := store.CreateWebhookSubscription(ctx, tenantA, subscription); err != nil {
+		t.Fatalf("create tenant A subscription: %v", err)
+	}
+	listedA, err := store.ListWebhookSubscriptions(ctx, tenantA)
+	if err != nil || len(listedA) != 1 { t.Fatalf("tenant A list: %#v, %v", listedA, err) }
+	if len(listedA[0].SecretCiphertext) != 0 || len(listedA[0].SecretNonce) != 0 {
+		t.Fatal("subscription list must not return encrypted secret material")
+	}
+	listedB, err := store.ListWebhookSubscriptions(ctx, tenantB)
+	if err != nil || len(listedB) != 0 { t.Fatalf("tenant B must not see tenant A subscription: %#v, %v", listedB, err) }
+	if _, err := store.GetWebhookSubscription(ctx, tenantB, subscriptionID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-tenant subscription read should be not found, got %v", err)
+	}
+
+	since := time.Now().UTC().Add(-time.Hour)
+	if err := store.RecordAuditEvent(ctx, tenantA, "", "", "ingestion.created", "succeeded", "", map[string]any{
+		"result_state": "ready", "source_text": "private transcript must not be exposed",
+	}); err != nil { t.Fatalf("record tenant A event: %v", err) }
+	if err := store.RecordAuditEvent(ctx, tenantB, "", "", "ingestion.created", "succeeded", "", map[string]any{
+		"result_state": "other-tenant",
+	}); err != nil { t.Fatalf("record tenant B event: %v", err) }
+	eventsA, err := store.ListTenantEvents(ctx, tenantA, []string{"ingestion.created"}, since, "", 10)
+	if err != nil || len(eventsA) != 1 { t.Fatalf("tenant A events: %#v, %v", eventsA, err) }
+	if eventsA[0].SchemaVersion != webhookEventSchemaVersion || eventsA[0].Metadata["result_state"] != "ready" {
+		t.Fatalf("unexpected tenant A event envelope: %#v", eventsA[0])
+	}
+	if _, leaked := eventsA[0].Metadata["source_text"]; leaked { t.Fatal("private transcript metadata leaked into webhook polling") }
+	eventsB, err := store.ListTenantEvents(ctx, tenantB, []string{"ingestion.created"}, since, "", 10)
+	if err != nil || len(eventsB) != 1 { t.Fatalf("tenant B events: %#v, %v", eventsB, err) }
+	if eventsA[0].ID == eventsB[0].ID { t.Fatal("tenant event IDs unexpectedly collided") }
+	afterCursor, err := store.ListTenantEvents(ctx, tenantA, []string{"ingestion.created"}, eventsA[0].OccurredAt, eventsA[0].ID, 10)
+	if err != nil || len(afterCursor) != 0 { t.Fatalf("cursor should not replay an already-read event: %#v, %v", afterCursor, err) }
+
+	newKeyID, err := newWebhookKeyID()
+	if err != nil { t.Fatal(err) }
+	newSecret, err := newWebhookSecret()
+	if err != nil { t.Fatal(err) }
+	newCiphertext, newNonce, err := vault.Encrypt(newSecret)
+	if err != nil { t.Fatal(err) }
+	rotated, err := store.RotateWebhookSubscriptionSecret(ctx, tenantA, subscriptionID, newKeyID, newCiphertext, newNonce, time.Now().UTC().Add(webhookRotationOverlap))
+	if err != nil { t.Fatalf("rotate subscription secret: %v", err) }
+	if rotated.KeyID != newKeyID || rotated.PreviousKeyID != keyID || rotated.PreviousValidUntil == nil {
+		t.Fatalf("rotation did not preserve the bounded previous-key overlap: %#v", rotated)
+	}
+	rotated.Enabled = false
+	if err := store.UpdateWebhookSubscription(ctx, tenantA, rotated); err != nil { t.Fatalf("disable subscription: %v", err) }
+	if err := store.DeleteWebhookSubscription(ctx, tenantA, subscriptionID); err != nil { t.Fatalf("soft-delete subscription: %v", err) }
+	if _, err := store.GetWebhookSubscription(ctx, tenantA, subscriptionID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted subscription should be hidden, got %v", err)
+	}
+}
