@@ -1,0 +1,344 @@
+openapi: 3.1.0
+info:
+  title: VoxPipe Webhook Subscription API
+  version: 1.0.0
+  description: Tenant-scoped webhook subscriptions, safe event polling and delivery testing.
+paths:
+  /v1/webhook-subscriptions:
+    get:
+      operationId: listWebhookSubscriptions
+      description: Requires webhook:read. Secret material is never returned.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Tenant subscriptions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subscriptions]
+                properties:
+                  subscriptions:
+                    type: array
+                    items: { $ref: "#/components/schemas/WebhookSubscription" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createWebhookSubscription
+      description: Requires webhook:write. The generated secret is returned once and never appears in later reads.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateWebhookSubscriptionRequest" }
+      responses:
+        "201":
+          description: Created subscription and one-time secret
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreateWebhookSubscriptionResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/webhook-subscriptions/{subscription_id}:
+    parameters:
+      - $ref: "#/components/parameters/SubscriptionID"
+    get:
+      operationId: getWebhookSubscription
+      description: Requires webhook:read. Returns public subscription metadata only.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Subscription metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subscription]
+                properties:
+                  subscription: { $ref: "#/components/schemas/WebhookSubscription" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateWebhookSubscription
+      description: Requires webhook:write. Replaces endpoint, event filters and enabled state.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateWebhookSubscriptionRequest" }
+      responses:
+        "200":
+          description: Updated subscription metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subscription]
+                properties:
+                  subscription: { $ref: "#/components/schemas/WebhookSubscription" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteWebhookSubscription
+      description: Requires webhook:write. Soft-deletes the subscription and hides it from future reads.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/webhook-subscriptions/{subscription_id}/rotate-secret:
+    parameters:
+      - $ref: "#/components/parameters/SubscriptionID"
+    post:
+      operationId: rotateWebhookSubscriptionSecret
+      description: Requires webhook:write. Returns the new secret once; the previous key remains valid for five minutes.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Rotated key and one-time secret
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RotateWebhookSecretResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/webhook-subscriptions/{subscription_id}/events:
+    parameters:
+      - $ref: "#/components/parameters/SubscriptionID"
+    get:
+      operationId: pollWebhookSubscriptionEvents
+      description: Requires webhook:read. Returns tenant-filtered audit events with a stable opaque cursor. Only allowlisted event types and sanitized metadata are exposed.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+          description: Opaque cursor returned by the previous page. Without a cursor, polling starts 24 hours before the current time.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Polling page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookPollingResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Subscription is disabled }
+  /v1/webhook-subscriptions/{subscription_id}/test:
+    parameters:
+      - $ref: "#/components/parameters/SubscriptionID"
+    post:
+      operationId: testWebhookSubscription
+      description: Requires webhook:write. Sends a synthetic webhook.test event without customer data; the response never includes the event body or secret.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "202":
+          description: Test delivery accepted
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookTestResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Subscription is disabled }
+        "502": { description: Destination rejected or test delivery failed }
+        "503": { $ref: "#/components/responses/Unavailable" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  parameters:
+    SubscriptionID:
+      name: subscription_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Required webhook scope is missing
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Subscription not found in the authenticated tenant
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Tenant subscription limit reached
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: Webhook encryption or storage is unavailable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+    SubscriptionEventType:
+      type: string
+      enum:
+        - asset.erasure_requested
+        - asset.erasure_completed
+        - asset.retention_deleted
+        - conversation.timeline.read
+        - conversation.timing_annotations.read
+        - evidence.excerpt.prepared
+        - evidence.excerpt.streamed
+        - evidence.resolve
+        - ingestion.cancelled
+        - ingestion.created
+        - ingestion.queued
+        - ingestion.state_transition
+        - speech.assessment.read
+        - structured_extraction.read
+        - structured_extraction.request
+        - transcript.result.read
+    WebhookSubscription:
+      type: object
+      required: [subscription_id, endpoint_url, event_types, enabled, key_id, created_at, updated_at]
+      properties:
+        subscription_id: { type: string, format: uuid }
+        endpoint_url: { type: string, format: uri, pattern: "^https://" }
+        event_types:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/SubscriptionEventType" }
+        enabled: { type: boolean }
+        key_id: { type: string, pattern: "^whk_[0-9a-f]{16}$" }
+        previous_key_id: { type: string, pattern: "^whk_[0-9a-f]{16}$" }
+        previous_key_valid_until: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CreateWebhookSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint_url, event_types]
+      properties:
+        endpoint_url: { type: string, format: uri, pattern: "^https://" }
+        event_types:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/SubscriptionEventType" }
+    UpdateWebhookSubscriptionRequest:
+      allOf:
+        - $ref: "#/components/schemas/CreateWebhookSubscriptionRequest"
+        - type: object
+          required: [enabled]
+          properties:
+            enabled: { type: boolean }
+    CreateWebhookSubscriptionResponse:
+      type: object
+      required: [subscription, secret]
+      properties:
+        subscription: { $ref: "#/components/schemas/WebhookSubscription" }
+        secret: { type: string, minLength: 43, maxLength: 43, pattern: "^[A-Za-z0-9_-]{43}$" }
+    RotateWebhookSecretResponse:
+      type: object
+      required: [subscription, secret, previous_key_id, previous_key_valid_until]
+      properties:
+        subscription: { $ref: "#/components/schemas/WebhookSubscription" }
+        secret: { type: string, minLength: 43, maxLength: 43, pattern: "^[A-Za-z0-9_-]{43}$" }
+        previous_key_id: { type: string, pattern: "^whk_[0-9a-f]{16}$" }
+        previous_key_valid_until: { type: string, format: date-time }
+    WebhookEvent:
+      type: object
+      required: [schema_version, event_id, event_type, occurred_at]
+      properties:
+        schema_version: { type: string, const: "1.0.0" }
+        event_id: { type: string, format: uuid }
+        event_type:
+          type: string
+          enum:
+            - asset.erasure_requested
+            - asset.erasure_completed
+            - asset.retention_deleted
+            - conversation.timeline.read
+            - conversation.timing_annotations.read
+            - evidence.excerpt.prepared
+            - evidence.excerpt.streamed
+            - evidence.resolve
+            - ingestion.cancelled
+            - ingestion.created
+            - ingestion.queued
+            - ingestion.state_transition
+            - speech.assessment.read
+            - structured_extraction.read
+            - structured_extraction.request
+            - transcript.result.read
+            - webhook.test
+        occurred_at: { type: string, format: date-time }
+        outcome: { type: string }
+        session_id: { type: string, format: uuid }
+        asset_id: { type: string, format: uuid }
+        metadata: { type: object }
+        data: { type: object }
+    WebhookPollingResponse:
+      type: object
+      required: [schema_version, events, next_cursor, has_more]
+      properties:
+        schema_version: { type: string, const: "1.0.0" }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/WebhookEvent" }
+        next_cursor: { type: string, maxLength: 512 }
+        has_more: { type: boolean }
+    WebhookTestResponse:
+      type: object
+      required: [subscription_id, event_id, status, http_status]
+      properties:
+        subscription_id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        status: { type: string, const: accepted }
+        http_status: { type: integer, minimum: 200, maximum: 299 }
