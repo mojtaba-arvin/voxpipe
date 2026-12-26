@@ -12,11 +12,7 @@ import (
 	"time"
 )
 
-const (
-	webhookEventSchemaVersion = "1.0.0"
-	maxWebhookSubscriptionsPerTenant = 20
-	maxWebhookCursorAge = 90 * 24 * time.Hour
-)
+const maxWebhookCursorAge = 90 * 24 * time.Hour
 
 type createWebhookSubscriptionRequest struct {
 	EndpointURL string   `json:"endpoint_url"`
