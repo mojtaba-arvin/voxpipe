@@ -330,6 +330,7 @@ def run_benchmark(
                     tenant_enqueued[key] - claimed_count_by_tenant[key] > 0
                     for key in tenant_keys
                 )
+                claim_times_by_tenant[tenant_key].append(claimed_at)
                 if claimed_at <= fairness_deadline and all_tenants_backlogged:
                     fairness_claims[tenant_key] += 1
             provider_started = time.monotonic()
@@ -367,7 +368,6 @@ def run_benchmark(
                 queue_wait_by_stage[stage].append(queue_wait)
                 provider_time_by_stage[stage].append(provider_time)
                 end_to_end_by_stage[stage].append(end_to_end)
-                claim_times_by_tenant[tenant_key].append(claimed_at)
 
     threads = [
         threading.Thread(target=worker, args=(index,), daemon=True)
