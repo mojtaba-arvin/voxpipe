@@ -14,6 +14,14 @@ import (
 	"time"
 )
 
+type EntityFilter struct {
+	SchemaVersion string   `json:"schema_version"`
+	EntityIDs     []string `json:"entity_ids,omitempty"`
+	EntityTypes   []string `json:"entity_types,omitempty"`
+	Names         []string `json:"names,omitempty"`
+	Aliases       []string `json:"aliases,omitempty"`
+}
+
 type HybridSearchRequest struct {
 	Query        string  `json:"query"`
 	Limit        int     `json:"limit,omitempty"`
@@ -24,6 +32,7 @@ type HybridSearchRequest struct {
 	SpeakerID    *string `json:"speaker_id,omitempty"`
 	StartMS      *int64  `json:"start_ms,omitempty"`
 	EndMS        *int64  `json:"end_ms,omitempty"`
+	EntityFilter *EntityFilter `json:"entity_filter,omitempty"`
 }
 
 type HybridRetrievalClient interface {
@@ -134,6 +143,7 @@ func (c *LocalRetrievalClient) Search(ctx context.Context, tenantID string, requ
 	if request.SpeakerID != nil { payload["speaker_id"] = *request.SpeakerID }
 	if request.StartMS != nil { payload["start_ms"] = *request.StartMS }
 	if request.EndMS != nil { payload["end_ms"] = *request.EndMS }
+	if request.EntityFilter != nil { payload["entity_filter"] = request.EntityFilter }
 	return c.call(ctx, "/internal/v1/search", payload)
 }
 
