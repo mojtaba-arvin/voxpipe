@@ -7,7 +7,10 @@ import json
 import sys
 from pathlib import Path
 
-from scripts.benchmark_retrieval import validate_result
+if __package__:
+    from .benchmark_retrieval import validate_result
+else:
+    from benchmark_retrieval import validate_result
 
 
 def compare_results(first: dict, second: dict) -> dict:
