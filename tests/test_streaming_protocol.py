@@ -187,8 +187,10 @@ class StreamingProtocolTests(unittest.TestCase):
         self.assertEqual(value.state, SessionState.FAILED)
         self.assertEqual(event.event_type, "session.failed")
         self.assertEqual(event.payload, {"error_code": "PROVIDER_CANCELLED"})
+        invalid = session()
         with self.assertRaises(StreamingProtocolError):
-            value.fail(error_code="provider secret", now_ms=1002)
+            invalid.fail(error_code="provider secret", now_ms=1001)
+        self.assertEqual(invalid.state, SessionState.CREATED)
 
     def test_registry_enforces_tenant_isolation_concurrency_and_expiry(self):
         registry = StreamingSessionRegistry(max_concurrent_sessions_per_tenant=1)
