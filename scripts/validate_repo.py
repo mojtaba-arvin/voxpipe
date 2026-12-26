@@ -21,12 +21,12 @@ GATEWAY_TARGET_ID = 1463542177
 GATEWAY_REPOSITORY_ID = 1485549376
 GATEWAY_APP_ID = 6081322
 GATEWAY_INSTALLATION_ID = 189590100
-GATEWAY_ATTESTATION_SHA256 = "61e60322848fb4e149970dcca5c1438b0a45bc09175830f3bce7cca1a41609a5"
+GATEWAY_ATTESTATION_SHA256 = "1124867f3064f75e7d0c21f945eaa32fc9814b834626a3ecc4e07ed68b3fb1bd"
 GATEWAY_PERMISSIONS = {
-    "actions": "read",
+    "actions": "write",
     "administration": "read",
     "contents": "write",
-    "issues": "write",
+    "issues": "read",
     "metadata": "read",
     "pull_requests": "read",
 }
