@@ -57,5 +57,7 @@ The internal service uses the same least-privilege PostgreSQL application role a
 
 ## Quality boundary
 
+The repeatable PostgreSQL-backed synthetic performance and ranking-conformance harness is documented in [retrieval benchmarking](../operations/retrieval-benchmarking.md). Its latency, throughput, index-build and RSS measurements are technical evidence only; its synthetic expected-result checks are not relevance-quality evidence and do not replace silver or human-judged evaluation.
+
 This API makes the existing retrieval implementation usable; it does not establish that any model is suitable for Persian production search. No default model is selected, no hosted embedding provider is enabled, and no relevance-quality score is claimed. Select a model only after model-specific Persian evaluation, latency/cost measurements and a human-judged relevance set.
 
