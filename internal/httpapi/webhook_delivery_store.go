@@ -87,11 +87,14 @@ type WebhookDeliveryResult struct {
 }
 
 type WebhookDeliveryStore interface {
-	ClaimNextWebhookDelivery(context.Context, string, string, time.Duration) (*WebhookDeliveryJob, error)
-	CompleteWebhookDelivery(context.Context, string, string, string, WebhookDeliveryResult) error
 	ListWebhookDeliveries(context.Context, string, string, string, *WebhookDeliveryCursor, int) ([]WebhookDelivery, error)
 	GetWebhookDelivery(context.Context, string, string, string) (WebhookDeliveryDetail, error)
 	ReplayWebhookDelivery(context.Context, string, string, string) (WebhookDelivery, error)
+}
+
+type WebhookDeliveryWorkerStore interface {
+	ClaimNextWebhookDelivery(context.Context, string, string, time.Duration) (*WebhookDeliveryJob, error)
+	CompleteWebhookDelivery(context.Context, string, string, string, WebhookDeliveryResult) error
 	PruneWebhookDeliveries(context.Context, string, int, int) (int64, error)
 }
 
