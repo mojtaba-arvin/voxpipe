@@ -779,6 +779,7 @@ class StreamingRuntime:
             for event in events:
                 if self.journal is not None:
                     self.journal.persist_event(tenant_id, event)
+            for event in events:
                 self._publish_event(tenant_id, session_id, event)
             return events
         except StreamingBackpressureError:
