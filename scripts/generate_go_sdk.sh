@@ -26,7 +26,7 @@ generate_client() {
   sed "s|^output:.*$|output: $output_path|" "$ROOT_DIR/$config_path" > "$temporary_config"
   (
     cd "$ROOT_DIR"
-    go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 \
+    go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 \
       --config "$temporary_config" \
       "$ROOT_DIR/$spec_path"
   )

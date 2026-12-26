@@ -454,7 +454,7 @@ SDK language selection is evidence-based, not a parity checklist. The initial su
 
 The existing Python CLI is a first-party operator surface, not evidence of demand for a separately maintained Python SDK. No public TypeScript/JavaScript consumer integration was found. Python SDK and TypeScript SDK generation are therefore deferred until independent public consumer evidence justifies their maintenance cost. Do not add speculative SDKs.
 
-The Go SDK is generated from the versioned Consumer API and webhook OpenAPI documents using pinned oapi-codegen v2.9.0. Generated files live under sdk/go/generated/ and must never be edited manually. Handwritten code is limited to the public client facade, authentication/token sourcing, timeouts, retry/idempotency policy, typed error mapping, pagination helpers and examples. Regeneration is reproducible with make sdk-go-generate; CI runs the read-only drift check make sdk-go-check-generated.
+The Go SDK is generated from the versioned Consumer API and webhook OpenAPI documents using pinned oapi-codegen v2.8.0. Generated files live under sdk/go/generated/ and must never be edited manually. Handwritten code is limited to the public client facade, authentication/token sourcing, timeouts, retry/idempotency policy, typed error mapping, pagination helpers and examples. Regeneration is reproducible with make sdk-go-generate; CI runs the read-only drift check make sdk-go-check-generated.
 
 SDK requirements:
 
