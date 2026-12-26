@@ -45,7 +45,9 @@
       "id": "pagination.cursor",
       "method": "GET",
       "path": "/v1/webhook-subscriptions/{subscription_id}/events",
-      "expect": "preserve_cursor_and_reject_repeated_cursor"
+      "expect": "preserve_cursor_and_reject_repeated_cursor",
+      "request_fixture": "fixtures/webhook-poll.request.json",
+      "response_fixture": "fixtures/webhook-poll-page.json"
     },
     {
       "id": "workflow.ingestion_transcript_extraction_evidence_search",
@@ -57,7 +59,9 @@
       "id": "search.transcript_segments",
       "method": "GET",
       "path": "/v1/transcripts/search",
-      "expect": "generated_client_encodes_query_and_parses_revision_scoped_response"
+      "expect": "generated_client_encodes_query_and_parses_revision_scoped_response",
+      "request_fixture": "fixtures/transcript-search.request.json",
+      "response_fixture": "fixtures/transcript-search-empty.json"
     }
   ]
 }

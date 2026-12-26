@@ -3,27 +3,42 @@
 This example uses a local VoxPipe API and a token issued for a disposable test tenant. It does not set a tenant ID in any request.
 
 ```go
-tokenSource := voxpipe.TokenSourceFunc(func(context.Context) (string, error) {
-    return os.Getenv("VOXPIPE_API_TOKEN"), nil
-})
-policy := voxpipe.DefaultRetryPolicy()
-policy.Timeout = 2 * time.Minute
-httpClient := voxpipe.NewHTTPClient(tokenSource, policy)
+package example
 
-client, err := ingestiongen.NewClientWithResponses(
-    os.Getenv("VOXPIPE_API_URL"),
-    ingestiongen.WithHTTPClient(httpClient),
+import (
+    "context"
+    "fmt"
+    "os"
+    "time"
+
+    voxpipe "github.com/mojtaba-arvin/voxpipe/sdk/go"
+    ingestiongen "github.com/mojtaba-arvin/voxpipe/sdk/go/generated/ingestion"
 )
-if err != nil {
-    return err
-}
-search, err := client.SearchTranscriptSegmentsWithResponse(ctx,
-    &ingestiongen.SearchTranscriptSegmentsParams{Q: "delivery confirmation"})
-if err != nil {
-    return err
-}
-if search.JSON200 == nil {
-    return fmt.Errorf("search returned HTTP %d", search.StatusCode())
+
+func searchTranscript(ctx context.Context) error {
+    tokenSource := voxpipe.TokenSourceFunc(func(context.Context) (string, error) {
+        return os.Getenv("VOXPIPE_API_TOKEN"), nil
+    })
+    policy := voxpipe.DefaultRetryPolicy()
+    policy.Timeout = 2 * time.Minute
+    httpClient := voxpipe.NewHTTPClient(tokenSource, policy)
+
+    client, err := ingestiongen.NewClientWithResponses(
+        os.Getenv("VOXPIPE_API_URL"),
+        ingestiongen.WithHTTPClient(httpClient),
+    )
+    if err != nil {
+        return err
+    }
+    search, err := client.SearchTranscriptSegmentsWithResponse(ctx,
+        &ingestiongen.SearchTranscriptSegmentsParams{Q: "delivery confirmation"})
+    if err != nil {
+        return err
+    }
+    if search.JSON200 == nil {
+        return fmt.Errorf("search returned HTTP %d", search.StatusCode())
+    }
+    return nil
 }
 ```
 

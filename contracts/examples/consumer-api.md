@@ -114,7 +114,7 @@ curl --fail-with-body --silent --show-error \
   -X POST "$VOXPIPE_API_URL/v1/transcripts/$TRANSCRIPT_ID/extractions" \
   -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \
   -H "Content-Type: application/json" \
-  --data '{"revision":1}' \
+  --data "{\"revision\":$TRANSCRIPT_REVISION}" \
   > extraction.json
 
 export EXTRACTION_ID="$(python -c 'import json; print(json.load(open("extraction.json"))["extraction_id"])')"

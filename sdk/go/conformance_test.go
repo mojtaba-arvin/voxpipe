@@ -3,6 +3,8 @@ package voxpipe
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -11,6 +13,8 @@ type conformanceManifest struct {
 	Cases []struct {
 		ID string `json:"id"`
 		Expect string `json:"expect"`
+		RequestFixture string `json:"request_fixture"`
+		ResponseFixture string `json:"response_fixture"`
 	} `json:"cases"`
 }
 
@@ -33,6 +37,16 @@ func TestSharedConformanceManifestCoversClientInvariants(t *testing.T) {
 	}
 	for _, testCase := range manifest.Cases {
 		if _, ok := required[testCase.ID]; ok { required[testCase.ID] = true }
+		for _, fixture := range []string{testCase.RequestFixture, testCase.ResponseFixture} {
+			if fixture == "" { continue }
+			if !strings.HasPrefix(fixture, "fixtures/") || strings.Contains(fixture, "..") {
+				t.Errorf("case %q has unsafe fixture path %q", testCase.ID, fixture)
+				continue
+			}
+			if _, err := os.ReadFile(filepath.Join("../../sdk/conformance", fixture)); err != nil {
+				t.Errorf("case %q fixture %q: %v", testCase.ID, fixture, err)
+			}
+		}
 	}
 	for id, present := range required {
 		if !present { t.Errorf("shared conformance case %q is missing", id) }
