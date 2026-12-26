@@ -77,3 +77,19 @@ func TestWalkCursorPagesRequiresBoundedBudget(t *testing.T) {
 	err := WalkCursorPages(context.Background(), 0, func(context.Context, string) (CursorPage[int], error) { return CursorPage[int]{}, nil }, func(int) error { return nil })
 	if err == nil { t.Fatal("expected invalid page budget error") }
 }
+
+func TestAPIErrorRetryAfterIsCapped(t *testing.T) {
+	payload := `{"code":"TEMPORARY_UNAVAILABLE","message":"retry later"}`
+	resp := &http.Response{
+		StatusCode: http.StatusServiceUnavailable,
+		Header: http.Header{"Retry-After": []string{"999"}},
+		Body: io.NopCloser(strings.NewReader(payload)),
+	}
+	got, err := APIErrorFromResponse(resp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RetryAfter != maxAPIErrorRetryAfter {
+		t.Fatalf("Retry-After = %s, want cap %s", got.RetryAfter, maxAPIErrorRetryAfter)
+	}
+}

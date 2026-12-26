@@ -216,8 +216,8 @@ type errorEnvelope struct {
 	Message string `json:"message"`
 }
 
-// APIErrorFromResponse parses the documented error envelope and restores the
-// response body so generated response decoders can still inspect it.
+// APIErrorFromResponse parses the documented flat {code,message} error body
+// and restores the response body so generated decoders can still inspect it.
 func APIErrorFromResponse(response *http.Response) (*APIError, error) {
 	if response == nil {
 		return nil, errors.New("voxpipe: nil response")
