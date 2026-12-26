@@ -2428,7 +2428,8 @@
         "Latency benchmarks report percentiles and workload assumptions."
       ],
       "evidence": [
-        "PR #646 merged versioned streaming schemas and deterministic chunk/session state-machine primitives; issue #618 tenant-bound session lifecycle and issue #619 backpressure/reconnect conformance remain."
+        "PR #646 merged the versioned streaming schemas and deterministic chunk/session state machine. PR #661 completed the tenant-bound session lifecycle, reconnect cursor semantics, partial/final transcript revision rules, and provider/storage resource cleanup; Issue #618 is closed.",
+        "Issue #619 is now in implementation on feat/issue-619-streaming-backpressure: bounded ingress/backpressure, durable tenant-scoped cursor/event journal, explicit process-restart terminal behavior, and synthetic p50/p95/p99 benchmark. M8 remains in progress until exact-head and post-merge evidence passes."
       ],
       "blocked_reason": null
     },
@@ -2682,7 +2683,7 @@
       "title": "feat(events): add durable delivery retries and dead-letter handling (issue #617)",
       "phase": 19,
       "priority": 106,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0105",
         "VP-0034"
@@ -2697,11 +2698,9 @@
         "Terminal delivery and attempt history are pruned under a configurable bounded retention policy; pending and leased work is never pruned."
       ],
       "evidence": [
-        "Implementation and review in PR #659: https://github.com/mojtaba-arvin/voxpipe/pull/659",
-        "PostgreSQL outbox migration 0024; tenant-scoped lease fencing, retry scheduling, dead-letter state, replay, and bounded terminal retention in internal/httpapi/webhook_delivery_store.go.",
-        "Worker process, explicit tenant allowlist, encrypted-secret handling, and opt-in Docker/Compose runtime in cmd/voxpipe-webhook-worker, Dockerfile.webhook-worker, and compose.yaml.",
-        "Tenant-authorized delivery list/detail/replay API and aggregate operational metrics in internal/httpapi/webhook_handlers.go and internal/httpapi/store.go.",
-        "Regression coverage added for worker retries, jitter, idempotency headers, API tenant/scope isolation, and PostgreSQL outbox/retry/dead-letter/replay/retention. Exact-head CI is pending."
+        "PR #659 merged as c7cb539c8f619fc79646d34d02d9642063dd3c9c; Issue #617 is closed.",
+        "PR-head Repository Validate #51963719955 and Runtime Integration #51963719961 passed; post-merge main Repository Validate #51964375357 and Runtime Integration #51964375345 passed.",
+        "Verified durable tenant-scoped outbox delivery, lease/fencing, bounded jittered retries, dead-letter/replay, attempt history, operational metrics and bounded terminal retention. Pending and leased work is never pruned."
       ],
       "blocked_reason": null
     },
@@ -2710,7 +2709,7 @@
       "title": "feat(streaming): define versioned real-time session and chunk protocol (issue #618)",
       "phase": 20,
       "priority": 107,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2724,7 +2723,9 @@
         "Chunk size, duration and concurrent-session limits are explicit."
       ],
       "evidence": [
-        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with versioned session/chunk schemas, deterministic sequencing, duplicate handling, partial/final events and terminal state transitions; authenticated session persistence, transport integration and resource-release integration remain."
+        "PR #646 merged the versioned streaming schemas and deterministic chunk/session state machine. PR #661 merged the tenant-bound session lifecycle and reconnect/event semantics as protected-main SHA 122796a7511432402c2cd96328893e130e8ea2b0; Issue #618 is closed.",
+        "PR-head Repository Validate #51969954557, Runtime Integration #51969954585 and S3 smoke #51969954658 passed. Post-merge main Repository Validate #51970352427 and Runtime Integration #51970352444 passed.",
+        "Verified explicit protocol versioning, duplicate/out-of-order chunk behavior, partial versus immutable final revisions, tenant-bound sessions, bounded session/chunk limits, terminal cancellation/expiry/failure events, and provider/storage resource cleanup. Bounded ingress, durable restart replay and latency conformance remain Issue #619."
       ],
       "blocked_reason": null
     },
@@ -2733,7 +2734,7 @@
       "title": "feat(streaming): implement bounded backpressure reconnect and latency conformance (issue #619)",
       "phase": 20,
       "priority": 108,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0107",
         "VP-0034"
@@ -2746,7 +2747,10 @@
         "Benchmarks report p50/p95/p99 latency, throughput, queue wait and workload profile.",
         "Performance claims are limited to measured environments and fixtures."
       ],
-      "evidence": [],
+      "evidence": [
+        "Implementation branch: feat/issue-619-streaming-backpressure, based on protected main after PR #664. Added bounded chunk/byte/duration ingress with lease-based capacity accounting, retryable STREAM_BACKPRESSURE, provider-resource cancellation, tenant-isolated PostgreSQL session/chunk/event journal, durable reconnect cursor and STREAM_RUNTIME_RESTARTED handling.",
+        "Added synthetic queue-wait, processing and end-to-end p50/p95/p99 benchmark plus unit and PostgreSQL integration coverage. Exact-head Validate, Runtime Integration and PostgreSQL integration are pending; no production capacity claim is made."
+      ],
       "blocked_reason": null
     },
     {
