@@ -12,6 +12,7 @@ from scripts.benchmark_retrieval import (
     deterministic_embedding,
     load_manifest,
     percentile,
+    result_set_signature,
     validate_result,
 )
 from scripts.compare_retrieval_benchmarks import compare_results
@@ -129,6 +130,15 @@ class RetrievalBenchmarkTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first.dimensions, 384)
         self.assertTrue(any(value != 0 for value in first.values))
+
+    def test_result_set_signature_ignores_database_tie_order(self):
+        first = ["target:budget_forecast", "target:sales_pipeline", "target:roadmap_release"]
+        second = list(reversed(first))
+        self.assertEqual(result_set_signature(first), result_set_signature(second))
+        self.assertNotEqual(
+            result_set_signature(first),
+            result_set_signature(first + ["target:finance_review"]),
+        )
 
     def test_percentile_uses_nearest_rank(self):
         self.assertEqual(percentile([1, 2, 3, 4], 0.50), 2.0)
