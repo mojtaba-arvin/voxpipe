@@ -1622,13 +1622,33 @@ func TestPostgresWebhookDeliveryOutboxRetryDeadLetterReplayAndTenantIsolation(t 
 	if _, err := store.ReplayWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID); err != ErrConflict {
 		t.Fatalf("replay of non-dead-letter state must conflict, got %v", err)
 	}
-	// Pending work is retained even when its creation timestamp is old.
+	// Reclaim the replayed delivery, then disable the subscription while the
+	// worker owns a lease. Both the delivery and its started attempt must be cancelled.
+	leasedReplay, err := store.ClaimNextWebhookDelivery(ctx, tenantID, workerID, 10*time.Second)
+	if err != nil || leasedReplay == nil || leasedReplay.DeliveryID != job.DeliveryID {
+		t.Fatalf("claim replay cycle before disable: job=%+v err=%v", leasedReplay, err)
+	}
+	subscription, err := store.GetWebhookSubscription(ctx, tenantID, subscriptionID)
+	if err != nil { t.Fatal(err) }
+	subscription.Enabled = false
+	if err := store.UpdateWebhookSubscription(ctx, tenantID, subscription); err != nil {
+		t.Fatalf("disable subscription with leased delivery: %v", err)
+	}
+	detail, err = store.GetWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID)
+	if err != nil { t.Fatal(err) }
+	if detail.Delivery.State != "cancelled" || detail.Attempts[len(detail.Attempts)-1].State != "cancelled" {
+		t.Fatalf("disabling a subscription must cancel the lease and its attempt: %+v", detail)
+	}
+	if err := store.CompleteWebhookDelivery(ctx, tenantID, workerID, leasedReplay.AttemptID, WebhookDeliveryResult{Delivered: true, HTTPStatus: 204}); err != ErrLeaseLost {
+		t.Fatalf("a cancelled lease must fence late worker completion, got %v", err)
+	}
+	// Recent terminal work remains inside retention; only expired terminal rows are pruned.
 	if pruned, err := store.PruneWebhookDeliveries(ctx, tenantID, 1, 100); err != nil || pruned != 0 {
-		t.Fatalf("retention must not delete pending replay work: pruned=%d err=%v", pruned, err)
+		t.Fatalf("recent terminal delivery must remain inside retention: pruned=%d err=%v", pruned, err)
 	}
 	tx, err = store.beginTenant(ctx, tenantID)
 	if err != nil { t.Fatal(err) }
-	if _, err := tx.Exec(ctx, "UPDATE webhook_deliveries SET state='succeeded',delivered_at=now()-interval '2 days',dead_lettered_at=NULL WHERE tenant_id=$1::uuid AND delivery_id=$2::uuid", tenantID, job.DeliveryID); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE webhook_deliveries SET state='succeeded',delivered_at=now()-interval '2 days',dead_lettered_at=NULL,cancelled_at=NULL WHERE tenant_id=$1::uuid AND delivery_id=$2::uuid", tenantID, job.DeliveryID); err != nil {
 		_ = tx.Rollback(ctx); t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
