@@ -1618,11 +1618,27 @@ func TestPostgresWebhookDeliveryOutboxRetryDeadLetterReplayAndTenantIsolation(t 
 	if _, err := store.ReplayWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID); err != ErrConflict {
 		t.Fatalf("replay of non-dead-letter state must conflict, got %v", err)
 	}
+	// Pending work is retained even when its creation timestamp is old.
+	if pruned, err := store.PruneWebhookDeliveries(ctx, tenantID, 1, 100); err != nil || pruned != 0 {
+		t.Fatalf("retention must not delete pending replay work: pruned=%d err=%v", pruned, err)
+	}
+	tx, err = store.beginTenant(ctx, tenantID)
+	if err != nil { t.Fatal(err) }
+	if _, err := tx.Exec(ctx, "UPDATE webhook_deliveries SET state='succeeded',delivered_at=now()-interval '2 days',dead_lettered_at=NULL WHERE tenant_id=$1::uuid AND delivery_id=$2::uuid", tenantID, job.DeliveryID); err != nil {
+		_ = tx.Rollback(ctx); t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
+	if pruned, err := store.PruneWebhookDeliveries(ctx, tenantID, 1, 100); err != nil || pruned != 1 {
+		t.Fatalf("old terminal delivery should be pruned: pruned=%d err=%v", pruned, err)
+	}
+	if _, err := store.GetWebhookDelivery(ctx, tenantID, subscriptionID, job.DeliveryID); err != ErrNotFound {
+		t.Fatalf("pruned terminal delivery and attempts should be absent, got %v", err)
+	}
 	summary, err := store.GetOperationalSummary(ctx, tenantID, 24)
 	if err != nil { t.Fatalf("tenant webhook operational metrics: %v", err) }
 	webhooks := summary["webhooks"].(map[string]any)
 	queue := webhooks["queue"].(map[string]any)
-	if queue["pending_depth"] != int64(1) || webhooks["retry_count"] != int64(1) {
+	if queue["pending_depth"] != int64(0) || webhooks["retry_count"] != int64(0) {
 		t.Fatalf("webhook queue metrics missing durable replay/retry evidence: %#v", webhooks)
 	}
 }
