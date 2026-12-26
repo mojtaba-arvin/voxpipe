@@ -152,6 +152,8 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
         response = schemas["HybridSearchResponse"]
         self.assertIn("retrieval_mode", response["required"])
         self.assertEqual(response["properties"]["retrieval_mode"]["enum"], ["hybrid", "lexical"])
+        item = response["properties"]["items"]["items"]
+        self.assertEqual(item["properties"]["semantic_rank"]["type"], ["integer", "null"])
 
     def test_job_status_is_reachable_through_tenant_scoped_ingestion_status(self) -> None:
         status = self.spec["paths"]["/v1/ingestions/{session_id}"]["get"]
