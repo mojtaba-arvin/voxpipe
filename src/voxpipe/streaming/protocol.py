@@ -118,9 +118,13 @@ class ChunkEnvelope:
         if not isinstance(self.content_type, str) or self.content_type not in {"audio/pcm", "audio/wav"}:
             raise StreamingProtocolError("content_type is not supported by protocol v1")
 
+    @property
+    def protocol_version(self) -> str:
+        return PROTOCOL_VERSION
+
     def to_dict(self) -> dict:
         return {
-            "protocol_version": PROTOCOL_VERSION,
+            "protocol_version": self.protocol_version,
             "session_id": self.session_id,
             "chunk_id": self.chunk_id,
             "sequence": self.sequence,
