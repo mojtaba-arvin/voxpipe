@@ -634,7 +634,7 @@ def main() -> int:
         else:
             print(encoded, end="")
     except Exception as exc:
-        print(f"retrieval benchmark failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"retrieval benchmark failed: {type(exc).__name__}: {exc}", flush=True)
         return 1
     return 0
 
