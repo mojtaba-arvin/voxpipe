@@ -108,7 +108,7 @@ func TestWebhookCanonicalSignatureIsDeterministic(t *testing.T) {
 
 func TestVerifyWebhookDeliveryRequiresStableDeliveryAndIdempotencyHeaders(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef"
-	now := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 	event := map[string]any{
 		"schema_version": "1.0.0",
 		"event_id": "11111111-1111-4111-8111-111111111111",
@@ -126,6 +126,9 @@ func TestVerifyWebhookDeliveryRequiresStableDeliveryAndIdempotencyHeaders(t *tes
 	}
 	if err := verify(event["delivery_id"].(string), event["delivery_id"].(string)); err != nil {
 		t.Fatalf("matching stable delivery and idempotency headers should pass: %v", err)
+	}
+	if err := verify(event["delivery_id"].(string), event["delivery_id"].(string)); !errors.Is(err, ErrWebhookReplay) {
+		t.Fatalf("duplicate event/delivery identity must be rejected, got %v", err)
 	}
 	guard = &memoryWebhookReplayGuard{}
 	if err := verify(event["delivery_id"].(string), "99999999-9999-4999-8999-999999999999"); err != ErrWebhookSignature {
