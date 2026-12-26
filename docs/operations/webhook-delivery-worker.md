@@ -9,6 +9,7 @@ The outbound webhook dispatcher is a separate, opt-in Go process. It is not star
 - `VOXPIPE_WEBHOOK_WORKER_TENANT_IDS`: comma-separated, explicit UUID allowlist. The worker refuses an empty, malformed or duplicate allowlist; it never enumerates tenants globally.
 - `VOXPIPE_WEBHOOK_WORKER_POLL_INTERVAL_SECONDS`: optional, 0.1–30 seconds (default 1).
 - `VOXPIPE_WEBHOOK_WORKER_LEASE_SECONDS`: optional, 5–120 seconds (default 45; hard maximum 120).
+- `VOXPIPE_WEBHOOK_DELIVERY_RETENTION_DAYS`: optional, 1–3650 days (default 90). The worker prunes only terminal succeeded, dead-letter and cancelled deliveries older than this window; pending and leased work is never pruned. Attempt history is removed with its parent delivery.
 
 Use the same encryption key for the API and worker. Keep it in the deployment secret manager; do not put it in source control, Issues, command output or Compose files. The worker requires the schema migration through `0024_create_webhook_delivery_outbox.sql`.
 
