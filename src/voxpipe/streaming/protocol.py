@@ -76,7 +76,7 @@ class StreamingLimits:
     max_chunk_duration_ms: int = MAX_CHUNK_DURATION_MS
     max_session_duration_ms: int = MAX_SESSION_DURATION_MS
     max_concurrent_sessions: int = 4
-    max_chunks_per_session: int = 3_600
+    max_chunks_per_session: int = 36_000
     max_events_per_session: int = 10_000
 
     def __post_init__(self):
