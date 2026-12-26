@@ -148,6 +148,8 @@ class StreamingProtocolTests(unittest.TestCase):
         self.assertEqual(provider.close_calls, 1)
         self.assertEqual(storage.close_calls, 1)
         self.assertEqual(value.events_after(0), (event,))
+        with self.assertRaises(TypeError):
+            event.payload["mutated"] = True
         with self.assertRaises(StreamingProtocolError):
             value.accept_chunk(chunk(), now_ms=1003)
 
@@ -200,6 +202,20 @@ class StreamingProtocolTests(unittest.TestCase):
         self.assertEqual(len(expired_events), 2)
         replacement = registry.create_session(TENANT_A, now_ms=other.expires_at_ms + 1)
         self.assertEqual(replacement.state, SessionState.CREATED)
+
+    def test_registry_retries_terminal_resource_cleanup_and_reports_effective_limit(self):
+        registry = StreamingSessionRegistry(
+            max_concurrent_sessions_per_tenant=2,
+            default_limits=StreamingLimits(max_concurrent_sessions=4),
+        )
+        value = registry.create_session(TENANT_A, now_ms=1000)
+        self.assertEqual(value.limits.max_concurrent_sessions, 2)
+        flaky = FakeResource(failures=1)
+        value.register_resource(flaky, now_ms=1001)
+        with self.assertRaises(StreamingResourceReleaseError):
+            registry.cancel_session(TENANT_A, value.session_id, now_ms=1002)
+        registry.expire_due(now_ms=1003)
+        self.assertEqual(flaky.close_calls, 2)
 
     def test_registry_concurrent_create_is_atomic_per_tenant(self):
         registry = StreamingSessionRegistry(max_concurrent_sessions_per_tenant=2)
