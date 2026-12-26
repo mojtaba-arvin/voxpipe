@@ -54,6 +54,12 @@ Keep the DSN in a secret manager or environment variable. Never commit credentia
 SQLite remains the zero-service local adapter. PostgreSQL is the intended multi-node metadata backend; the local filesystem object store remains single-node only.
 
 
+## Retrieval entity filter read path (migration 0022)
+
+Migration 0022 adds a composite latest-extraction lookup index over tenant, transcript, immutable revision, creation time and extraction ID. It grants the application role the `SELECT` privileges needed to read completed structured extractions and active retrieval generations. The existing forced tenant RLS policies remain unchanged; the migration does not broaden extraction write privileges or disable row-level security.
+
+The retrieval SQL matches the latest completed extraction for the exact tenant/transcript/revision and then matches an entity claim's `evidence.segment_id` to the candidate transcript segment. This keeps the entity filter at segment granularity and preserves the same tenant boundary for lexical-only and vector search.
+
 ## Upload leases and audit events (migration 0004)
 
 Migration 0004 adds tenant-scoped upload leases and immutable audit events. Upload leases fence concurrent upload attempts and prevent finalization or cleanup while a transfer is active. The API reserves a lease before reading the request body and releases it after the transfer handler exits; crashed handlers leave an expiring lease that reconciliation respects.
