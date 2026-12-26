@@ -267,6 +267,7 @@ def run_benchmark(
     provider_time_all: list[float] = []
     end_to_end_all: list[float] = []
     fairness_claims = Counter()
+    claimed_count_by_tenant = Counter()
     claim_times_by_tenant: dict[str, list[float]] = {key: [] for key in tenant_keys}
     started_at = 0.0
     fairness_deadline = 0.0
@@ -323,8 +324,13 @@ def run_benchmark(
                 return
             tenant_key, stage = task["tenant_key"], task["stage"]
             queue_wait = max(0.0, (claimed_at - enqueue_times[workflow_id]) * 1000)
-            if claimed_at <= fairness_deadline:
-                with lock:
+            with lock:
+                claimed_count_by_tenant[tenant_key] += 1
+                all_tenants_backlogged = all(
+                    tenant_enqueued[key] - claimed_count_by_tenant[key] > 0
+                    for key in tenant_keys
+                )
+                if claimed_at <= fairness_deadline and all_tenants_backlogged:
                     fairness_claims[tenant_key] += 1
             provider_started = time.monotonic()
             time.sleep(task["simulated_provider_delay_ms"] / 1000)
