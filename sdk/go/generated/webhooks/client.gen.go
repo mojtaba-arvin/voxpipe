@@ -216,12 +216,15 @@ func (e WebhookEventEventType) Valid() bool {
 // Defines values for WebhookEventSchemaVersion.
 const (
 	WebhookEventSchemaVersionN100 WebhookEventSchemaVersion = "1.0.0"
+	WebhookEventSchemaVersionN110 WebhookEventSchemaVersion = "1.1.0"
 )
 
 // Valid indicates whether the value is a known member of the WebhookEventSchemaVersion enum.
 func (e WebhookEventSchemaVersion) Valid() bool {
 	switch e {
 	case WebhookEventSchemaVersionN100:
+		return true
+	case WebhookEventSchemaVersionN110:
 		return true
 	default:
 		return false
