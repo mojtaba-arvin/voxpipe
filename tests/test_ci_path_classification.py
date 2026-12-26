@@ -24,6 +24,12 @@ class CIPathClassificationTests(unittest.TestCase):
         self.assertTrue(runtime["quickstart"])
         self.assertFalse(runtime["s3"])
 
+    def test_retrieval_benchmark_manifest_selects_python_validation(self):
+        validate = classify_validate_paths(["benchmarks/retrieval/manifest.json"])
+        self.assertTrue(validate["python"])
+        self.assertFalse(validate["go"])
+        self.assertFalse(validate["postgres"])
+
     def test_openapi_contract_change_selects_go_integration(self):
         validate = classify_validate_paths(["contracts/openapi/ingestion.v1.yaml"])
         self.assertTrue(validate["python"])
