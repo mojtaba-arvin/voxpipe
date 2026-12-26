@@ -87,7 +87,7 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
         ("poll_interval_ms", workload.get("poll_interval_ms"), 1, 10000),
         ("fairness_window_ms", workload.get("fairness_window_ms"), 10, 10000),
         ("max_total_workflows", workload.get("max_total_workflows"), 1, 100000),
-        ("max_workflows_per_tenant", workload.get("max_workflows_per_tenant"), 1, 50000),
+        ("max_workflows_per_tenant", workload.get("max_workflows_per_tenant"), 1, 1000),
     ):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not minimum <= value <= maximum:
             raise ValueError(f"workload.{name} must be between {minimum} and {maximum}")
@@ -204,7 +204,10 @@ def run_benchmark(
     tenant_enqueued = Counter()
     stage_enqueued = Counter()
     setup_started = time.monotonic()
-    repository = PostgresWorkflowRepository(dsn)
+    repository = PostgresWorkflowRepository(
+        dsn,
+        max_active_workflows_per_tenant=workload["max_workflows_per_tenant"],
+    )
     seed = int(manifest.get("seed", 20261226))
     rng = random.Random(seed)
 
@@ -271,7 +274,7 @@ def run_benchmark(
     def worker(worker_number: int) -> None:
         nonlocal completed
         worker_id = str(uuid4())
-        worker_repository = PostgresWorkflowRepository(dsn)
+        worker_repository = repository
         cursor = worker_number % len(tenant_keys)
         barrier.wait(timeout=30)
         while not stop_event.is_set():
