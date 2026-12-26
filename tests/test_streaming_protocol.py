@@ -1,9 +1,9 @@
 """Streaming protocol state, sequencing, resource ownership, and recovery tests."""
 from __future__ import annotations
 
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
-import unittest
 
 from voxpipe.streaming.protocol import (
     ChunkEnvelope,
