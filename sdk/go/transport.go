@@ -25,25 +25,27 @@ type TokenSourceFunc func(context.Context) (string, error)
 
 func (f TokenSourceFunc) Token(ctx context.Context) (string, error) { return f(ctx) }
 
-// RetryPolicy bounds retries for transient transport and server failures.
+// RetryPolicy bounds retries and request duration. MaxAttempts includes the
+// initial attempt; Timeout bounds the full request, including retries.
 type RetryPolicy struct {
 	MaxAttempts int
 	BaseDelay   time.Duration
 	MaxDelay    time.Duration
+	Timeout     time.Duration
 }
 
 // DefaultRetryPolicy is deliberately small and bounded.
 func DefaultRetryPolicy() RetryPolicy {
-	return RetryPolicy{MaxAttempts: 3, BaseDelay: 100 * time.Millisecond, MaxDelay: 2 * time.Second}
+	return RetryPolicy{MaxAttempts: 3, BaseDelay: 100 * time.Millisecond, MaxDelay: 2 * time.Second, Timeout: 30 * time.Second}
 }
 
 // Transport injects bearer authentication and retries only operations that are
 // safe by HTTP semantics or carry a stable Idempotency-Key.
 type Transport struct {
-	Base        http.RoundTripper
-	Tokens      TokenSource
-	Retry       RetryPolicy
-	Sleep       func(context.Context, time.Duration) error
+	Base   http.RoundTripper
+	Tokens TokenSource
+	Retry  RetryPolicy
+	Sleep  func(context.Context, time.Duration) error
 }
 
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -55,36 +57,60 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		base = http.DefaultTransport
 	}
 	policy := t.Retry
-	if policy.MaxAttempts < 1 { policy = DefaultRetryPolicy() }
-	if policy.MaxAttempts > 5 { policy.MaxAttempts = 5 }
-	if policy.BaseDelay <= 0 { policy.BaseDelay = 100 * time.Millisecond }
-	if policy.MaxDelay <= 0 { policy.MaxDelay = 2 * time.Second }
+	if policy.MaxAttempts < 1 {
+		policy.MaxAttempts = DefaultRetryPolicy().MaxAttempts
+	}
+	if policy.MaxAttempts > 5 {
+		policy.MaxAttempts = 5
+	}
+	if policy.BaseDelay <= 0 {
+		policy.BaseDelay = DefaultRetryPolicy().BaseDelay
+	}
+	if policy.MaxDelay <= 0 {
+		policy.MaxDelay = DefaultRetryPolicy().MaxDelay
+	}
 	sleep := t.Sleep
-	if sleep == nil { sleep = sleepContext }
+	if sleep == nil {
+		sleep = sleepContext
+	}
 
 	replayable := req.Body == nil || req.GetBody != nil
 	retryableMethod := isRetrySafe(req.Method) || (req.Method == http.MethodPost && strings.TrimSpace(req.Header.Get("Idempotency-Key")) != "")
 	attempts := 1
-	if replayable && retryableMethod { attempts = policy.MaxAttempts }
+	if replayable && retryableMethod {
+		attempts = policy.MaxAttempts
+	}
 
 	for attempt := 1; attempt <= attempts; attempt++ {
 		current := req.Clone(req.Context())
 		if attempt > 1 && req.Body != nil {
 			body, err := req.GetBody()
-			if err != nil { return nil, fmt.Errorf("voxpipe: recreate request body: %w", err) }
+			if err != nil {
+				return nil, fmt.Errorf("voxpipe: recreate request body: %w", err)
+			}
 			current.Body = body
 		}
 		token, err := t.Tokens.Token(current.Context())
-		if err != nil { return nil, fmt.Errorf("voxpipe: obtain bearer token: %w", err) }
-		if strings.TrimSpace(token) == "" { return nil, errors.New("voxpipe: token source returned an empty token") }
+		if err != nil {
+			return nil, fmt.Errorf("voxpipe: obtain bearer token: %w", err)
+		}
+		if strings.TrimSpace(token) == "" {
+			return nil, errors.New("voxpipe: token source returned an empty token")
+		}
 		current.Header = req.Header.Clone()
 		current.Header.Set("Authorization", "Bearer "+token)
 
 		response, roundTripErr := base.RoundTrip(current)
 		if roundTripErr != nil {
-			if current.Context().Err() != nil { return nil, current.Context().Err() }
-			if attempt == attempts { return nil, roundTripErr }
-			if err := sleep(current.Context(), retryDelay(policy, attempt, "")); err != nil { return nil, err }
+			if current.Context().Err() != nil {
+				return nil, current.Context().Err()
+			}
+			if attempt == attempts {
+				return nil, roundTripErr
+			}
+			if err := sleep(current.Context(), retryDelay(policy, attempt, "")); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		if !isRetryStatus(response.StatusCode) || attempt == attempts {
@@ -92,7 +118,9 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		delay := retryDelay(policy, attempt, response.Header.Get("Retry-After"))
 		_ = response.Body.Close()
-		if err := sleep(current.Context(), delay); err != nil { return nil, err }
+		if err := sleep(current.Context(), delay); err != nil {
+			return nil, err
+		}
 	}
 	return nil, errors.New("voxpipe: retry loop exhausted")
 }
@@ -117,36 +145,55 @@ func isRetryStatus(status int) bool {
 }
 
 func retryDelay(policy RetryPolicy, attempt int, retryAfter string) time.Duration {
-	if seconds, err := strconv.Atoi(strings.TrimSpace(retryAfter)); err == nil && seconds >= 0 {
-		d := time.Duration(seconds) * time.Second
-		if d > policy.MaxDelay { return policy.MaxDelay }
-		return d
+	if seconds, err := strconv.ParseInt(strings.TrimSpace(retryAfter), 10, 64); err == nil && seconds >= 0 {
+		if seconds > int64(policy.MaxDelay/time.Second) {
+			return policy.MaxDelay
+		}
+		return time.Duration(seconds) * time.Second
 	}
 	if at, err := http.ParseTime(retryAfter); err == nil {
 		d := time.Until(at)
-		if d < 0 { return 0 }
-		if d > policy.MaxDelay { return policy.MaxDelay }
+		if d < 0 {
+			return 0
+		}
+		if d > policy.MaxDelay {
+			return policy.MaxDelay
+		}
 		return d
 	}
 	d := policy.BaseDelay
-	for i := 1; i < attempt && d < policy.MaxDelay; i++ { d *= 2 }
-	if d > policy.MaxDelay { return policy.MaxDelay }
+	for i := 1; i < attempt && d < policy.MaxDelay; i++ {
+		if d > policy.MaxDelay/2 {
+			return policy.MaxDelay
+		}
+		d *= 2
+	}
+	if d > policy.MaxDelay {
+		return policy.MaxDelay
+	}
 	return d
 }
 
 func sleepContext(ctx context.Context, delay time.Duration) error {
-	if delay <= 0 { return ctx.Err() }
+	if delay <= 0 {
+		return ctx.Err()
+	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
-	case <-ctx.Done(): return ctx.Err()
-	case <-timer.C: return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }
 
 // NewHTTPClient builds an HTTP client suitable for the generated OpenAPI clients.
 func NewHTTPClient(tokens TokenSource, policy RetryPolicy) *http.Client {
-	return &http.Client{Transport: &Transport{Tokens: tokens, Retry: policy}}
+	if policy.Timeout <= 0 {
+		policy.Timeout = DefaultRetryPolicy().Timeout
+	}
+	return &http.Client{Transport: &Transport{Tokens: tokens, Retry: policy}, Timeout: policy.Timeout}
 }
 
 // APIError is the stable, payload-minimized representation of a VoxPipe API error.
@@ -158,7 +205,9 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	if e == nil { return "" }
+	if e == nil {
+		return ""
+	}
 	return fmt.Sprintf("voxpipe API error (%d, %s): %s", e.StatusCode, e.Code, e.Message)
 }
 
@@ -173,16 +222,30 @@ type errorEnvelope struct {
 // APIErrorFromResponse parses the documented error envelope and restores the
 // response body so generated response decoders can still inspect it.
 func APIErrorFromResponse(response *http.Response) (*APIError, error) {
-	if response == nil { return nil, errors.New("voxpipe: nil response") }
-	if response.StatusCode < 400 { return nil, errors.New("voxpipe: response is not an API error") }
-	if response.Body == nil { return nil, errors.New("voxpipe: error response has no body") }
-	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20+1))
-	if err != nil { return nil, fmt.Errorf("voxpipe: read error response: %w", err) }
+	if response == nil {
+		return nil, errors.New("voxpipe: nil response")
+	}
+	if response.StatusCode < 400 {
+		return nil, errors.New("voxpipe: response is not an API error")
+	}
+	if response.Body == nil {
+		return nil, errors.New("voxpipe: error response has no body")
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
+	if err != nil {
+		return nil, fmt.Errorf("voxpipe: read error response: %w", err)
+	}
 	_ = response.Body.Close()
 	response.Body = io.NopCloser(bytes.NewReader(body))
-	if len(body) > 1<<20 { return nil, errors.New("voxpipe: error response exceeds 1 MiB") }
+	if len(body) > 1<<20 {
+		return nil, errors.New("voxpipe: error response exceeds 1 MiB")
+	}
 	var envelope errorEnvelope
-	if err := json.Unmarshal(body, &envelope); err != nil { return nil, fmt.Errorf("voxpipe: decode API error envelope: %w", err) }
-	if envelope.Error.Code == "" || envelope.Error.Message == "" { return nil, errors.New("voxpipe: API error envelope is missing code or message") }
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return nil, fmt.Errorf("voxpipe: decode API error envelope: %w", err)
+	}
+	if envelope.Error.Code == "" || envelope.Error.Message == "" {
+		return nil, errors.New("voxpipe: API error envelope is missing code or message")
+	}
 	return &APIError{StatusCode: response.StatusCode, Code: envelope.Error.Code, Message: envelope.Error.Message, RequestID: envelope.Error.RequestID}, nil
 }
