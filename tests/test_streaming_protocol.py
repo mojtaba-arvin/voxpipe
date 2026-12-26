@@ -244,6 +244,10 @@ class StreamingProtocolTests(unittest.TestCase):
             negotiate_protocol_version(["0.9.0"])
         with self.assertRaises(StreamingProtocolError):
             negotiate_protocol_version([])
+        registry = StreamingSessionRegistry()
+        with self.assertRaises(StreamingProtocolError):
+            registry.create_session(TENANT_A, now_ms=1000, offered_protocol_versions=["0.9.0"])
+        self.assertEqual(registry.active_session_count(TENANT_A, now_ms=1001), 0)
 
     def test_limits_are_bounded(self):
         with self.assertRaises(StreamingProtocolError):
