@@ -1,0 +1,554 @@
+"""Bounded streaming ingress, provider cancellation and reconnect orchestration.
+
+Audio payloads remain in a bounded process-local buffer. Session metadata and
+immutable transcript events can be journaled durably; after a process restart,
+the journal emits an explicit terminal event rather than silently accepting a
+session whose provider task and in-memory audio have disappeared.
+"""
+from __future__ import annotations
+
+import hashlib
+import time
+from collections import deque
+from dataclasses import dataclass
+from threading import Condition, RLock
+from typing import Any, Protocol
+
+from .protocol import (
+    ChunkEnvelope,
+    ResumeCursor,
+    StreamEvent,
+    StreamingProtocolError,
+    StreamingResourceReleaseError,
+    StreamingSession,
+    StreamingSessionRegistry,
+    StreamingLimits,
+)
+
+
+class StreamingBackpressureError(StreamingProtocolError):
+    """Retryable ingress rejection raised before a chunk cursor is advanced."""
+
+    code = "STREAM_BACKPRESSURE"
+    retryable = True
+
+    def __init__(self, *, retry_after_ms: int, pending_chunks: int, pending_bytes: int):
+        super().__init__("streaming ingress buffer is at capacity")
+        self.retry_after_ms = retry_after_ms
+        self.pending_chunks = pending_chunks
+        self.pending_bytes = pending_bytes
+
+
+class StreamingBufferClosedError(StreamingProtocolError):
+    code = "STREAM_BUFFER_CLOSED"
+
+
+@dataclass(frozen=True)
+class _BufferedChunk:
+    lease_id: int
+    envelope: ChunkEnvelope
+    payload: bytes
+    enqueued_at: float
+
+
+class BufferReservation:
+    """Capacity reservation that is committed only after protocol acceptance."""
+
+    def __init__(self, buffer: "BoundedChunkBuffer", reservation_id: int):
+        self._buffer = buffer
+        self._reservation_id = reservation_id
+        self._finished = False
+
+    def commit(self) -> None:
+        if self._finished:
+            raise StreamingProtocolError("buffer reservation is already finished")
+        self._buffer._commit(self._reservation_id)
+        self._finished = True
+
+    def cancel(self) -> None:
+        if not self._finished:
+            self._buffer._cancel_reservation(self._reservation_id)
+            self._finished = True
+
+
+class ChunkLease:
+    """A bounded in-flight chunk; capacity is released only by ack or close."""
+
+    def __init__(self, buffer: "BoundedChunkBuffer", item: _BufferedChunk):
+        self._buffer = buffer
+        self._item = item
+        self.envelope = item.envelope
+        self.payload = item.payload
+        self.queue_wait_ms = max(0.0, (time.monotonic() - item.enqueued_at) * 1000)
+        self._finished = False
+
+    def ack(self) -> bool:
+        if self._finished:
+            return False
+        released = self._buffer._ack(self._item.lease_id)
+        self._finished = True
+        return released
+
+    def retry(self) -> bool:
+        if self._finished:
+            return False
+        retried = self._buffer._retry(self._item.lease_id)
+        self._finished = True
+        return retried
+
+
+class BoundedChunkBuffer:
+    """Thread-safe FIFO with hard chunk, byte and audio-duration ceilings.
+
+    The buffered counters include queued, reserved and in-flight payloads. A
+    consumer must acknowledge a lease before capacity is returned, preventing
+    a slow provider from moving unbounded data from the queue into worker memory.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_chunks: int = 8,
+        max_bytes: int = 4 * 1024 * 1024,
+        max_duration_ms: int = 8_000,
+        retry_after_ms: int = 50,
+    ) -> None:
+        bounds = (
+            ("max_chunks", max_chunks, 1, 256),
+            ("max_bytes", max_bytes, 1, 64 * 1024 * 1024),
+            ("max_duration_ms", max_duration_ms, 1, 60_000),
+            ("retry_after_ms", retry_after_ms, 1, 10_000),
+        )
+        for name, value, minimum, maximum in bounds:
+            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                raise StreamingProtocolError(f"{name} must be between {minimum} and {maximum}")
+        self.max_chunks = max_chunks
+        self.max_bytes = max_bytes
+        self.max_duration_ms = max_duration_ms
+        self.retry_after_ms = retry_after_ms
+        self._pending: deque[_BufferedChunk] = deque()
+        self._reserved: dict[int, tuple[int, int]] = {}
+        self._inflight: dict[int, _BufferedChunk] = {}
+        self._buffered_chunks = 0
+        self._buffered_bytes = 0
+        self._buffered_duration_ms = 0
+        self._high_water_chunks = 0
+        self._high_water_bytes = 0
+        self._high_water_duration_ms = 0
+        self._next_id = 1
+        self._closed = False
+        self._condition = Condition(RLock())
+
+    @staticmethod
+    def _payload_bytes(envelope: ChunkEnvelope, payload: bytes | bytearray | memoryview) -> bytes:
+        if not isinstance(payload, (bytes, bytearray, memoryview)):
+            raise StreamingProtocolError("chunk payload must be bytes")
+        data = bytes(payload)
+        if len(data) != envelope.byte_length:
+            raise StreamingProtocolError("chunk payload length does not match its envelope")
+        if hashlib.sha256(data).hexdigest() != envelope.payload_sha256:
+            raise StreamingProtocolError("chunk payload digest does not match its envelope")
+        return data
+
+    def reserve(
+        self,
+        envelope: ChunkEnvelope,
+        payload: bytes | bytearray | memoryview,
+    ) -> BufferReservation:
+        if not isinstance(envelope, ChunkEnvelope):
+            raise StreamingProtocolError("chunk envelope is required")
+        data = self._payload_bytes(envelope, payload)
+        if len(data) > self.max_bytes or envelope.duration_ms > self.max_duration_ms:
+            raise StreamingProtocolError("chunk cannot fit within the configured buffer limits")
+        with self._condition:
+            if self._closed:
+                raise StreamingBufferClosedError("streaming buffer is closed")
+            if (
+                self._buffered_chunks >= self.max_chunks
+                or self._buffered_bytes + len(data) > self.max_bytes
+                or self._buffered_duration_ms + envelope.duration_ms > self.max_duration_ms
+            ):
+                raise StreamingBackpressureError(
+                    retry_after_ms=self.retry_after_ms,
+                    pending_chunks=self._buffered_chunks,
+                    pending_bytes=self._buffered_bytes,
+                )
+            reservation_id = self._next_id
+            self._next_id += 1
+            self._reserved[reservation_id] = (len(data), envelope.duration_ms)
+            self._buffered_chunks += 1
+            self._buffered_bytes += len(data)
+            self._buffered_duration_ms += envelope.duration_ms
+            self._record_high_water()
+            return BufferReservation(self, reservation_id)
+
+    def _record_high_water(self) -> None:
+        self._high_water_chunks = max(self._high_water_chunks, self._buffered_chunks)
+        self._high_water_bytes = max(self._high_water_bytes, self._buffered_bytes)
+        self._high_water_duration_ms = max(self._high_water_duration_ms, self._buffered_duration_ms)
+
+    def _commit(self, reservation_id: int) -> None:
+        with self._condition:
+            reserved = self._reserved.pop(reservation_id, None)
+            if reserved is None:
+                raise StreamingBufferClosedError("buffer reservation is no longer available")
+            if self._closed:
+                self._release_counters(*reserved)
+                raise StreamingBufferClosedError("streaming buffer closed before chunk commit")
+            # The payload is attached by reserve_payload below; a reservation
+            # stores the immutable item so commit never needs to copy audio.
+            item = self._reservation_items.pop(reservation_id)
+            self._pending.append(item)
+            self._condition.notify()
+
+    def _release_counters(self, byte_length: int, duration_ms: int) -> None:
+        self._buffered_chunks = max(0, self._buffered_chunks - 1)
+        self._buffered_bytes = max(0, self._buffered_bytes - byte_length)
+        self._buffered_duration_ms = max(0, self._buffered_duration_ms - duration_ms)
+
+    def _cancel_reservation(self, reservation_id: int) -> None:
+        with self._condition:
+            reserved = self._reserved.pop(reservation_id, None)
+            self._reservation_items.pop(reservation_id, None)
+            if reserved is not None:
+                self._release_counters(*reserved)
+                self._condition.notify_all()
+
+    def reserve_payload(
+        self,
+        envelope: ChunkEnvelope,
+        payload: bytes | bytearray | memoryview,
+    ) -> BufferReservation:
+        """Reserve capacity and retain the payload until the reservation is committed."""
+        data = self._payload_bytes(envelope, payload)
+        reservation = self.reserve(envelope, data)
+        with self._condition:
+            if reservation._reservation_id not in self._reserved:
+                raise StreamingBufferClosedError("buffer reservation is no longer available")
+            self._reservation_items[reservation._reservation_id] = _BufferedChunk(
+                lease_id=reservation._reservation_id,
+                envelope=envelope,
+                payload=data,
+                enqueued_at=time.monotonic(),
+            )
+        return reservation
+
+    def get(self, timeout: float | None = None) -> ChunkLease | None:
+        deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
+        with self._condition:
+            while not self._pending and not self._closed:
+                remaining = None if deadline is None else deadline - time.monotonic()
+                if remaining is not None and remaining <= 0:
+                    return None
+                self._condition.wait(remaining)
+            if not self._pending:
+                return None
+            item = self._pending.popleft()
+            self._inflight[item.lease_id] = item
+            return ChunkLease(self, item)
+
+    def _ack(self, lease_id: int) -> bool:
+        with self._condition:
+            item = self._inflight.pop(lease_id, None)
+            if item is None:
+                return False
+            self._release_counters(len(item.payload), item.envelope.duration_ms)
+            self._condition.notify_all()
+            return True
+
+    def _retry(self, lease_id: int) -> bool:
+        with self._condition:
+            item = self._inflight.pop(lease_id, None)
+            if item is None:
+                return False
+            if self._closed:
+                self._release_counters(len(item.payload), item.envelope.duration_ms)
+                self._condition.notify_all()
+                return False
+            self._pending.appendleft(item)
+            self._condition.notify()
+            return True
+
+    def close(self) -> None:
+        """Cancel queued/in-flight audio and wake blocked consumers."""
+        with self._condition:
+            if self._closed:
+                return
+            self._closed = True
+            self._pending.clear()
+            self._inflight.clear()
+            self._reserved.clear()
+            self._reservation_items.clear()
+            self._buffered_chunks = 0
+            self._buffered_bytes = 0
+            self._buffered_duration_ms = 0
+            self._condition.notify_all()
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._condition:
+            return {
+                "closed": self._closed,
+                "queued_chunks": len(self._pending),
+                "inflight_chunks": len(self._inflight),
+                "reserved_chunks": len(self._reserved),
+                "buffered_chunks": self._buffered_chunks,
+                "buffered_bytes": self._buffered_bytes,
+                "buffered_duration_ms": self._buffered_duration_ms,
+                "limits": {
+                    "max_chunks": self.max_chunks,
+                    "max_bytes": self.max_bytes,
+                    "max_duration_ms": self.max_duration_ms,
+                },
+                "high_water": {
+                    "chunks": self._high_water_chunks,
+                    "bytes": self._high_water_bytes,
+                    "duration_ms": self._high_water_duration_ms,
+                },
+            }
+
+    # Assigned here to keep reservation bookkeeping adjacent to its counters.
+    _reservation_items: dict[int, _BufferedChunk] = {}
+
+
+class StreamingProcessor(Protocol):
+    """Provider-neutral processor contract; implementations own provider handles."""
+
+    def process_chunk(
+        self,
+        session: StreamingSession,
+        chunk: ChunkEnvelope,
+        payload: bytes,
+        *,
+        now_ms: int,
+    ) -> tuple[StreamEvent, ...]:
+        ...
+
+
+class StreamingRuntime:
+    """Compose the versioned session protocol with bounded ingress and a durable journal."""
+
+    def __init__(
+        self,
+        *,
+        registry: StreamingSessionRegistry | None = None,
+        journal: Any | None = None,
+        max_pending_chunks: int = 8,
+        max_pending_bytes: int = 4 * 1024 * 1024,
+        max_pending_duration_ms: int = 8_000,
+    ) -> None:
+        self.registry = registry or StreamingSessionRegistry()
+        self.journal = journal
+        self.max_pending_chunks = max_pending_chunks
+        self.max_pending_bytes = max_pending_bytes
+        self.max_pending_duration_ms = max_pending_duration_ms
+        self._buffers: dict[tuple[str, str], BoundedChunkBuffer] = {}
+        self._session_locks: dict[tuple[str, str], RLock] = {}
+        self._lock = RLock()
+
+    def create_session(
+        self,
+        tenant_id: str,
+        *,
+        now_ms: int,
+        limits: StreamingLimits | None = None,
+        offered_protocol_versions: tuple[str, ...] | list[str] = ("1.0.0",),
+    ) -> StreamingSession:
+        session = self.registry.create_session(
+            tenant_id,
+            now_ms=now_ms,
+            limits=limits,
+            offered_protocol_versions=offered_protocol_versions,
+        )
+        try:
+            if self.journal is not None:
+                self.journal.create_session(tenant_id, session)
+            buffer = BoundedChunkBuffer(
+                max_chunks=self.max_pending_chunks,
+                max_bytes=self.max_pending_bytes,
+                max_duration_ms=self.max_pending_duration_ms,
+            )
+            self.registry.register_resource(tenant_id, session.session_id, buffer, now_ms=now_ms)
+        except Exception:
+            self.registry.remove_session(tenant_id, session.session_id)
+            raise
+        key = (str(tenant_id), session.session_id)
+        with self._lock:
+            self._buffers[key] = buffer
+            self._session_locks[key] = RLock()
+        return session
+
+    def register_provider_resource(
+        self,
+        tenant_id: str,
+        session_id: str,
+        resource: Any,
+        *,
+        now_ms: int,
+    ) -> None:
+        if not callable(getattr(resource, "close", None)):
+            raise StreamingProtocolError("provider resource must expose close()")
+        self.registry.register_resource(tenant_id, session_id, resource, now_ms=now_ms)
+
+    def submit_chunk(
+        self,
+        tenant_id: str,
+        chunk: ChunkEnvelope,
+        payload: bytes | bytearray | memoryview,
+        *,
+        now_ms: int,
+    ) -> str:
+        session = self.registry.get_session(tenant_id, chunk.session_id)
+        key = (str(tenant_id), session.session_id)
+        with self._lock:
+            buffer = self._buffers.get(key)
+            session_lock = self._session_locks.get(key)
+        if buffer is None or session_lock is None:
+            raise StreamingBufferClosedError("streaming session has no active ingress buffer")
+        with session_lock:
+            if session.classify_chunk(chunk, now_ms=now_ms) == "duplicate":
+                return "duplicate"
+            reservation = buffer.reserve_payload(chunk, payload)
+            try:
+                if self.journal is not None:
+                    persisted = self.journal.persist_chunk(tenant_id, chunk, now_ms=now_ms)
+                    if persisted == "duplicate":
+                        reservation.cancel()
+                        return "duplicate"
+                result = session.accept_chunk(chunk, now_ms=now_ms)
+                if result == "duplicate":
+                    reservation.cancel()
+                    return result
+                reservation.commit()
+                return result
+            except Exception:
+                reservation.cancel()
+                raise
+
+    def take_chunk(
+        self,
+        tenant_id: str,
+        session_id: str,
+        *,
+        timeout: float | None = None,
+    ) -> ChunkLease | None:
+        key = (str(tenant_id), str(session_id))
+        with self._lock:
+            buffer = self._buffers.get(key)
+        if buffer is None:
+            raise StreamingBufferClosedError("streaming session has no active ingress buffer")
+        return buffer.get(timeout)
+
+    def buffer_snapshot(self, tenant_id: str, session_id: str) -> dict[str, Any]:
+        key = (str(tenant_id), str(session_id))
+        with self._lock:
+            buffer = self._buffers.get(key)
+        if buffer is None:
+            raise StreamingBufferClosedError("streaming session has no active ingress buffer")
+        return buffer.snapshot()
+
+    def emit_partial(
+        self,
+        tenant_id: str,
+        session_id: str,
+        *,
+        text: str,
+        source_sequence: int,
+        now_ms: int,
+    ) -> StreamEvent:
+        event = self.registry.partial_hypothesis(
+            tenant_id, session_id, text=text, source_sequence=source_sequence, now_ms=now_ms,
+        )
+        if self.journal is not None:
+            self.journal.persist_event(tenant_id, event)
+        return event
+
+    def emit_final(
+        self,
+        tenant_id: str,
+        session_id: str,
+        *,
+        segment_id: str,
+        text: str,
+        start_ms: int,
+        end_ms: int,
+        source_sequence: int,
+        now_ms: int,
+    ) -> StreamEvent:
+        event = self.registry.final_segment(
+            tenant_id, session_id, segment_id=segment_id, text=text,
+            start_ms=start_ms, end_ms=end_ms, source_sequence=source_sequence, now_ms=now_ms,
+        )
+        if self.journal is not None:
+            self.journal.persist_event(tenant_id, event)
+        return event
+
+    def process_next(
+        self,
+        tenant_id: str,
+        session_id: str,
+        processor: StreamingProcessor,
+        *,
+        now_ms: int,
+        timeout: float | None = None,
+    ) -> tuple[StreamEvent, ...] | None:
+        lease = self.take_chunk(tenant_id, session_id, timeout=timeout)
+        if lease is None:
+            return None
+        session = self.registry.get_session(tenant_id, session_id)
+        try:
+            events = tuple(processor.process_chunk(
+                session, lease.envelope, lease.payload, now_ms=now_ms,
+            ))
+            for event in events:
+                if self.journal is not None:
+                    self.journal.persist_event(tenant_id, event)
+            return events
+        except Exception:
+            try:
+                event = session.fail(error_code="STREAM_PROCESSING_FAILED", now_ms=now_ms)
+            except StreamingResourceReleaseError:
+                event = session.events_after(session.event_sequence - 1)[0]
+            if self.journal is not None:
+                self.journal.persist_event(tenant_id, event)
+            raise StreamingProtocolError("stream processor failed") from None
+        finally:
+            lease.ack()
+
+    def cancel_session(self, tenant_id: str, session_id: str, *, now_ms: int) -> StreamEvent:
+        session = self.registry.get_session(tenant_id, session_id)
+        try:
+            event = session.cancel(now_ms=now_ms)
+        except StreamingResourceReleaseError:
+            event = session.events_after(session.event_sequence - 1)[0]
+            if self.journal is not None:
+                self.journal.persist_event(tenant_id, event)
+            raise
+        if self.journal is not None:
+            self.journal.persist_event(tenant_id, event)
+        return event
+
+    def complete_session(self, tenant_id: str, session_id: str, *, now_ms: int) -> StreamEvent:
+        session = self.registry.get_session(tenant_id, session_id)
+        try:
+            event = session.complete(now_ms=now_ms)
+        except StreamingResourceReleaseError:
+            event = session.events_after(session.event_sequence - 1)[0]
+            if self.journal is not None:
+                self.journal.persist_event(tenant_id, event)
+            raise
+        if self.journal is not None:
+            self.journal.persist_event(tenant_id, event)
+        return event
+
+    def reconnect(
+        self,
+        tenant_id: str,
+        session_id: str,
+        cursor: int | ResumeCursor,
+        *,
+        now_ms: int,
+    ) -> tuple[tuple[StreamEvent, ...], ResumeCursor]:
+        if self.journal is not None:
+            return self.journal.reconnect(tenant_id, session_id, cursor, now_ms=now_ms)
+        session = self.registry.get_session(tenant_id, session_id)
+        return session.events_after(cursor), session.resume_cursor
