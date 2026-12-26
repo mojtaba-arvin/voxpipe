@@ -2565,8 +2565,7 @@
       "status": "in_progress",
       "depends_on": [
         "VP-0087",
-        "VP-0089",
-        "VP-0101"
+        "VP-0089"
       ],
       "acceptance_criteria": [
         "Tenant scope is derived from verified identity and enforced before candidate exposure.",
