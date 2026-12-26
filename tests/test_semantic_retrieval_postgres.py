@@ -15,6 +15,7 @@ from uuid import uuid4
 import psycopg
 from psycopg.conninfo import make_conninfo
 from psycopg.sql import Identifier, SQL
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from voxpipe.ingestion import apply_migrations
@@ -177,7 +178,7 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
                     )
 
                 apply_migrations(backfill_dsn, generation_dir)
-                with psycopg.connect(backfill_dsn) as connection:
+                with psycopg.connect(backfill_dsn, row_factory=dict_row) as connection:
                     complete = connection.execute(
                         """SELECT generation_id,state,expected_segment_count,embedding_provider
                            FROM retrieval_index_generations
