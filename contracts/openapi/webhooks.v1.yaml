@@ -453,6 +453,7 @@ components:
         has_more: { type: boolean }
     WebhookDelivery:
       type: object
+      description: Terminal delivery and attempt records are retained for 90 days by default; the worker retention window is configurable from 1 to 3650 days.
       required: [delivery_id, event_id, subscription_id, state, cycle_number, attempt_count, max_attempts, replay_count, next_attempt_at, created_at, updated_at]
       properties:
         delivery_id: { type: string, format: uuid }
