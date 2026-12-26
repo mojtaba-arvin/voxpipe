@@ -25,6 +25,7 @@ VERSION_FLOORS = {
         "2.36-9+deb12u15",
         "1:2.38.1-5+deb12u4",
         "1:4.13.1+dfsg1-0+deb12u1",
+        "2.5.0-1+deb12u6",
     ),
     "Dockerfile.worker": (
         "2.36-9+deb12u15",
@@ -32,16 +33,19 @@ VERSION_FLOORS = {
         "1.14.10-1~deb12u2",
         "4.5.0-6+deb12u5",
         "1:4.13.1+dfsg1-0+deb12u1",
+        "2.5.0-1+deb12u6",
     ),
     "Dockerfile.webhook-worker": (
         "2.36-9+deb12u15",
         "1:2.38.1-5+deb12u4",
         "1:4.13.1+dfsg1-0+deb12u1",
+        "2.5.0-1+deb12u6",
     ),
     "Dockerfile.workflow-worker": (
         "2.36-9+deb12u15",
         "1:2.38.1-5+deb12u4",
         "1:4.13.1+dfsg1-0+deb12u1",
+        "2.5.0-1+deb12u6",
     ),
     "Dockerfile.postgres": (
         "2.41-12+deb13u6",
@@ -74,9 +78,17 @@ def main() -> int:
         for floor in VERSION_FLOORS[name]:
             assert floor in content, f"{name}: required Debian security floor {floor!r} is missing"
 
-    bookworm_images = ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.webhook-worker", "Dockerfile.workflow-worker")
-    assert snapshots[bookworm_images[0]] == snapshots[bookworm_images[1]] == snapshots[bookworm_images[2]], (
-        "API, worker and workflow-worker images must use the same immutable Bookworm snapshot timestamps"
+    bookworm_images = (
+        "Dockerfile.api",
+        "Dockerfile.worker",
+        "Dockerfile.webhook-worker",
+        "Dockerfile.workflow-worker",
+    )
+    assert all(snapshots[name] == snapshots[bookworm_images[0]] for name in bookworm_images), (
+        "all Bookworm runtime images must use the same immutable snapshot timestamps"
+    )
+    assert all("20261220T000000Z" in snapshots[name] for name in bookworm_images), (
+        "all Bookworm runtime images must include the libexpat security fix in their security snapshot"
     )
     assert "20261217T000000Z" in snapshots["Dockerfile.postgres"], (
         "PostgreSQL image must use a Trixie security snapshot containing DSA-6714-1"
