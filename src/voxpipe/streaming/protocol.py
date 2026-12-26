@@ -495,12 +495,13 @@ class StreamingSessionRegistry:
         terminal_states = {
             SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED,
         }
+        retained_count = len(tenant_entries)
         for key, session in tenant_entries:
             if session.state in terminal_states and not session._resources:
                 del self._sessions[key]
-                if len(tenant_entries) - 1 < self.max_retained_sessions_per_tenant:
+                retained_count -= 1
+                if retained_count < self.max_retained_sessions_per_tenant:
                     return
-                tenant_entries.pop(tenant_entries.index((key, session)))
         raise StreamingSessionLimitExceeded("tenant retained streaming session limit reached")
 
     def get_session(self, tenant_id: str, session_id: str) -> StreamingSession:
