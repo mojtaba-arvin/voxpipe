@@ -184,6 +184,8 @@ class RetrievalServiceTests(unittest.TestCase):
         runtime.semantic_enabled = False
         runtime.model = "postgresql-fts"
         runtime.model_version = "1.0.0"
+        from threading import RLock
+        runtime._model_lock = RLock()
         runtime.hybrid = FakeHybrid(SearchHit(candidate, 0.02, 1, None))
         result = runtime.search(TENANT, {"query": "جلسه", "entity_filter": {
             "schema_version": "1.0.0", "entity_types": ["topic"],
