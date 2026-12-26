@@ -27,10 +27,14 @@ type WebhookSubscription struct {
 }
 
 type WebhookEvent struct {
-	ID         string
-	EventType  string
-	OccurredAt time.Time
-	Metadata   map[string]any
+	SchemaVersion string         `json:"schema_version"`
+	ID            string         `json:"event_id"`
+	EventType     string         `json:"event_type"`
+	OccurredAt    time.Time      `json:"occurred_at"`
+	Outcome       string         `json:"outcome,omitempty"`
+	SessionID     string         `json:"session_id,omitempty"`
+	AssetID       string         `json:"asset_id,omitempty"`
+	Metadata      map[string]any `json:"metadata,omitempty"`
 }
 
 type WebhookStore interface {
@@ -40,7 +44,7 @@ type WebhookStore interface {
 	UpdateWebhookSubscription(context.Context, string, WebhookSubscription) error
 	RotateWebhookSubscriptionSecret(context.Context, string, string, string, []byte, []byte, time.Time) (WebhookSubscription, error)
 	DeleteWebhookSubscription(context.Context, string, string) error
-	ListTenantEvents(context.Context, string, time.Time, int) ([]WebhookEvent, error)
+	ListTenantEvents(context.Context, string, []string, time.Time, string, int) ([]WebhookEvent, error)
 }
 
 func (s *PostgresStore) CreateWebhookSubscription(ctx context.Context, tenantID string, subscription WebhookSubscription) error {
@@ -190,28 +194,35 @@ func (s *PostgresStore) DeleteWebhookSubscription(ctx context.Context, tenantID,
 	return tx.Commit(ctx)
 }
 
-func (s *PostgresStore) ListTenantEvents(ctx context.Context, tenantID string, since time.Time, limit int) ([]WebhookEvent, error) {
+func (s *PostgresStore) ListTenantEvents(ctx context.Context, tenantID string, eventTypes []string, since time.Time, afterEventID string, limit int) ([]WebhookEvent, error) {
 	if limit < 1 || limit > 100 { return nil, fmt.Errorf("event polling limit must be between 1 and 100") }
+	normalizedTypes, err := normalizeWebhookEventTypes(eventTypes)
+	if err != nil { return nil, err }
+	if afterEventID != "" && !isUUID(afterEventID) { return nil, fmt.Errorf("event cursor is invalid") }
 	tx, err := s.beginTenant(ctx, tenantID)
 	if err != nil { return nil, err }
 	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `
-		SELECT event_id::text, event_type, occurred_at, metadata
+		SELECT event_id::text, event_type, occurred_at, outcome,
+		       COALESCE(session_id::text,''), COALESCE(asset_id::text,''), metadata
 		FROM ingestion_audit_events
-		WHERE tenant_id=$1::uuid AND occurred_at >= $2
-		  AND event_type = ANY($3::text[])
+		WHERE tenant_id=$1::uuid AND event_type = ANY($2::text[])
+		  AND (occurred_at > $3 OR (occurred_at = $3 AND ($4::text = '' OR event_id > $4::uuid)))
 		ORDER BY occurred_at, event_id
-		LIMIT $4
-	`, tenantID, since, allowedWebhookEventTypes(), limit)
+		LIMIT $5
+	`, tenantID, normalizedTypes, since, afterEventID, limit)
 	if err != nil { return nil, err }
 	defer rows.Close()
 	values := make([]WebhookEvent, 0)
 	for rows.Next() {
 		var value WebhookEvent
 		var metadata []byte
-		if err := rows.Scan(&value.ID, &value.EventType, &value.OccurredAt, &metadata); err != nil { return nil, err }
-		if err := json.Unmarshal(metadata, &value.Metadata); err != nil { return nil, err }
-		if value.Metadata == nil { value.Metadata = map[string]any{} }
+		if err := rows.Scan(&value.ID, &value.EventType, &value.OccurredAt, &value.Outcome, &value.SessionID, &value.AssetID, &metadata); err != nil { return nil, err }
+		value.SchemaVersion = webhookEventSchemaVersion
+		if len(metadata) > 0 {
+			if err := json.Unmarshal(metadata, &value.Metadata); err != nil { return nil, err }
+		}
+		value.Metadata = sanitizeAuditMetadata(value.Metadata)
 		values = append(values, value)
 	}
 	if err := rows.Err(); err != nil { return nil, err }
