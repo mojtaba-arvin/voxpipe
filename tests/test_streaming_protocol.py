@@ -126,7 +126,8 @@ class StreamingProtocolTests(unittest.TestCase):
         )
         self.assertEqual(first.payload["transcript_revision"], 1)
         self.assertEqual(correction.payload["transcript_revision"], 2)
-        self.assertEqual(value.events_after(1), (first, correction))
+        self.assertEqual(value.events_after(0), (first, correction))
+        self.assertEqual(value.events_after(1), (correction,))
 
     def test_rejects_chunk_bounds_and_non_monotonic_timestamps(self):
         value = session()
