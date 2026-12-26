@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
-
 	"github.com/jackc/pgx/v5"
+	"time"
 )
 
 const (
@@ -54,12 +53,20 @@ type WebhookStore interface {
 
 func (s *PostgresStore) CreateWebhookSubscription(ctx context.Context, tenantID string, subscription WebhookSubscription) error {
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID+"|webhook-subscriptions"); err != nil { return err }
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID+"|webhook-subscriptions"); err != nil {
+		return err
+	}
 	var count int
-	if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM webhook_subscriptions WHERE tenant_id=$1::uuid AND deleted_at IS NULL", tenantID).Scan(&count); err != nil { return err }
-	if count >= maxWebhookSubscriptionsPerTenant { return ErrConflict }
+	if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM webhook_subscriptions WHERE tenant_id=$1::uuid AND deleted_at IS NULL", tenantID).Scan(&count); err != nil {
+		return err
+	}
+	if count >= maxWebhookSubscriptionsPerTenant {
+		return ErrConflict
+	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO webhook_subscriptions (
 			subscription_id, tenant_id, endpoint_url, event_types, enabled,
@@ -67,7 +74,9 @@ func (s *PostgresStore) CreateWebhookSubscription(ctx context.Context, tenantID 
 		) VALUES ($1::uuid, $2::uuid, $3, $4, true, $5, $6, $7, now(), now())
 	`, subscription.ID, tenantID, subscription.EndpointURL, subscription.EventTypes,
 		subscription.KeyID, subscription.SecretCiphertext, subscription.SecretNonce)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	if err := insertAuditEvent(ctx, tx, tenantID, "", "", "webhook.subscription.created", "succeeded", "", map[string]any{
 		"subscription_id": subscription.ID, "event_types": subscription.EventTypes,
 	}); err != nil { return err }
@@ -110,7 +119,9 @@ func (s *PostgresStore) GetWebhookSubscription(ctx context.Context, tenantID, su
 
 func (s *PostgresStore) ListWebhookSubscriptions(ctx context.Context, tenantID string) ([]WebhookSubscription, error) {
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `
 		SELECT subscription_id::text, endpoint_url, event_types, enabled, key_id,
@@ -121,22 +132,32 @@ func (s *PostgresStore) ListWebhookSubscriptions(ctx context.Context, tenantID s
 		ORDER BY created_at DESC, subscription_id
 		LIMIT 100
 	`, tenantID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 	values := make([]WebhookSubscription, 0)
 	for rows.Next() {
 		value, scanErr := scanWebhookSubscription(rows)
-		if scanErr != nil { return nil, scanErr }
+		if scanErr != nil {
+			return nil, scanErr
+		}
 		values = append(values, value)
 	}
-	if err := rows.Err(); err != nil { return nil, err }
-	if err := tx.Commit(ctx); err != nil { return nil, err }
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return values, nil
 }
 
 func (s *PostgresStore) UpdateWebhookSubscription(ctx context.Context, tenantID string, subscription WebhookSubscription) error {
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	defer tx.Rollback(ctx)
 	var previousEnabled bool
 	err = tx.QueryRow(ctx, `
@@ -144,8 +165,12 @@ func (s *PostgresStore) UpdateWebhookSubscription(ctx context.Context, tenantID 
 		WHERE tenant_id=$1::uuid AND subscription_id=$2::uuid AND deleted_at IS NULL
 		FOR UPDATE
 	`, tenantID, subscription.ID).Scan(&previousEnabled)
-	if errors.Is(err, pgx.ErrNoRows) { return ErrNotFound }
-	if err != nil { return err }
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `
 		UPDATE webhook_subscriptions
 		SET endpoint_url=$1, event_types=$2, enabled=$3,
@@ -153,10 +178,16 @@ func (s *PostgresStore) UpdateWebhookSubscription(ctx context.Context, tenantID 
 		    updated_at=now()
 		WHERE tenant_id=$4::uuid AND subscription_id=$5::uuid AND deleted_at IS NULL
 	`, subscription.EndpointURL, subscription.EventTypes, subscription.Enabled, tenantID, subscription.ID)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	eventType := "webhook.subscription.updated"
-	if previousEnabled && !subscription.Enabled { eventType = "webhook.subscription.disabled" }
-	if !previousEnabled && subscription.Enabled { eventType = "webhook.subscription.enabled" }
+	if previousEnabled && !subscription.Enabled {
+		eventType = "webhook.subscription.disabled"
+	}
+	if !previousEnabled && subscription.Enabled {
+		eventType = "webhook.subscription.enabled"
+	}
 	if err := insertAuditEvent(ctx, tx, tenantID, "", "", eventType, "succeeded", "", map[string]any{
 		"subscription_id": subscription.ID, "event_types": subscription.EventTypes,
 	}); err != nil { return err }
@@ -187,7 +218,9 @@ func (s *PostgresStore) RotateWebhookSubscriptionSecret(ctx context.Context, ten
 
 func (s *PostgresStore) DeleteWebhookSubscription(ctx context.Context, tenantID, subscriptionID string) error {
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `
 		UPDATE webhook_subscriptions
@@ -195,8 +228,12 @@ func (s *PostgresStore) DeleteWebhookSubscription(ctx context.Context, tenantID,
 		    deleted_at=now(), updated_at=now()
 		WHERE tenant_id=$1::uuid AND subscription_id=$2::uuid AND deleted_at IS NULL
 	`, tenantID, subscriptionID)
-	if err != nil { return err }
-	if tag.RowsAffected() != 1 { return ErrNotFound }
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrNotFound
+	}
 	if err := insertAuditEvent(ctx, tx, tenantID, "", "", "webhook.subscription.deleted", "succeeded", "", map[string]any{
 		"subscription_id": subscriptionID,
 	}); err != nil { return err }
@@ -204,12 +241,20 @@ func (s *PostgresStore) DeleteWebhookSubscription(ctx context.Context, tenantID,
 }
 
 func (s *PostgresStore) ListTenantEvents(ctx context.Context, tenantID string, eventTypes []string, since time.Time, afterEventID string, limit int) ([]WebhookEvent, error) {
-	if limit < 1 || limit > 100 { return nil, fmt.Errorf("event polling limit must be between 1 and 100") }
+	if limit < 1 || limit > 100 {
+		return nil, fmt.Errorf("event polling limit must be between 1 and 100")
+	}
 	normalizedTypes, err := normalizeWebhookEventTypes(eventTypes)
-	if err != nil { return nil, err }
-	if afterEventID != "" && !isUUID(afterEventID) { return nil, fmt.Errorf("event cursor is invalid") }
+	if err != nil {
+		return nil, err
+	}
+	if afterEventID != "" && !isUUID(afterEventID) {
+		return nil, fmt.Errorf("event cursor is invalid")
+	}
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `
 		SELECT event_id::text, event_type, occurred_at, outcome,
@@ -220,21 +265,31 @@ func (s *PostgresStore) ListTenantEvents(ctx context.Context, tenantID string, e
 		ORDER BY occurred_at, event_id
 		LIMIT $5
 	`, tenantID, normalizedTypes, since, afterEventID, limit)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 	values := make([]WebhookEvent, 0)
 	for rows.Next() {
 		var value WebhookEvent
 		var metadata []byte
-		if err := rows.Scan(&value.ID, &value.EventType, &value.OccurredAt, &value.Outcome, &value.SessionID, &value.AssetID, &metadata); err != nil { return nil, err }
+		if err := rows.Scan(&value.ID, &value.EventType, &value.OccurredAt, &value.Outcome, &value.SessionID, &value.AssetID, &metadata); err != nil {
+			return nil, err
+		}
 		value.SchemaVersion = webhookEventSchemaVersion
 		if len(metadata) > 0 {
-			if err := json.Unmarshal(metadata, &value.Metadata); err != nil { return nil, err }
+			if err := json.Unmarshal(metadata, &value.Metadata); err != nil {
+				return nil, err
+			}
 		}
 		value.Metadata = sanitizeAuditMetadata(value.Metadata)
 		values = append(values, value)
 	}
-	if err := rows.Err(); err != nil { return nil, err }
-	if err := tx.Commit(ctx); err != nil { return nil, err }
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return values, nil
 }
