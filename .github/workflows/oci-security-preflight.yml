@@ -4,7 +4,7 @@ run-name: OCI security preflight / ${{ inputs.request_id }} / ${{ github.run_id 
 
 on:
   push:
-    branches: [main, ci/issue-326-security-fix, fix/issue-326-patched-gosu-and-shadow-utils, fix/security-libexpat-bookworm-snapshot]
+    branches: [main, ci/issue-326-security-fix, fix/issue-326-patched-gosu-and-shadow-utils, fix/issue-326-libexpat-snapshot]
     paths:
       - "Dockerfile.api"
       - "Dockerfile.worker"
@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   scan:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/issue-326-security-fix' || github.ref == 'refs/heads/fix/issue-326-patched-gosu-and-shadow-utils' || github.ref == 'refs/heads/fix/security-libexpat-bookworm-snapshot'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/issue-326-security-fix' || github.ref == 'refs/heads/fix/issue-326-patched-gosu-and-shadow-utils' || github.ref == 'refs/heads/fix/issue-326-libexpat-snapshot'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
