@@ -211,7 +211,7 @@ func (s *PostgresStore) ListTenantEvents(ctx context.Context, tenantID string, e
 		       COALESCE(session_id::text,''), COALESCE(asset_id::text,''), metadata
 		FROM ingestion_audit_events
 		WHERE tenant_id=$1::uuid AND event_type = ANY($2::text[])
-		  AND (occurred_at > $3 OR (occurred_at = $3 AND ($4::text = '' OR event_id > $4::uuid)))
+		  AND (occurred_at > $3 OR (occurred_at = $3 AND ($4::text = '' OR event_id > NULLIF($4, '')::uuid)))
 		ORDER BY occurred_at, event_id
 		LIMIT $5
 	`, tenantID, normalizedTypes, since, afterEventID, limit)
