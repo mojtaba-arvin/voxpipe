@@ -8,8 +8,10 @@ session whose provider task and in-memory audio have disappeared.
 from __future__ import annotations
 
 import hashlib
+import json
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from dataclasses import dataclass
 from threading import Condition, RLock
 from typing import Any, Protocol
@@ -32,11 +34,21 @@ class StreamingBackpressureError(StreamingProtocolError):
     code = "STREAM_BACKPRESSURE"
     retryable = True
 
-    def __init__(self, *, retry_after_ms: int, pending_chunks: int, pending_bytes: int):
-        super().__init__("streaming ingress buffer is at capacity")
+    def __init__(
+        self,
+        *,
+        retry_after_ms: int,
+        pending_chunks: int,
+        pending_bytes: int,
+        direction: str = "ingress",
+        pending_events: int = 0,
+    ):
+        super().__init__(f"streaming {direction} buffer is at capacity")
         self.retry_after_ms = retry_after_ms
         self.pending_chunks = pending_chunks
         self.pending_bytes = pending_bytes
+        self.direction = direction
+        self.pending_events = pending_events
 
 
 class StreamingBufferClosedError(StreamingProtocolError):
@@ -95,6 +107,185 @@ class ChunkLease:
         retried = self._buffer._retry(self._item.lease_id)
         self._finished = True
         return retried
+
+
+@dataclass(frozen=True)
+class _BufferedEvent:
+    lease_id: int
+    event: StreamEvent
+    byte_length: int
+    enqueued_at: float
+
+
+class EventLease:
+    """An immutable event held against bounded egress capacity until acknowledged."""
+
+    def __init__(self, buffer: "BoundedEventBuffer", item: _BufferedEvent):
+        self._buffer = buffer
+        self._item = item
+        self.event = item.event
+        self.queue_wait_ms = max(0.0, (time.monotonic() - item.enqueued_at) * 1000)
+        self._finished = False
+
+    def ack(self) -> bool:
+        if self._finished:
+            return False
+        released = self._buffer._ack(self._item.lease_id)
+        self._finished = True
+        return released
+
+    def retry(self) -> bool:
+        if self._finished:
+            return False
+        retried = self._buffer._retry(self._item.lease_id)
+        self._finished = True
+        return retried
+
+
+class BoundedEventBuffer:
+    """Bounded FIFO egress for immutable transcript and terminal events."""
+
+    def __init__(
+        self,
+        *,
+        max_events: int = 64,
+        max_bytes: int = 1024 * 1024,
+        retry_after_ms: int = 50,
+    ) -> None:
+        for name, value, minimum, maximum in (
+            ("max_events", max_events, 1, 1024),
+            ("max_bytes", max_bytes, 1, 16 * 1024 * 1024),
+            ("retry_after_ms", retry_after_ms, 1, 10_000),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                raise StreamingProtocolError(f"{name} must be between {minimum} and {maximum}")
+        self.max_events = max_events
+        self.max_bytes = max_bytes
+        self.retry_after_ms = retry_after_ms
+        self._pending: deque[_BufferedEvent] = deque()
+        self._inflight: dict[int, _BufferedEvent] = {}
+        self._items_by_id: dict[str, _BufferedEvent] = {}
+        self._buffered_bytes = 0
+        self._high_water_events = 0
+        self._high_water_bytes = 0
+        self._next_id = 1
+        self._closed = False
+        self._condition = Condition(RLock())
+
+    @staticmethod
+    def _event_size(event: StreamEvent) -> int:
+        value = {
+            "event_id": event.event_id,
+            "session_id": event.session_id,
+            "event_sequence": event.event_sequence,
+            "event_type": event.event_type,
+            "protocol_version": event.protocol_version,
+            "payload": dict(event.payload),
+        }
+        return len(json.dumps(value, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode("utf-8"))
+
+    def publish(self, event: StreamEvent) -> str:
+        if not isinstance(event, StreamEvent):
+            raise StreamingProtocolError("egress item must be a StreamEvent")
+        byte_length = self._event_size(event)
+        if byte_length > self.max_bytes:
+            raise StreamingProtocolError("event cannot fit within the configured egress byte limit")
+        with self._condition:
+            if self._closed:
+                raise StreamingBufferClosedError("streaming egress buffer is closed")
+            existing = self._items_by_id.get(event.event_id)
+            if existing is not None:
+                if existing.event != event:
+                    raise StreamingProtocolError("event_id was reused with different event content")
+                return "duplicate"
+            if len(self._items_by_id) >= self.max_events or self._buffered_bytes + byte_length > self.max_bytes:
+                raise StreamingBackpressureError(
+                    retry_after_ms=self.retry_after_ms,
+                    pending_chunks=0,
+                    pending_bytes=self._buffered_bytes,
+                    direction="egress",
+                    pending_events=len(self._items_by_id),
+                )
+            lease_id = self._next_id
+            self._next_id += 1
+            item = _BufferedEvent(
+                lease_id=lease_id,
+                event=event,
+                byte_length=byte_length,
+                enqueued_at=time.monotonic(),
+            )
+            self._pending.append(item)
+            self._items_by_id[event.event_id] = item
+            self._buffered_bytes += byte_length
+            self._high_water_events = max(self._high_water_events, len(self._items_by_id))
+            self._high_water_bytes = max(self._high_water_bytes, self._buffered_bytes)
+            self._condition.notify()
+            return "accepted"
+
+    def get(self, timeout: float | None = None) -> EventLease | None:
+        deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
+        with self._condition:
+            while not self._pending and not self._closed:
+                remaining = None if deadline is None else deadline - time.monotonic()
+                if remaining is not None and remaining <= 0:
+                    return None
+                self._condition.wait(remaining)
+            if not self._pending:
+                return None
+            item = self._pending.popleft()
+            self._inflight[item.lease_id] = item
+            return EventLease(self, item)
+
+    def _ack(self, lease_id: int) -> bool:
+        with self._condition:
+            item = self._inflight.pop(lease_id, None)
+            if item is None:
+                return False
+            self._items_by_id.pop(item.event.event_id, None)
+            self._buffered_bytes = max(0, self._buffered_bytes - item.byte_length)
+            self._condition.notify_all()
+            return True
+
+    def _retry(self, lease_id: int) -> bool:
+        with self._condition:
+            item = self._inflight.pop(lease_id, None)
+            if item is None:
+                return False
+            if self._closed:
+                self._items_by_id.pop(item.event.event_id, None)
+                self._buffered_bytes = max(0, self._buffered_bytes - item.byte_length)
+                self._condition.notify_all()
+                return False
+            self._pending.appendleft(item)
+            self._condition.notify()
+            return True
+
+    def close(self) -> None:
+        with self._condition:
+            if self._closed:
+                return
+            self._closed = True
+            self._pending.clear()
+            self._inflight.clear()
+            self._items_by_id.clear()
+            self._buffered_bytes = 0
+            self._condition.notify_all()
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._condition:
+            return {
+                "closed": self._closed,
+                "queued_events": len(self._pending),
+                "inflight_events": len(self._inflight),
+                "buffered_events": len(self._items_by_id),
+                "buffered_bytes": self._buffered_bytes,
+                "limits": {"max_events": self.max_events, "max_bytes": self.max_bytes},
+                "high_water": {
+                    "events": self._high_water_events,
+                    "bytes": self._high_water_bytes,
+                },
+            }
+
 
 
 class BoundedChunkBuffer:
