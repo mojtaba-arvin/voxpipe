@@ -64,7 +64,7 @@ func TestWebhookSecretVaultEncryptsAndAuthenticates(t *testing.T) {
 
 func TestWebhookSignatureMatchesPublishedVector(t *testing.T) {
 	event := map[string]any{
-		"schema_version": "1.0.0",
+		"schema_version": "1.1.0",
 		"event_id": "11111111-1111-4111-8111-111111111111",
 		"event_type": "ingestion.created",
 		"occurred_at": "2026-12-26T10:00:00Z",
