@@ -48,6 +48,19 @@ func TestWebhookSecretVaultEncryptsAndAuthenticates(t *testing.T) {
 	if _, err := vault.Decrypt([]byte("bad"), []byte("short")); err == nil { t.Fatal("invalid nonce was accepted") }
 }
 
+func TestWebhookSignatureMatchesPublishedVector(t *testing.T) {
+	event := map[string]any{
+		"schema_version": "1.0.0",
+		"event_id": "11111111-1111-4111-8111-111111111111",
+		"event_type": "ingestion.created",
+		"occurred_at": "2026-12-26T10:00:00Z",
+	}
+	signature, err := signWebhookEvent(event, "0123456789abcdef0123456789abcdef", 1800000000)
+	if err != nil { t.Fatal(err) }
+	const expected = "v1=c7d8eea7b3ad7e48759fb591559b6ab186529cf951c3fc5d0ad4eb0ffa13f99e"
+	if signature != expected { t.Fatalf("signature vector changed: got %s want %s", signature, expected) }
+}
+
 func TestWebhookCanonicalSignatureIsDeterministic(t *testing.T) {
 	first := map[string]any{"event_id": "11111111-1111-4111-8111-111111111111", "event_type": "ingestion.created", "data": map[string]any{"z": 2, "a": 1}}
 	second := map[string]any{"data": map[string]any{"a": 1, "z": 2}, "event_type": "ingestion.created", "event_id": "11111111-1111-4111-8111-111111111111"}
