@@ -7,6 +7,7 @@ paths:
   /v1/webhook-subscriptions:
     get:
       operationId: listWebhookSubscriptions
+      x-required-scope: webhook:read
       description: Requires webhook:read. Secret material is never returned.
       security: [{ bearerAuth: [] }]
       responses:
@@ -25,6 +26,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
       operationId: createWebhookSubscription
+      x-required-scope: webhook:write
       description: Requires webhook:write. The generated secret is returned once and never appears in later reads.
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -51,6 +53,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionID"
     get:
       operationId: getWebhookSubscription
+      x-required-scope: webhook:read
       description: Requires webhook:read. Returns public subscription metadata only.
       security: [{ bearerAuth: [] }]
       responses:
@@ -68,6 +71,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     put:
       operationId: updateWebhookSubscription
+      x-required-scope: webhook:write
       description: Requires webhook:write. Replaces endpoint, event filters and enabled state.
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -91,6 +95,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     delete:
       operationId: deleteWebhookSubscription
+      x-required-scope: webhook:write
       description: Requires webhook:write. Soft-deletes the subscription and hides it from future reads.
       security: [{ bearerAuth: [] }]
       responses:
@@ -103,6 +108,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionID"
     post:
       operationId: rotateWebhookSubscriptionSecret
+      x-required-scope: webhook:write
       description: Requires webhook:write. Returns the new secret once; the previous key remains valid for five minutes.
       security: [{ bearerAuth: [] }]
       responses:
@@ -123,6 +129,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionID"
     get:
       operationId: pollWebhookSubscriptionEvents
+      x-required-scope: webhook:read
       description: Requires webhook:read. Returns tenant-filtered audit events with a stable opaque cursor. Only allowlisted event types and sanitized metadata are exposed.
       security: [{ bearerAuth: [] }]
       parameters:
@@ -151,6 +158,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionID"
     post:
       operationId: testWebhookSubscription
+      x-required-scope: webhook:write
       description: Requires webhook:write. Sends a synthetic webhook.test event without customer data; the response never includes the event body or secret.
       security: [{ bearerAuth: [] }]
       responses:
