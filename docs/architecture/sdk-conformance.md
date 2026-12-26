@@ -9,7 +9,7 @@ Go is the first and only generated SDK. The selection is based on the public GHi
 - Consumer API: contracts/openapi/ingestion.v1.yaml, version 1.9.0.
 - Webhook API: contracts/openapi/webhooks.v1.yaml, version 1.0.0.
 - Generator: oapi-codegen v2.9.0.
-- Runtime: github.com/oapi-codegen/runtime v1.8.0.
+- Runtime: github.com/oapi-codegen/runtime v1.9.0.
 - Generated packages: sdk/go/generated/ingestion and sdk/go/generated/webhooks.
 
 Generated files are committed, deterministic and never hand-edited. Run make sdk-go-generate to refresh them. Run make sdk-go-check-generated to generate into a temporary directory and compare with the committed output. The check is read-only and fails on drift.
