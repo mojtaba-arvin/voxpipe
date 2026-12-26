@@ -764,6 +764,25 @@ func (s *PostgresStore) GetOperationalSummary(ctx context.Context, tenantID stri
 	if err != nil {
 		return nil, err
 	}
+
+	var webhookPending, webhookLeased, webhookDeadLetters, webhookRetries int64
+	var webhookOldestPendingAge float64
+	err = tx.QueryRow(ctx, `
+		SELECT
+			count(*) FILTER (WHERE state='pending'),
+			count(*) FILTER (WHERE state='leased'),
+			count(*) FILTER (WHERE state='dead_letter'),
+			COALESCE(sum(GREATEST(attempt_count-1,0)),0),
+			COALESCE(max(extract(epoch FROM (now()-created_at))) FILTER (WHERE state='pending'),0)
+		FROM webhook_deliveries
+		WHERE tenant_id=$1::uuid
+	`, tenantID).Scan(
+		&webhookPending, &webhookLeased, &webhookDeadLetters,
+		&webhookRetries, &webhookOldestPendingAge,
+	)
+	if err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -793,6 +812,15 @@ func (s *PostgresStore) GetOperationalSummary(ctx context.Context, tenantID stri
 			"active_leases":activeLeases,
 			"expired_leases":expiredLeases,
 			"dead_letter_count":deadLetters,
+		},
+		"webhooks": map[string]any{
+			"queue": map[string]any{
+				"pending_depth": webhookPending,
+				"oldest_pending_age_seconds": roundMetric(webhookOldestPendingAge),
+				"leased": webhookLeased,
+				"dead_letter_count": webhookDeadLetters,
+			},
+			"retry_count": webhookRetries,
 		},
 		"workers": map[string]any{
 			"active": workersActive,
