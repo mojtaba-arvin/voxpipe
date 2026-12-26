@@ -26,6 +26,18 @@ class WorkflowLeaseLost(WorkflowError):
     code = "WORKFLOW_LEASE_LOST"
 
 
+class WorkflowCapacityExceeded(WorkflowError):
+    code = "WORKFLOW_CAPACITY_EXCEEDED"
+    retryable = True
+
+    def __init__(self, max_active_workflows_per_tenant: int) -> None:
+        self.max_active_workflows_per_tenant = max_active_workflows_per_tenant
+        self.retry_after_seconds = 1
+        super().__init__(
+            "tenant workflow admission limit reached; retry after active work completes"
+        )
+
+
 _FORBIDDEN_KEYS = {
     "audio", "audio_bytes", "transcript", "transcript_text", "raw_transcript",
     "raw_audio", "content", "raw_payload", "authorization", "access_token",
@@ -88,10 +100,19 @@ class WorkflowStepSpec:
 class PostgresWorkflowRepository:
     """Durable sequential step orchestration with RLS, retries, leases and approvals."""
 
-    def __init__(self, dsn: str) -> None:
+    def __init__(
+        self, dsn: str, *, max_active_workflows_per_tenant: int = 1000,
+    ) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
             raise ValueError("PostgreSQL DSN is required")
+        if (
+            not isinstance(max_active_workflows_per_tenant, int)
+            or isinstance(max_active_workflows_per_tenant, bool)
+            or not 1 <= max_active_workflows_per_tenant <= 100000
+        ):
+            raise ValueError("max_active_workflows_per_tenant must be between 1 and 100000")
         self._dsn = dsn
+        self.max_active_workflows_per_tenant = max_active_workflows_per_tenant
 
     def create_workflow(
         self, tenant_id: str, workflow_id: str, workflow_type: str, workflow_version: str,
@@ -116,6 +137,33 @@ class PostgresWorkflowRepository:
         from psycopg.types.json import Jsonb
 
         with self._tenant_connection(tenant) as connection:
+            # Serialize admission per tenant so concurrent schedulers cannot
+            # exceed the active-workflow budget. Idempotent replays remain
+            # readable even when the tenant is currently at capacity.
+            connection.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"voxpipe.workflow-admission:{tenant}",),
+            )
+            existing_idempotency = connection.execute(
+                """
+                SELECT 1 FROM workflow_runs
+                WHERE tenant_id=%s AND idempotency_key=%s
+                """,
+                (tenant, idempotency_key),
+            ).fetchone()
+            if existing_idempotency is None:
+                active_count = connection.execute(
+                    """
+                    SELECT count(*) AS active_count
+                    FROM workflow_runs
+                    WHERE tenant_id=%s
+                      AND state IN ('pending', 'running', 'waiting_approval')
+                    """,
+                    (tenant,),
+                ).fetchone()["active_count"]
+                if active_count >= self.max_active_workflows_per_tenant:
+                    raise WorkflowCapacityExceeded(self.max_active_workflows_per_tenant)
+
             inserted = connection.execute(
                 """
                 INSERT INTO workflow_runs
