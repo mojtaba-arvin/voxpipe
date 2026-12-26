@@ -26,8 +26,6 @@ const (
 	scopeOperationsRead       = "operations:read"
 	scopeOperationsAdmin      = "operations:admin"
 	scopeIngestionErase       = "ingestion:erase"
-	scopeWebhookRead          = "webhook:read"
-	scopeWebhookWrite         = "webhook:write"
 )
 
 var (
