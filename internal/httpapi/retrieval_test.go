@@ -22,7 +22,7 @@ type fakeHybridRetrieval struct {
 
 func (f *fakeHybridRetrieval) Search(_ context.Context, tenant string, request HybridSearchRequest) (map[string]any, error) {
 	f.tenant, f.search = tenant, request
-	return map[string]any{"model": "test-local", "model_version": "sha256:test", "generations": []any{}, "items": []any{}}, nil
+	return map[string]any{"model": "test-local", "model_version": "sha256:test", "retrieval_mode": "hybrid", "generations": []any{}, "items": []any{}}, nil
 }
 func (f *fakeHybridRetrieval) IndexTranscript(_ context.Context, tenant, transcript string, revision *int) (map[string]any, error) {
 	f.indexTenant, f.indexTranscript, f.indexRevision = tenant, transcript, revision
