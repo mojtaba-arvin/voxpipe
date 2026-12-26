@@ -36,6 +36,12 @@ Retry network failures and HTTP 408, 425, 429, 500, 502, 503 or 504 only when th
 
 Expose a stable SDK error type with HTTP status, server error code/message and a parsed Retry-After delay capped at 30 seconds. Preserve the server's status/code; do not turn authorization or validation failures into generic retryable errors. Error strings and logs must exclude credentials, secret material and request/response payloads.
 
+## Versioning and compatibility
+
+The `/v1` URL is the wire-compatibility boundary. OpenAPI `info.version` follows SemVer for contract revisions: patch clarifications, minor backward-compatible additions, and major breaking changes. Breaking changes to required request fields, response semantics, authentication scopes, the flat `{code,message}` error body, idempotency guarantees or cursor behavior require a new URL major version and migration guidance.
+
+The generated Go client ships with the VoxPipe repository, not as an independently versioned module. Consumers pin a repository tag or commit. Generated Go source may change for an additive wire-compatible API revision; release notes must identify those source-level changes. A separate SDK release train or another language SDK requires demonstrated external consumer demand and a new ADR.
+
 ## Shared conformance suite
 
 The language-neutral manifest under sdk/conformance is the compatibility contract for every supported SDK. It covers:

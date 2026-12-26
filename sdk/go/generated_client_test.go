@@ -3,6 +3,7 @@ package voxpipe_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -66,8 +67,13 @@ func TestGeneratedClientsUseSharedTransportAndConformanceFixtures(t *testing.T) 
 			if got := r.Header.Get("Idempotency-Key"); got != createFixture.IdempotencyKey {
 				t.Errorf("idempotency key = %q", got)
 			}
+			rawBody, err := io.ReadAll(r.Body)
+			if err != nil { t.Errorf("read create body: %v", err) }
+			var rawObject map[string]any
+			if err := json.Unmarshal(rawBody, &rawObject); err != nil { t.Errorf("decode raw create body: %v", err) }
+			if _, supplied := rawObject["tenant_id"]; supplied { t.Error("tenant identity must not be caller-supplied") }
 			var body ingestiongen.CreateIngestionRequest
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			if err := json.Unmarshal(rawBody, &body); err != nil {
 				t.Errorf("decode create body: %v", err)
 			}
 			if body.ExpectedSizeBytes != createFixture.Body.ExpectedSizeBytes || body.ExpectedSha256 != createFixture.Body.ExpectedSha256 || body.Source.Kind != createFixture.Body.Source.Kind {
