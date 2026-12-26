@@ -1459,8 +1459,10 @@ components:
           type: string
         model:
           type: string
+          description: Semantic model identifier in hybrid mode; postgresql-fts in lexical mode.
         model_version:
           type: string
+          description: Immutable semantic model revision in hybrid mode; 1.0.0 for lexical FTS.
         segment_id:
           type: string
           format: uuid
@@ -1620,7 +1622,7 @@ components:
               lexical_rank:
                 type: integer
               semantic_rank:
-                type: integer
+                type: [integer, 'null']
               evidence_reference:
                 $ref: '#/components/schemas/EvidenceReference'
     TranscriptIndexResponse:
