@@ -164,7 +164,7 @@ Authenticated endpoints expose delivery history and replay:
 - `GET /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}` (`webhook:read`)
 - `POST /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}/replay` (`webhook:write`)
 
-Operational summary metrics include pending depth, oldest pending age, active leases, retry count and terminal dead-letter count. These are aggregate-only and tenant-scoped.
+Operational summary metrics include pending depth, oldest pending age, active leases, retry count and terminal dead-letter count. These are aggregate-only and tenant-scoped. The opt-in process, configuration and Compose profile are documented in [Webhook delivery worker operations](../operations/webhook-delivery-worker.md).
 
 ## Polling fallback
 
@@ -172,6 +172,6 @@ Polling remains available over the tenant's sanitized audit-event stream and res
 
 ## Contract files
 
-- `contracts/openapi/webhooks.v1.yaml` — OpenAPI 3.1 subscription, polling and test endpoints.
+- `contracts/openapi/webhooks.v1.yaml` — OpenAPI 3.1 subscription, polling, delivery history, replay and test endpoints.
 - `contracts/schemas/webhook-event.v1.schema.json` — versioned event envelope.
 - `contracts/examples/webhook-event.valid.json` — canonical polling-event fixture.
