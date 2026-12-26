@@ -1,9 +1,9 @@
 """Versioned streaming session/chunk protocol and deterministic state machine."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from enum import StrEnum
-import re
 from threading import RLock
 from types import MappingProxyType
 from typing import Mapping, Protocol
