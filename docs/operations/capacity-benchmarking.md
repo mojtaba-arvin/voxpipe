@@ -17,7 +17,9 @@ This is repository-owned capacity evidence, not a production benchmark:
 
 The checked-in benchmarks/capacity/manifest.json is versioned and validated by manifest.schema.json. It defines a fixed seed, worker count, bounded global and per-tenant workflow budgets, four stage mixes, and three synthetic tenant profiles. noisy-neighbor receives four times the queued work of either steady tenant; all tenants have the same stage proportions.
 
-The benchmark rejects a manifest that exceeds either admission budget before it opens a database connection. Tenant-scoped work is claimed in a deterministic round-robin order. The fairness window measures each tenant's claim share while the queues are simultaneously backlogged; Jain's fairness index is reported alongside per-tenant p95 queue wait and maximum inter-claim gap.
+The workflow journal also enforces a real per-tenant active-workflow admission cap. The default is 1,000 pending, running or approval-waiting workflows per tenant; configure it with VOXPIPE_WORKFLOW_MAX_ACTIVE_PER_TENANT (1..100,000). Admission is serialized with a tenant-scoped PostgreSQL transaction advisory lock, idempotent replays remain available at capacity, and completed/failed/cancelled workflows release a slot. Overload raises the typed retryable WORKFLOW_CAPACITY_EXCEEDED error with a bounded retry-after hint. The benchmark manifest sets the cap explicitly so the noisy-neighbor profile cannot exceed it.
+
+The benchmark also rejects a manifest that exceeds either harness admission budget before it opens a database connection. Tenant-scoped work is claimed in a deterministic round-robin order. The fairness window measures each tenant's claim share while the queues are simultaneously backlogged; Jain's fairness index is reported alongside per-tenant p95 queue wait and maximum inter-claim gap.
 
 ## Run locally
 
