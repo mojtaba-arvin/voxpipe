@@ -15,6 +15,7 @@ from voxpipe.streaming.protocol import (
     StreamingSessionLimitExceeded,
     StreamingSessionNotFound,
     StreamingSessionRegistry,
+    negotiate_protocol_version,
 )
 
 SESSION = "00000000-0000-4000-8000-000000000001"
@@ -233,6 +234,13 @@ class StreamingProtocolTests(unittest.TestCase):
             outcomes = list(executor.map(create_one, range(8)))
         self.assertEqual(sum(outcomes), 2)
         self.assertEqual(registry.active_session_count(TENANT_A, now_ms=1001), 2)
+
+    def test_protocol_version_negotiation_fails_closed(self):
+        self.assertEqual(negotiate_protocol_version(["0.9.0", "1.0.0"]), "1.0.0")
+        with self.assertRaises(StreamingProtocolError):
+            negotiate_protocol_version(["0.9.0"])
+        with self.assertRaises(StreamingProtocolError):
+            negotiate_protocol_version([])
 
     def test_limits_are_bounded(self):
         with self.assertRaises(StreamingProtocolError):
