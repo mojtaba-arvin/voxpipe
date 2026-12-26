@@ -106,6 +106,37 @@ func TestWebhookCanonicalSignatureIsDeterministic(t *testing.T) {
 	}
 }
 
+func TestVerifyWebhookDeliveryRequiresStableDeliveryAndIdempotencyHeaders(t *testing.T) {
+	secret := "0123456789abcdef0123456789abcdef"
+	now := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
+	event := map[string]any{
+		"schema_version": "1.0.0",
+		"event_id": "11111111-1111-4111-8111-111111111111",
+		"delivery_id": "22222222-2222-4222-8222-222222222222",
+		"event_type": "ingestion.created",
+		"occurred_at": now.Format(time.RFC3339Nano),
+	}
+	timestamp := strconv.FormatInt(now.Unix(), 10)
+	signature, err := signWebhookEvent(event, secret, now.Unix())
+	if err != nil { t.Fatal(err) }
+	guard := &memoryWebhookReplayGuard{}
+	verify := func(deliveryHeader, idempotencyHeader string) error {
+		return VerifyWebhookDelivery(context.Background(), event, secret, timestamp, signature,
+			event["event_id"].(string), event["event_type"].(string), now, guard, deliveryHeader, idempotencyHeader)
+	}
+	if err := verify(event["delivery_id"].(string), event["delivery_id"].(string)); err != nil {
+		t.Fatalf("matching stable delivery and idempotency headers should pass: %v", err)
+	}
+	guard = &memoryWebhookReplayGuard{}
+	if err := verify(event["delivery_id"].(string), "99999999-9999-4999-8999-999999999999"); err != ErrWebhookSignature {
+		t.Fatalf("mismatched Idempotency-Key must be rejected, got %v", err)
+	}
+	guard = &memoryWebhookReplayGuard{}
+	if err := verify(event["delivery_id"].(string), ""); err != ErrWebhookSignature {
+		t.Fatalf("missing Idempotency-Key must be rejected for durable deliveries, got %v", err)
+	}
+}
+
 func TestVerifyWebhookDeliveryRejectsReplayAndStaleTimestamp(t *testing.T) {
 	now := time.Unix(1800000000, 0).UTC()
 	secret := strings.Repeat("s", 32)
