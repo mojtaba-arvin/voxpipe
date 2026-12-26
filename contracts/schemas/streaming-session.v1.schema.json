@@ -67,6 +67,18 @@
           "minimum": 1,
           "maximum": 100,
           "default": 4
+        },
+        "max_chunks_per_session": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 36000,
+          "default": 3600
+        },
+        "max_events_per_session": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "default": 10000
         }
       }
     }
