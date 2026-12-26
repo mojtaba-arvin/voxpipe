@@ -13,6 +13,7 @@ type WebhookDeliveryWorkerConfig struct {
 	WorkerID      string
 	PollInterval  time.Duration
 	LeaseDuration time.Duration
+	RetentionDays int
 }
 
 type WebhookDeliveryWorker struct {
@@ -22,6 +23,7 @@ type WebhookDeliveryWorker struct {
 	workerID      string
 	pollInterval  time.Duration
 	leaseDuration time.Duration
+	retentionDays int
 }
 
 func NewWebhookDeliveryWorker(store WebhookDeliveryStore, vault *WebhookSecretVault, sender WebhookSender, config WebhookDeliveryWorkerConfig) (*WebhookDeliveryWorker, error) {
@@ -50,9 +52,16 @@ func NewWebhookDeliveryWorker(store WebhookDeliveryStore, vault *WebhookSecretVa
 	if config.LeaseDuration < minWebhookDeliveryLease || config.LeaseDuration > maxWebhookDeliveryLease {
 		return nil, fmt.Errorf("webhook delivery lease duration is outside the allowed range")
 	}
+	if config.RetentionDays == 0 {
+		config.RetentionDays = 90
+	}
+	if config.RetentionDays < 1 || config.RetentionDays > 3650 {
+		return nil, fmt.Errorf("webhook delivery retention must be between 1 and 3650 days")
+	}
 	return &WebhookDeliveryWorker{
 		store: store, vault: vault, sender: sender, workerID: config.WorkerID,
 		pollInterval: config.PollInterval, leaseDuration: config.LeaseDuration,
+		retentionDays: config.RetentionDays,
 	}, nil
 }
 
@@ -73,12 +82,23 @@ func (w *WebhookDeliveryWorker) Run(ctx context.Context, tenantIDs []string) err
 		}
 		seen[tenantID] = struct{}{}
 	}
-	log.Printf("webhook delivery worker started worker_id=%s tenant_count=%d", w.workerID, len(tenantIDs))
+	log.Printf("webhook delivery worker started worker_id=%s tenant_count=%d retention_days=%d", w.workerID, len(tenantIDs), w.retentionDays)
+	lastPruned := make(map[string]time.Time, len(tenantIDs))
 	for {
 		didWork := false
 		for _, tenantID := range tenantIDs {
 			if ctx.Err() != nil {
 				return nil
+			}
+			if lastPruned[tenantID].IsZero() || time.Since(lastPruned[tenantID]) >= 24*time.Hour {
+				pruned, pruneErr := w.store.PruneWebhookDeliveries(ctx, tenantID, w.retentionDays, 1000)
+				if pruneErr != nil {
+					return fmt.Errorf("prune terminal webhook deliveries for tenant: %w", pruneErr)
+				}
+				if pruned > 0 {
+					log.Printf("webhook delivery retention pruned=%d retention_days=%d", pruned, w.retentionDays)
+				}
+				lastPruned[tenantID] = time.Now().UTC()
 			}
 			processed, err := w.RunOnce(ctx, tenantID)
 			if err != nil {
