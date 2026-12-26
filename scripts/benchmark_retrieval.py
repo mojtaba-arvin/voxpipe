@@ -200,7 +200,7 @@ def _build_fixture(admin_dsn: str, manifest: dict, tenant_id: str, namespace) ->
                     target_segment_id = segment_id
                 else:
                     segment_id = str(uuid5(namespace, f"segment:{query_id}:distractor:{index}"))
-                    text = fixture["distractor_text_template"].format(index=index)
+                    text = fixture["distractor_text_template"].format(index=index, query_id=query_id)
                     label = f"distractor:{query_id}:{index}"
                 start_ms, end_ms = index * 1000, (index + 1) * 1000
                 segment_rows.append((tenant_id, transcript_id, 1, segment_id, start_ms, end_ms, text, 0.99, None))
