@@ -86,7 +86,7 @@ func TestWebhookDeliveryWorkerPersistsSuccessAndRetryableFailure(t *testing.T) {
 		WorkerID: "66666666-6666-4666-8666-666666666666",
 		AttemptNumber: 1, MaxAttempts: 8, EndpointURL: "https://hooks.example.com",
 		KeyID: "whk_0123456789abcdef", SecretCiphertext: ciphertext, SecretNonce: nonce,
-		Event: WebhookEvent{SchemaVersion: "1.0.0", ID: "33333333-3333-4333-8333-333333333333", DeliveryID: "22222222-2222-4222-8222-222222222222", EventType: "ingestion.created", OccurredAt: time.Now().UTC()},
+		Event: WebhookEvent{SchemaVersion: "1.1.0", ID: "33333333-3333-4333-8333-333333333333", DeliveryID: "22222222-2222-4222-8222-222222222222", EventType: "ingestion.created", OccurredAt: time.Now().UTC()},
 	}
 	store := &fakeWebhookDeliveryStore{job: job}
 	sender := &fixedWebhookSender{status: 204}
