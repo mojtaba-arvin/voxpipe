@@ -38,6 +38,72 @@ class EmbeddingPort(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class EntityFilter:
+    """Versioned filters over the completed structured-intelligence entity claims."""
+
+    schema_version: str = "1.0.0"
+    entity_ids: tuple[str, ...] = ()
+    entity_types: tuple[str, ...] = ()
+    names: tuple[str, ...] = ()
+    aliases: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.schema_version != "1.0.0":
+            raise ValueError("unsupported entity_filter schema_version")
+        ids = self.entity_ids
+        if not isinstance(ids, tuple) or len(ids) > 50:
+            raise ValueError("entity_ids must be a tuple with at most 50 UUIDs")
+        canonical_ids = []
+        for value in ids:
+            try:
+                canonical_ids.append(str(UUID(value)))
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("entity_ids must contain UUIDs") from None
+        object.__setattr__(self, "entity_ids", tuple(canonical_ids))
+        for field_name, maximum in (("entity_types", 20), ("names", 20), ("aliases", 20)):
+            values = getattr(self, field_name)
+            if not isinstance(values, tuple) or len(values) > maximum:
+                raise ValueError(f"{field_name} must be a tuple with at most {maximum} values")
+            normalized = []
+            for value in values:
+                if not isinstance(value, str):
+                    raise ValueError(f"{field_name} values must be strings")
+                value = value.strip()
+                if not value or len(value) > 256 or any(ord(char) < 32 for char in value):
+                    raise ValueError(f"{field_name} values must be non-empty bounded text")
+                normalized.append(value)
+            if len(set(normalized)) != len(normalized):
+                raise ValueError(f"{field_name} values must be unique")
+            object.__setattr__(self, field_name, tuple(normalized))
+        if not (self.entity_ids or self.entity_types or self.names or self.aliases):
+            raise ValueError("entity_filter must contain at least one supported filter")
+
+    @classmethod
+    def from_mapping(cls, value: object) -> "EntityFilter":
+        if not isinstance(value, dict):
+            raise ValueError("entity_filter must be an object")
+        allowed = {"schema_version", "entity_ids", "entity_types", "names", "aliases"}
+        if set(value) - allowed or "schema_version" not in value:
+            raise ValueError("entity_filter contains unsupported or missing fields")
+        arrays = {}
+        for name in ("entity_ids", "entity_types", "names", "aliases"):
+            raw = value.get(name, [])
+            if not isinstance(raw, list):
+                raise ValueError(f"{name} must be an array")
+            arrays[name] = tuple(raw)
+        return cls(schema_version=value["schema_version"], **arrays)
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "schema_version": self.schema_version,
+            "entity_ids": list(self.entity_ids),
+            "entity_types": list(self.entity_types),
+            "names": list(self.names),
+            "aliases": list(self.aliases),
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class RetrievalFilters:
     """Authenticated tenant scope plus optional source/time/speaker/entity filters."""
 
@@ -50,6 +116,7 @@ class RetrievalFilters:
     start_ms: int | None = None
     end_ms: int | None = None
     entity_ids: tuple[str, ...] = ()
+    entity_filter: EntityFilter | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.tenant_id, str) or not self.tenant_id.strip():
@@ -79,11 +146,12 @@ class RetrievalFilters:
             raise ValueError("end_ms must be greater than start_ms")
         if not isinstance(self.entity_ids, tuple):
             raise ValueError("entity_ids must be a tuple")
-        for entity_id in self.entity_ids:
-            try:
-                UUID(entity_id)
-            except (ValueError, TypeError, AttributeError):
-                raise ValueError("entity_ids must contain UUIDs") from None
+        if self.entity_filter is not None and not isinstance(self.entity_filter, EntityFilter):
+            raise ValueError("entity_filter must be a versioned EntityFilter")
+        if self.entity_ids:
+            if self.entity_filter is not None:
+                raise ValueError("use entity_filter or legacy entity_ids, not both")
+            object.__setattr__(self, "entity_filter", EntityFilter(entity_ids=self.entity_ids))
 
 
 class SemanticSearchPort(Protocol):
