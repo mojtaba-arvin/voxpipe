@@ -8,7 +8,8 @@ import re
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from voxpipe.retrieval.runtime import LocalHybridRetrievalRuntime, RetrievalIndexNotReady
+from voxpipe.retrieval import EntityFilter
+from voxpipe.retrieval.runtime import LocalHybridRetrievalRuntime, RetrievalIndexNotReady, RetrievalNotConfigured
 
 MAX_BODY_BYTES = 64 * 1024
 
@@ -25,7 +26,7 @@ def _uuid(value: object, name: str) -> str:
 def _validate_search(payload: dict) -> dict:
     allowed = {
         "tenant_id", "query", "limit", "transcript_id", "asset_id", "revision",
-        "language", "speaker_id", "start_ms", "end_ms",
+        "language", "speaker_id", "start_ms", "end_ms", "entity_filter",
     }
     if set(payload) - allowed or not {"tenant_id", "query"}.issubset(payload):
         raise ValueError("search request contains unsupported or missing fields")
@@ -54,6 +55,8 @@ def _validate_search(payload: dict) -> dict:
             raise ValueError(f"{name} is outside the allowed range")
     if "start_ms" in result and "end_ms" in result and result["end_ms"] <= result["start_ms"]:
         raise ValueError("end_ms must be greater than start_ms")
+    if "entity_filter" in payload:
+        result["entity_filter"] = EntityFilter.from_mapping(payload["entity_filter"]).as_dict()
     return result
 
 
@@ -76,20 +79,22 @@ def _validate_index(payload: dict) -> dict:
 def build_runtime():
     model = os.environ.get("VOXPIPE_EMBEDDING_MODEL", "").strip()
     version = os.environ.get("VOXPIPE_EMBEDDING_MODEL_VERSION", "").strip()
-    if not model and not version:
-        return None
-    if not model or not version:
+    if bool(model) != bool(version):
         raise SystemExit("embedding model and immutable model version must be configured together")
+    dsn = os.environ.get("VOXPIPE_RETRIEVAL_DATABASE_DSN", "").strip()
+    token = os.environ.get("VOXPIPE_RETRIEVAL_INTERNAL_TOKEN", "").strip()
+    if not dsn or len(token) < 32:
+        if not model:
+            return None
+        raise SystemExit("retrieval database DSN and a 32-character internal token are required")
+    if not model:
+        return LocalHybridRetrievalRuntime(database_dsn=dsn)
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", version):
         raise SystemExit("embedding model version must be sha256:<64 lowercase hex characters>")
     model_path = os.environ.get("VOXPIPE_EMBEDDING_MODEL_PATH", "").strip()
     dimensions = os.environ.get("VOXPIPE_EMBEDDING_DIMENSIONS", "").strip()
     if not model_path or not os.path.isabs(model_path) or dimensions != "384":
         raise SystemExit("an absolute VOXPIPE_EMBEDDING_MODEL_PATH and VOXPIPE_EMBEDDING_DIMENSIONS=384 are required")
-    dsn = os.environ.get("VOXPIPE_RETRIEVAL_DATABASE_DSN", "").strip()
-    token = os.environ.get("VOXPIPE_RETRIEVAL_INTERNAL_TOKEN", "").strip()
-    if not dsn or len(token) < 32:
-        raise SystemExit("retrieval database DSN and a 32-character internal token are required")
     return LocalHybridRetrievalRuntime(
         database_dsn=dsn,
         model_path=model_path,
@@ -157,6 +162,8 @@ class RetrievalHandler(BaseHTTPRequestHandler):
             self._respond(404, {"code": "TRANSCRIPT_NOT_FOUND"})
         except RetrievalIndexNotReady:
             self._respond(503, {"code": "RETRIEVAL_INDEX_NOT_READY"})
+        except RetrievalNotConfigured:
+            self._respond(503, {"code": "RETRIEVAL_NOT_CONFIGURED"})
         except Exception:
             self._respond(500, {"code": "RETRIEVAL_SERVICE_ERROR"})
 
