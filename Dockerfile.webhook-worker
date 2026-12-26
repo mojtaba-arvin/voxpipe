@@ -7,6 +7,7 @@ COPY internal ./internal
 RUN GOGC=off GOMAXPROCS=1 CGO_ENABLED=0 go build -p 1 -trimpath -ldflags="-s -w" -o /out/voxpipe-webhook-worker ./cmd/voxpipe-webhook-worker
 
 FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
+# Keep the Bookworm security snapshot current for the libexpat fixes in Debian 12.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && printf '%s\n' \
@@ -18,7 +19,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        'Check-Valid-Until: no' \
        '' \
        'Types: deb' \
-       'URIs: https://snapshot.debian.org/archive/debian-security/20261217T000000Z/' \
+       'URIs: https://snapshot.debian.org/archive/debian-security/20261220T000000Z/' \
        'Suites: bookworm-security' \
        'Components: main' \
        'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
@@ -26,6 +27,9 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        > /etc/apt/sources.list.d/debian.sources \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
+    && if dpkg-query -W -f='${Status}' libexpat1 2>/dev/null | grep -q '^install ok installed$'; then \
+         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libexpat1)" ge '2.5.0-1+deb12u6'; \
+       fi \
     && for package in libc-bin libc6; do \
          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.36-9+deb12u15'; \
        done \
