@@ -299,9 +299,10 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
                 "segment_id": segment_id, "start_ms": start_ms, "end_ms": end_ms,
                 "quote": quote, "start_char": 0, "end_char": len(quote),
             }
+        document_id = str(uuid4())
         result = {
             "schema_version": "1.0.0",
-            "document_id": str(uuid4()), "asset_id": self.asset,
+            "document_id": document_id, "asset_id": self.asset,
             "transcript_id": self.transcript, "transcript_revision": 1,
             "provenance": {
                 "provider": "test-provider", "model": "test-model",
@@ -324,7 +325,7 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
                        tenant_id,extraction_id,document_id,asset_id,transcript_id,
                        transcript_revision,idempotency_key,result)
                    VALUES (%s,%s,%s,%s,%s,1,%s,%s)""",
-                (self.tenant, str(uuid4()), str(uuid4()), self.asset, self.transcript,
+                (self.tenant, str(uuid4()), document_id, self.asset, self.transcript,
                  "entity-filter-" + str(uuid4()), Jsonb(result)),
             )
         by_id = self.adapter.search_similar(
