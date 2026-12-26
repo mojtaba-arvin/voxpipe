@@ -2,8 +2,8 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
 	"errors"
 	"fmt"
 	"os"
@@ -14,11 +14,15 @@ import (
 
 func TestPostgresStoreEnforcesTenantStagingAndRateQuotas(t *testing.T) {
 	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
-	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	store, err := NewPostgresStore(ctx, dsn)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 
 	makeSession := func(tenantID, key string, size int64) map[string]any {
@@ -48,17 +52,27 @@ func TestPostgresStoreEnforcesTenantStagingAndRateQuotas(t *testing.T) {
 	uploadA := makeSession(uploadTenant, "quota-concurrent-first-0001", 1)
 	uploadB := makeSession(uploadTenant, "quota-concurrent-second-0001", 1)
 	for _, candidate := range []map[string]any{uploadA, uploadB} {
-		if _, _, err := store.CreateSession(ctx, uploadTenant, candidate["idempotency_key"].(string), candidate, uploadLimits); err != nil { t.Fatalf("create upload reservation: %v", err) }
+		if _, _, err := store.CreateSession(ctx, uploadTenant, candidate["idempotency_key"].(string), candidate, uploadLimits); err != nil {
+			t.Fatalf("create upload reservation: %v", err)
+		}
 		updated := cloneMap(candidate)
 		updated["state"] = "receiving"
 		updated["updated_at"] = time.Now().UTC().Format(time.RFC3339Nano)
-		if err := store.UpdateSession(ctx, uploadTenant, candidate["session_id"].(string), "created", updated); err != nil { t.Fatalf("mark upload receiving: %v", err) }
+		if err := store.UpdateSession(ctx, uploadTenant, candidate["session_id"].(string), "created", updated); err != nil {
+			t.Fatalf("mark upload receiving: %v", err)
+		}
 	}
 	owner, _ := newUUID()
-	if err := store.BeginUpload(ctx, uploadTenant, uploadA["session_id"].(string), owner, 30, 1); err != nil { t.Fatalf("first upload should be admitted: %v", err) }
+	if err := store.BeginUpload(ctx, uploadTenant, uploadA["session_id"].(string), owner, 30, 1); err != nil {
+		t.Fatalf("first upload should be admitted: %v", err)
+	}
 	ownerB, _ := newUUID()
-	if err := store.BeginUpload(ctx, uploadTenant, uploadB["session_id"].(string), ownerB, 30, 1); err != ErrQuotaExceeded { t.Fatalf("second upload must exceed concurrent quota, got %v", err) }
-	if err := store.EndUpload(ctx, uploadTenant, uploadA["session_id"].(string), owner, "succeeded", ""); err != nil { t.Fatal(err) }
+	if err := store.BeginUpload(ctx, uploadTenant, uploadB["session_id"].(string), ownerB, 30, 1); err != ErrQuotaExceeded {
+		t.Fatalf("second upload must exceed concurrent quota, got %v", err)
+	}
+	if err := store.EndUpload(ctx, uploadTenant, uploadA["session_id"].(string), owner, "succeeded", ""); err != nil {
+		t.Fatal(err)
+	}
 
 	rateTenant, _ := newUUID()
 	rateLimits := TenantLimits{MaxConcurrentUploads: 2, MaxStagedBytes: 1024, MaxIngestionsPerMinute: 1}
@@ -397,11 +411,15 @@ func TestPostgresStoreResolvesImmutableEvidenceWithinTenantAndErasureBoundary(t 
 
 func TestPostgresStoreSearchesTranscriptSegmentsWithinTenant(t *testing.T) {
 	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
-	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	store, err := NewPostgresStore(ctx, dsn)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 
 	tenantID, _ := newUUID()
@@ -412,30 +430,44 @@ func TestPostgresStoreSearchesTranscriptSegmentsWithinTenant(t *testing.T) {
 	speakerID, _ := newUUID()
 	now := time.Now().UTC()
 	tx, err := store.beginTenant(ctx, tenantID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, "INSERT INTO audio_assets (asset_id, tenant_id, payload, updated_at) VALUES ($1,$2,$3::jsonb,$4)",
 		assetID, tenantID, `{"asset_id":"`+assetID+`","source":{"kind":"test"}}`, now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO transcripts
 		(tenant_id, transcript_id, asset_id, revision, language, text, provider, model, audio_sha256, generated_at)
 		VALUES ($1,$2,$3,1,'fa','جلسه فروش فردا','faster-whisper','small',$4,$5)`,
 		tenantID, transcriptID, assetID, strings.Repeat("a", 64), now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, "INSERT INTO transcript_speakers (tenant_id,transcript_id,revision,speaker_id,label) VALUES ($1,$2,1,$3,'speaker_1')",
 		tenantID, transcriptID, speakerID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO transcript_segments
 		(tenant_id,transcript_id,revision,segment_id,start_ms,end_ms,text,speaker_id)
 		VALUES ($1,$2,1,$3,1200,2400,'جلسه فروش فردا',$4)`,
 		tenantID, transcriptID, segmentID, speakerID)
-	if err != nil { t.Fatal(err) }
-	if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	items, err := store.SearchTranscriptSegments(ctx, tenantID, "جلسه فروش", TranscriptSearchFilters{
 		AssetID: &assetID, Language: stringPointer("fa"), SpeakerID: &speakerID,
 		StartMS: int64Pointer(1000), EndMS: int64Pointer(3000),
 	}, 10, 0)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(items) != 1 || items[0]["transcript_id"] != transcriptID || items[0]["text"] != "جلسه فروش فردا" {
 		t.Fatalf("unexpected transcript search result: %#v", items)
 	}
@@ -455,11 +487,15 @@ func int64Pointer(value int64) *int64 { return &value }
 
 func TestPostgresStoreUploadLifecycle(t *testing.T) {
 	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
-	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	store, err := NewPostgresStore(ctx, dsn)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 
 	tenantID, err := newUUID(); if err != nil { t.Fatal(err) }
@@ -487,24 +523,36 @@ func TestPostgresStoreUploadLifecycle(t *testing.T) {
 		"expires_at":time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano),
 	}
 	created, inserted, err := store.CreateSession(ctx,tenantID,session["idempotency_key"].(string),session,TenantLimits{})
-	if err != nil { t.Fatal(err) }
-	if !inserted || created["session_id"]!=sessionID { t.Fatalf("unexpected create result: %#v",created) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inserted || created["session_id"]!=sessionID {
+		t.Fatalf("unexpected create result: %#v",created)
+	}
 	duplicate, wasInserted, err := store.CreateSession(ctx, tenantID, session["idempotency_key"].(string), session, TenantLimits{})
 	if err != nil || wasInserted || duplicate["session_id"] != sessionID {
 		t.Fatalf("idempotent create failed: inserted=%v duplicate=%#v err=%v", wasInserted, duplicate, err)
 	}
 	otherTenant, err := newUUID()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.GetSession(ctx, otherTenant, sessionID); err != ErrNotFound {
 		t.Fatalf("cross-tenant session lookup should be hidden, got %v", err)
 	}
 	receiving := cloneMap(created)
 	receiving["state"]="receiving"
 	receiving["updated_at"]=time.Now().UTC().Format(time.RFC3339Nano)
-	if err:=store.UpdateSession(ctx,tenantID,sessionID,"created",receiving); err!=nil { t.Fatal(err) }
+	if err:=store.UpdateSession(ctx,tenantID,sessionID,"created",receiving); err!=nil {
+		t.Fatal(err)
+	}
 	ownerID, err := newUUID()
-	if err != nil { t.Fatal(err) }
-	if err := store.BeginUpload(ctx, tenantID, sessionID, ownerID, 30, 1); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.BeginUpload(ctx, tenantID, sessionID, ownerID, 30, 1); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.BeginUpload(ctx, tenantID, sessionID, "33333333-3333-4333-8333-333333333333", 30, 1); err != ErrConflict {
 		t.Fatalf("concurrent upload lease should conflict, got %v", err)
 	}
@@ -514,13 +562,21 @@ func TestPostgresStoreUploadLifecycle(t *testing.T) {
 	if _,err:=store.FinalizeSession(ctx,tenantID,sessionID,jobID,3,finalizing); err!=ErrConflict {
 		t.Fatalf("finalization must be fenced by active upload lease, got %v",err)
 	}
-	if err := store.EndUpload(ctx, tenantID, sessionID, ownerID, "succeeded", ""); err != nil { t.Fatal(err) }
+	if err := store.EndUpload(ctx, tenantID, sessionID, ownerID, "succeeded", ""); err != nil {
+		t.Fatal(err)
+	}
 	job,err:=store.FinalizeSession(ctx,tenantID,sessionID,jobID,3,finalizing)
-	if err!=nil { t.Fatal(err) }
-	if job["state"]!="pending" { t.Fatalf("expected pending job: %#v",job) }
+	if err!=nil {
+		t.Fatal(err)
+	}
+	if job["state"]!="pending" {
+		t.Fatalf("expected pending job: %#v",job)
+	}
 	if err := store.RecordAuditEvent(ctx, tenantID, sessionID, "", "test.event", "succeeded", "", map[string]any{"source":"test"}); err != nil { t.Fatal(err) }
 	missingAssetID, err := newUUID()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.GetAsset(ctx, tenantID, missingAssetID); err != ErrNotFound {
 		t.Fatalf("missing asset lookup should be tenant-scoped not-found, got %v", err)
 	}
@@ -533,21 +589,33 @@ func TestPostgresStoreUploadLifecycle(t *testing.T) {
 		t.Fatalf("cross-tenant metadata search should return no results: %#v %v", otherMatches, err)
 	}
 	status,storedJob,err:=store.GetStatus(ctx,tenantID,sessionID)
-	if err!=nil { t.Fatal(err) }
-	if status["state"]!="finalizing" || storedJob["job_id"]!=jobID { t.Fatalf("unexpected status: %#v %#v",status,storedJob) }
-	if priorState,err:=store.Cancel(ctx,tenantID,sessionID); err!=nil || priorState!="finalizing" { t.Fatalf("cancel failed: prior_state=%q err=%v",priorState,err) }
+	if err!=nil {
+		t.Fatal(err)
+	}
+	if status["state"]!="finalizing" || storedJob["job_id"]!=jobID {
+		t.Fatalf("unexpected status: %#v %#v",status,storedJob)
+	}
+	if priorState,err:=store.Cancel(ctx,tenantID,sessionID); err!=nil || priorState!="finalizing" {
+		t.Fatalf("cancel failed: prior_state=%q err=%v",priorState,err)
+	}
 	cancelled,err:=store.GetSession(ctx,tenantID,sessionID)
-	if err!=nil || cancelled["state"]!="cancelled" { t.Fatalf("session was not cancelled: %#v %v",cancelled,err) }
+	if err!=nil || cancelled["state"]!="cancelled" {
+		t.Fatalf("session was not cancelled: %#v %v",cancelled,err)
+	}
 }
 
 
 func TestPostgresStoreOperationalSummaryIsTenantScopedAndAggregateOnly(t *testing.T) {
 	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
-	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	store, err := NewPostgresStore(ctx, dsn)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 	tenant, err := newUUID(); if err != nil { t.Fatal(err) }
 	otherTenant, err := newUUID(); if err != nil { t.Fatal(err) }
@@ -560,7 +628,9 @@ func TestPostgresStoreOperationalSummaryIsTenantScopedAndAggregateOnly(t *testin
 		defer tx.Rollback(ctx)
 		_, err = tx.Exec(ctx, "INSERT INTO ingestion_sessions (session_id,tenant_id,idempotency_key,state,payload,updated_at) VALUES ($1::uuid,$2::uuid,$3,$4,'{}'::jsonb,now()-interval '1 hour')",
 			sessionID,tenantID,"ops-summary-"+jobID,"queued")
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		var leaseOwner any
 		var leaseExpiry any
 		if lease {
@@ -568,11 +638,17 @@ func TestPostgresStoreOperationalSummaryIsTenantScopedAndAggregateOnly(t *testin
 			leaseOwner, leaseExpiry = owner, time.Now().UTC().Add(time.Hour)
 		}
 		var startedAt any
-		if started { startedAt = time.Now().UTC().Add(-10*time.Minute) }
+		if started {
+			startedAt = time.Now().UTC().Add(-10*time.Minute)
+		}
 		_, err = tx.Exec(ctx, "INSERT INTO ingestion_jobs (job_id,tenant_id,session_id,state,attempts,max_attempts,lease_owner,lease_expires_at,last_error_code,started_at,created_at,updated_at) VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,5,$6,$7,$8,$9,now()-interval '2 hours',now()-interval '5 minutes')",
 			jobID,tenantID,sessionID,state,attempts,leaseOwner,leaseExpiry,nullIfEmpty(lastError),startedAt)
-		if err != nil { t.Fatal(err) }
-		if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 	insert(tenant,"pending",0,"",false,false)
 	insert(tenant,"leased",1,"",true,true)
@@ -587,10 +663,16 @@ func TestPostgresStoreOperationalSummaryIsTenantScopedAndAggregateOnly(t *testin
 		defer tx.Rollback(ctx)
 		statement := "INSERT INTO ingestion_worker_heartbeats (tenant_id,worker_id,state,started_at,heartbeat_at,last_job_started_at,stopped_at,updated_at) VALUES ($1::uuid,$2::uuid,$3,now()-interval '1 hour',now()-$4::interval,CASE WHEN $5::boolean THEN now()-$6::interval ELSE NULL END,CASE WHEN $3='stopped' THEN now() ELSE NULL END,now())"
 		jobAgeValue := jobAge
-		if jobAgeValue == "" { jobAgeValue = "0 seconds" }
+		if jobAgeValue == "" {
+			jobAgeValue = "0 seconds"
+		}
 		_, err = tx.Exec(ctx, statement, tenantID, workerID, state, heartbeatAge, jobAge != "", jobAgeValue)
-		if err != nil { t.Fatal(err) }
-		if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
 		return workerID
 	}
 	workerIdleID := insertWorker(tenant,"idle","0 seconds","")
@@ -600,7 +682,9 @@ func TestPostgresStoreOperationalSummaryIsTenantScopedAndAggregateOnly(t *testin
 	insertWorker(otherTenant,"idle","0 seconds","")
 
 	summary, err := store.GetOperationalSummary(ctx,tenant,24)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ingestions := summary["ingestions"].(map[string]any)
 	jobs := summary["jobs"].(map[string]any)
 	queue := summary["queue"].(map[string]any)
@@ -626,10 +710,16 @@ func TestPostgresStoreOperationalSummaryIsTenantScopedAndAggregateOnly(t *testin
 		strings.Contains(fmt.Sprintf("%#v", summary), workerStaleBusyID) {
 		t.Fatal("worker identifiers must not be returned in aggregate summary")
 	}
-	if _, exists := jobs["last_error_code"]; exists { t.Fatal("raw error codes must not be returned") }
-	if _, exists := summary["tenant_id"]; exists { t.Fatal("tenant identity must not be echoed") }
+	if _, exists := jobs["last_error_code"]; exists {
+		t.Fatal("raw error codes must not be returned")
+	}
+	if _, exists := summary["tenant_id"]; exists {
+		t.Fatal("tenant identity must not be echoed")
+	}
 	other, err := store.GetOperationalSummary(ctx,otherTenant,24)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if other["jobs"].(map[string]any)["total"] != int64(1) {
 		t.Fatalf("cross-tenant aggregate leaked rows: %#v",other)
 	}
@@ -642,29 +732,41 @@ func TestPostgresStoreOperationalSummaryIsTenantScopedAndAggregateOnly(t *testin
 }
 
 func nullIfEmpty(value string) any {
-	if value == "" { return nil }
+	if value == "" {
+		return nil
+	}
 	return value
 }
 
 func TestPostgresStoreReadinessChecksCoreSchema(t *testing.T) {
 	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
-	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	store, err := NewPostgresStore(ctx, dsn)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
-	if err := store.Ready(ctx); err != nil { t.Fatalf("migrated PostgreSQL application role should be ready: %v", err) }
+	if err := store.Ready(ctx); err != nil {
+		t.Fatalf("migrated PostgreSQL application role should be ready: %v", err)
+	}
 }
 
 
 func TestPostgresStoreRetrievesLatestAndPinnedTranscriptResults(t *testing.T) {
 	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
-	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	store, err := NewPostgresStore(ctx, dsn)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 
 	tenantID, _ := newUUID()
@@ -675,34 +777,50 @@ func TestPostgresStoreRetrievesLatestAndPinnedTranscriptResults(t *testing.T) {
 	segmentID, _ := newUUID()
 	now := time.Now().UTC()
 	tx, err := store.beginTenant(ctx, tenantID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, "INSERT INTO audio_assets (asset_id,tenant_id,payload,updated_at) VALUES ($1,$2,$3::jsonb,$4)",
 		assetID, tenantID, `{"asset_id":"`+assetID+`","source":{"kind":"test"}}`, now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	for revision, text := range map[int]string{1: "", 2: "new immutable transcript"} {
 		_, err = tx.Exec(ctx, `INSERT INTO transcripts
 			(tenant_id,transcript_id,asset_id,revision,language,text,provider,model,audio_sha256,generated_at)
 			VALUES ($1,$2,$3,$4,'fa-IR',$5,'fixture-provider','fixture-model',$6,$7)`,
 			tenantID, transcriptID, assetID, revision, text, strings.Repeat("a", 64), now.Add(time.Duration(revision)*time.Second))
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO transcript_speakers
 		(tenant_id,transcript_id,revision,speaker_id,label,confidence)
 		VALUES ($1,$2,2,$3,'speaker_1',0.99)`, tenantID, transcriptID, speakerID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO transcript_segments
 		(tenant_id,transcript_id,revision,segment_id,start_ms,end_ms,text,speaker_id,confidence)
 		VALUES ($1,$2,2,$3,0,1200,'new immutable transcript',$4,0.98)`,
 		tenantID, transcriptID, segmentID, speakerID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO transcript_words
 		(tenant_id,transcript_id,revision,segment_id,word_index,start_ms,end_ms,text,confidence)
 		VALUES ($1,$2,2,$3,0,0,500,'new',0.97)`, tenantID, transcriptID, segmentID)
-	if err != nil { t.Fatal(err) }
-	if err = tx.Commit(ctx); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	latest, err := store.GetTranscriptByAsset(ctx, tenantID, assetID, nil, nil, 100, 0)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if latest["revision"] != 2 || latest["text"] != "new immutable transcript" {
 		t.Fatalf("latest immutable revision was not selected: %#v", latest)
 	}
@@ -722,14 +840,18 @@ func TestPostgresStoreRetrievesLatestAndPinnedTranscriptResults(t *testing.T) {
 	}
 
 	laterPage, err := store.GetTranscriptByAsset(ctx, tenantID, assetID, nil, nil, 1, 1)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, exposed := laterPage["text"]; exposed {
 		t.Fatal("full transcript text must not be repeated on subsequent result pages")
 	}
 
 	firstRevision := 1
 	empty, err := store.GetTranscriptByAsset(ctx, tenantID, assetID, &transcriptID, &firstRevision, 100, 0)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if empty["revision"] != 1 || empty["text"] != "" || len(empty["segments"].([]map[string]any)) != 0 {
 		t.Fatalf("empty immutable transcript revision was not preserved: %#v", empty)
 	}
@@ -923,30 +1045,40 @@ func TestPostgresStoreRequestsIdempotentTenantErasure(t *testing.T) {
 	// Local erasure removes the audio asset row, but the provider-retention event
 	// is deliberately durable and remains the anchor for a provider-only hold.
 	deleteAssetTx, err := store.beginTenant(ctx, tenantID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err = deleteAssetTx.Exec(ctx, "DELETE FROM audio_assets WHERE tenant_id=$1::uuid AND asset_id=$2::uuid", tenantID, assetID); err != nil {
 		deleteAssetTx.Rollback(ctx)
 		t.Fatalf("simulate completed local asset deletion: %v", err)
 	}
-	if err := deleteAssetTx.Commit(ctx); err != nil { t.Fatal(err) }
+	if err := deleteAssetTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	operatorRef := strings.Repeat("b", 64)
 	reviewAfter := time.Now().UTC().Add(24 * time.Hour)
 	registerProviderHold := func(scopeType, scopeID string, categories []string) string {
 		t.Helper()
 		holdID, err := newUUID()
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		_, err = store.CreateLegalHold(ctx, tenantID, holdID, operatorRef, LegalHoldInput{
 			ScopeType: scopeType, ScopeID: scopeID, DataCategories: categories,
 			ReasonReference: "provider-only-retention-matter", ReviewAfter: reviewAfter,
 		})
-		if err != nil { t.Fatalf("register %s provider-data hold: %v", scopeType, err) }
+		if err != nil {
+			t.Fatalf("register %s provider-data hold: %v", scopeType, err)
+		}
 		return holdID
 	}
 	assertProviderHold := func(expected string) {
 		t.Helper()
 		current, err := store.GetErasure(ctx, tenantID, erasureID)
-		if err != nil { t.Fatalf("read erasure after provider hold %q: %v", expected, err) }
+		if err != nil {
+			t.Fatalf("read erasure after provider hold %q: %v", expected, err)
+		}
 		currentHold, ok := current["legal_hold"].(map[string]any)
 		if !ok || currentHold["state"] != "not_required" || currentHold["provider_state"] != expected {
 			t.Fatalf("local/provider hold states must remain separate; expected provider=%s: %#v", expected, current["legal_hold"])
@@ -1158,7 +1290,9 @@ func TestPostgresEvidenceExcerptReadGuardBlocksErasureAndEnforcesTenantBudget(t 
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	store, err := NewPostgresStore(ctx, dsn)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 
 	tenantID, _ := newUUID()
@@ -1187,27 +1321,47 @@ func TestPostgresEvidenceExcerptReadGuardBlocksErasureAndEnforcesTenantBudget(t 
 		"updated_at": now.Format(time.RFC3339Nano),
 	}
 	assetJSON, err := json.Marshal(asset)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	sessionJSON, err := json.Marshal(map[string]any{
 		"session_id": sessionID, "asset_id": assetID, "tenant_id": tenantID, "state": "completed",
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	tx, err := store.beginTenant(ctx, tenantID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, "INSERT INTO audio_assets (asset_id, tenant_id, payload, updated_at) VALUES ($1,$2,$3::jsonb,$4)", assetID, tenantID, assetJSON, now)
-	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, "INSERT INTO ingestion_sessions (session_id, tenant_id, idempotency_key, state, payload, updated_at) VALUES ($1,$2,$3,'completed',$4::jsonb,$5)", sessionID, tenantID, "excerpt-read-session-0001", sessionJSON, now)
-	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO transcripts
 		(tenant_id, transcript_id, asset_id, revision, language, text, provider, model, audio_sha256, generated_at)
 		VALUES ($1,$2,$3,1,'en','hello','test','test-model',$4,$5)`, tenantID, transcriptID, assetID, digest, now)
-	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO transcript_segments
 		(tenant_id, transcript_id, revision, segment_id, start_ms, end_ms, text)
 		VALUES ($1,$2,1,$3,100,600,'hello')`, tenantID, transcriptID, segmentID)
-	if err != nil { _ = tx.Rollback(ctx); t.Fatal(err) }
-	if err := tx.Commit(ctx); err != nil { t.Fatal(err) }
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := store.ReserveEvidenceExcerptBudget(ctx, tenantID, 1); err != nil {
 		t.Fatalf("first tenant excerpt request should be admitted: %v", err)
@@ -1225,7 +1379,9 @@ func TestPostgresEvidenceExcerptReadGuardBlocksErasureAndEnforcesTenantBudget(t 
 		SegmentID: segmentID, StartChar: 0, EndChar: 5, Quote: "hello",
 	}
 	readGuard, err := store.AcquireEvidenceReadGuard(ctx, tenantID, reference)
-	if err != nil { t.Fatalf("acquire excerpt read guard: %v", err) }
+	if err != nil {
+		t.Fatalf("acquire excerpt read guard: %v", err)
+	}
 	if readGuard.Object.ObjectKey != "tenant/"+tenantID+"/assets/"+assetID+"/source" ||
 		readGuard.Object.SizeBytes != 100 || readGuard.Object.SHA256 != digest {
 		_ = readGuard.Close()
@@ -1247,10 +1403,14 @@ func TestPostgresEvidenceExcerptReadGuardBlocksErasureAndEnforcesTenantBudget(t 
 		t.Fatalf("erasure request completed while excerpt read guard was held: %v", requestErr)
 	case <-time.After(200 * time.Millisecond):
 	}
-	if err := readGuard.Close(); err != nil { t.Fatalf("release excerpt read guard: %v", err) }
+	if err := readGuard.Close(); err != nil {
+		t.Fatalf("release excerpt read guard: %v", err)
+	}
 	select {
 	case requestErr := <-erasureDone:
-		if requestErr != nil { t.Fatalf("erasure request should resume after excerpt read: %v", requestErr) }
+		if requestErr != nil {
+			t.Fatalf("erasure request should resume after excerpt read: %v", requestErr)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("erasure request did not resume after excerpt read guard released")
 	}
@@ -1262,27 +1422,45 @@ func TestPostgresEvidenceExcerptReadGuardBlocksErasureAndEnforcesTenantBudget(t 
 
 func TestPostgresWebhookSubscriptionsAreTenantScopedAndAuditable(t *testing.T) {
 	dsn := os.Getenv("VOXPIPE_TEST_POSTGRES_APP_DSN")
-	if dsn == "" { t.Skip("PostgreSQL application DSN is not configured") }
+	if dsn == "" {
+		t.Skip("PostgreSQL application DSN is not configured")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	store, err := NewPostgresStore(ctx, dsn)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 
 	tenantA, err := newUUID()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	tenantB, err := newUUID()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	subscriptionID, err := newUUID()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	keyID, err := newWebhookKeyID()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	vault, err := NewWebhookSecretVault([]byte(strings.Repeat("k", 32)))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	secret, err := newWebhookSecret()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ciphertext, nonce, err := vault.Encrypt(secret)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	subscription := WebhookSubscription{
 		ID: subscriptionID, EndpointURL: "https://hooks.example.com/events",
 		EventTypes: []string{"ingestion.created"}, Enabled: true,
@@ -1292,12 +1470,16 @@ func TestPostgresWebhookSubscriptionsAreTenantScopedAndAuditable(t *testing.T) {
 		t.Fatalf("create tenant A subscription: %v", err)
 	}
 	listedA, err := store.ListWebhookSubscriptions(ctx, tenantA)
-	if err != nil || len(listedA) != 1 { t.Fatalf("tenant A list: %#v, %v", listedA, err) }
+	if err != nil || len(listedA) != 1 {
+		t.Fatalf("tenant A list: %#v, %v", listedA, err)
+	}
 	if len(listedA[0].SecretCiphertext) != 0 || len(listedA[0].SecretNonce) != 0 {
 		t.Fatal("subscription list must not return encrypted secret material")
 	}
 	listedB, err := store.ListWebhookSubscriptions(ctx, tenantB)
-	if err != nil || len(listedB) != 0 { t.Fatalf("tenant B must not see tenant A subscription: %#v, %v", listedB, err) }
+	if err != nil || len(listedB) != 0 {
+		t.Fatalf("tenant B must not see tenant A subscription: %#v, %v", listedB, err)
+	}
 	if _, err := store.GetWebhookSubscription(ctx, tenantB, subscriptionID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cross-tenant subscription read should be not found, got %v", err)
 	}
@@ -1310,31 +1492,53 @@ func TestPostgresWebhookSubscriptionsAreTenantScopedAndAuditable(t *testing.T) {
 		"result_state": "other-tenant",
 	}); err != nil { t.Fatalf("record tenant B event: %v", err) }
 	eventsA, err := store.ListTenantEvents(ctx, tenantA, []string{"ingestion.created"}, since, "", 10)
-	if err != nil || len(eventsA) != 1 { t.Fatalf("tenant A events: %#v, %v", eventsA, err) }
+	if err != nil || len(eventsA) != 1 {
+		t.Fatalf("tenant A events: %#v, %v", eventsA, err)
+	}
 	if eventsA[0].SchemaVersion != webhookEventSchemaVersion || eventsA[0].Metadata["result_state"] != "ready" {
 		t.Fatalf("unexpected tenant A event envelope: %#v", eventsA[0])
 	}
-	if _, leaked := eventsA[0].Metadata["source_text"]; leaked { t.Fatal("private transcript metadata leaked into webhook polling") }
+	if _, leaked := eventsA[0].Metadata["source_text"]; leaked {
+		t.Fatal("private transcript metadata leaked into webhook polling")
+	}
 	eventsB, err := store.ListTenantEvents(ctx, tenantB, []string{"ingestion.created"}, since, "", 10)
-	if err != nil || len(eventsB) != 1 { t.Fatalf("tenant B events: %#v, %v", eventsB, err) }
-	if eventsA[0].ID == eventsB[0].ID { t.Fatal("tenant event IDs unexpectedly collided") }
+	if err != nil || len(eventsB) != 1 {
+		t.Fatalf("tenant B events: %#v, %v", eventsB, err)
+	}
+	if eventsA[0].ID == eventsB[0].ID {
+		t.Fatal("tenant event IDs unexpectedly collided")
+	}
 	afterCursor, err := store.ListTenantEvents(ctx, tenantA, []string{"ingestion.created"}, eventsA[0].OccurredAt, eventsA[0].ID, 10)
-	if err != nil || len(afterCursor) != 0 { t.Fatalf("cursor should not replay an already-read event: %#v, %v", afterCursor, err) }
+	if err != nil || len(afterCursor) != 0 {
+		t.Fatalf("cursor should not replay an already-read event: %#v, %v", afterCursor, err)
+	}
 
 	newKeyID, err := newWebhookKeyID()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	newSecret, err := newWebhookSecret()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	newCiphertext, newNonce, err := vault.Encrypt(newSecret)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	rotated, err := store.RotateWebhookSubscriptionSecret(ctx, tenantA, subscriptionID, newKeyID, newCiphertext, newNonce, time.Now().UTC().Add(webhookRotationOverlap))
-	if err != nil { t.Fatalf("rotate subscription secret: %v", err) }
+	if err != nil {
+		t.Fatalf("rotate subscription secret: %v", err)
+	}
 	if rotated.KeyID != newKeyID || rotated.PreviousKeyID != keyID || rotated.PreviousValidUntil == nil {
 		t.Fatalf("rotation did not preserve the bounded previous-key overlap: %#v", rotated)
 	}
 	rotated.Enabled = false
-	if err := store.UpdateWebhookSubscription(ctx, tenantA, rotated); err != nil { t.Fatalf("disable subscription: %v", err) }
-	if err := store.DeleteWebhookSubscription(ctx, tenantA, subscriptionID); err != nil { t.Fatalf("soft-delete subscription: %v", err) }
+	if err := store.UpdateWebhookSubscription(ctx, tenantA, rotated); err != nil {
+		t.Fatalf("disable subscription: %v", err)
+	}
+	if err := store.DeleteWebhookSubscription(ctx, tenantA, subscriptionID); err != nil {
+		t.Fatalf("soft-delete subscription: %v", err)
+	}
 	if _, err := store.GetWebhookSubscription(ctx, tenantA, subscriptionID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted subscription should be hidden, got %v", err)
 	}
