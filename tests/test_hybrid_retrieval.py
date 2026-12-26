@@ -1,8 +1,8 @@
 import unittest
-from uuid import UUID
+from uuid import uuid4
 
 from voxpipe.retrieval.hybrid import HybridRetrievalService, SearchCandidate, reciprocal_rank_fusion
-from voxpipe.retrieval.ports import Embedding, RetrievalFilters
+from voxpipe.retrieval.ports import Embedding, EntityFilter, RetrievalFilters
 
 
 TRANSCRIPT = "00000000-0000-0000-0000-000000000001"
@@ -43,6 +43,15 @@ class HybridRetrievalTests(unittest.TestCase):
         hits = reciprocal_rank_fusion([a, a, b], [], limit=1)
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0].lexical_rank, 1)
+
+    def test_fusion_rejects_conflicting_active_generation_provenance(self):
+        lexical = SearchCandidate(TRANSCRIPT, 1, ASSET, SEGMENT_A, 0, 1000,
+            "جلسه بودجه", "fa-IR", generation_id=GENERATION)
+        other_generation = str(uuid4())
+        semantic = SearchCandidate(TRANSCRIPT, 1, ASSET, SEGMENT_A, 0, 1000,
+            "جلسه بودجه", "fa-IR", generation_id=other_generation)
+        with self.assertRaisesRegex(ValueError, "active generation"):
+            reciprocal_rank_fusion((lexical,), (semantic,))
 
     def test_fusion_rejects_inconsistent_provenance_for_same_segment(self):
         a = candidate(SEGMENT_A, 0, "متن")
@@ -92,12 +101,16 @@ class HybridRetrievalTests(unittest.TestCase):
                     SearchCandidate(TRANSCRIPT, 1, ASSET, SEGMENT_A, 0, 1000, "جلسه", "fa-IR", generation_id=GENERATION),
                 )
         lexical, embeddings, semantic = Lexical(), Embeddings(), Semantic()
+        entity_filter = EntityFilter(entity_ids=(SEGMENT_A,), entity_types=("topic",), names=("بودجه",), aliases=("finance",))
         filters = RetrievalFilters("authenticated-tenant", transcript_id=TRANSCRIPT,
-            asset_id=ASSET, revision=1, language="fa-IR", start_ms=0, end_ms=3000)
+            asset_id=ASSET, revision=1, language="fa-IR", start_ms=0, end_ms=3000,
+            entity_filter=entity_filter)
         service = HybridRetrievalService(lexical=lexical, embeddings=embeddings, semantic=semantic)
         hits = service.search("جلسه", filters=filters, limit=5)
         self.assertEqual(lexical.call[0], "authenticated-tenant")
         self.assertEqual(lexical.call[2]["transcript_id"], TRANSCRIPT)
+        self.assertIs(lexical.call[2]["entity_filter"], entity_filter)
+        self.assertTrue(lexical.call[2]["active_generation_only"])
         self.assertEqual(semantic.call[0], "authenticated-tenant")
         self.assertIs(semantic.call[2], filters)
         self.assertEqual(embeddings.text, "جلسه")
@@ -121,6 +134,67 @@ class HybridRetrievalTests(unittest.TestCase):
                 return ()
         service = HybridRetrievalService(lexical=Lexical(), embeddings=Embeddings(), semantic=Semantic())
         self.assertEqual(service.search("جلسه", filters=RetrievalFilters("tenant")), ())
+
+    def test_entity_filter_is_versioned_bounded_and_rejects_unknown_attributes(self):
+        valid = EntityFilter(entity_ids=(SEGMENT_A,), entity_types=("topic",),
+            names=("بودجه",), aliases=("finance",))
+        self.assertEqual(valid.schema_version, "1.0.0")
+        self.assertEqual(valid.as_dict()["entity_ids"], [SEGMENT_A])
+        with self.assertRaisesRegex(ValueError, "schema_version"):
+            EntityFilter(schema_version="2.0.0", entity_ids=(SEGMENT_A,))
+        with self.assertRaisesRegex(ValueError, "UUIDs"):
+            EntityFilter(entity_ids=("not-a-uuid",))
+        with self.assertRaisesRegex(ValueError, "unique"):
+            EntityFilter(entity_ids=(SEGMENT_A, SEGMENT_A.upper()))
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            EntityFilter()
+        with self.assertRaisesRegex(ValueError, "unsupported"):
+            EntityFilter.from_mapping({"schema_version": "1.0.0", "operator": "raw-sql"})
+        with self.assertRaisesRegex(ValueError, "unique"):
+            EntityFilter(names=("budget", "budget"))
+
+    def test_legacy_entity_ids_are_normalized_to_the_versioned_filter(self):
+        filters = RetrievalFilters("tenant", entity_ids=(SEGMENT_A,))
+        self.assertIsInstance(filters.entity_filter, EntityFilter)
+        self.assertEqual(filters.entity_filter.entity_ids, (SEGMENT_A,))
+
+    def test_lexical_only_fallback_keeps_generation_provenance_and_evidence(self):
+        class Lexical:
+            def search_transcript_segments(self, tenant_id, query, **kwargs):
+                self.call = (tenant_id, query, kwargs)
+                return [{
+                    "transcript_id": TRANSCRIPT, "revision": 1, "asset_id": ASSET,
+                    "segment_id": SEGMENT_A, "start_ms": 0, "end_ms": 1000,
+                    "text": "جلسه بودجه", "language": "fa-IR", "speaker_id": None,
+                    "generation_id": GENERATION,
+                }]
+        lexical = Lexical()
+        service = HybridRetrievalService(lexical=lexical)
+        hits = service.search("بودجه", filters=RetrievalFilters("tenant"), limit=5)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].candidate.generation_id, GENERATION)
+        self.assertIsNone(hits[0].semantic_rank)
+        self.assertEqual(hits[0].candidate.evidence_reference["segment_id"], SEGMENT_A)
+        self.assertTrue(lexical.call[2]["active_generation_only"])
+
+    def test_lexical_only_fallback_does_not_reuse_results_across_tenants(self):
+        class Lexical:
+            def __init__(self): self.calls = []
+            def search_transcript_segments(self, tenant_id, query, **kwargs):
+                self.calls.append(tenant_id)
+                return [{
+                    "transcript_id": TRANSCRIPT, "revision": 1, "asset_id": ASSET,
+                    "segment_id": SEGMENT_A, "start_ms": 0, "end_ms": 1000,
+                    "text": tenant_id, "language": "fa-IR", "speaker_id": None,
+                    "generation_id": GENERATION,
+                }]
+        lexical = Lexical()
+        service = HybridRetrievalService(lexical=lexical)
+        first = service.search("query", filters=RetrievalFilters("tenant-a"))
+        second = service.search("query", filters=RetrievalFilters("tenant-b"))
+        self.assertEqual(lexical.calls, ["tenant-a", "tenant-b"])
+        self.assertEqual(first[0].candidate.text, "tenant-a")
+        self.assertEqual(second[0].candidate.text, "tenant-b")
 
     def test_service_rejects_missing_authenticated_scope_and_invalid_query(self):
         class Noop:

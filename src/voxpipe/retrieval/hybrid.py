@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Protocol, Sequence
 from uuid import UUID
 
-from voxpipe.retrieval.ports import EmbeddingPort, RetrievalFilters, SemanticSearchPort
+from voxpipe.retrieval.ports import EmbeddingPort, EntityFilter, RetrievalFilters, SemanticSearchPort
 from voxpipe.retrieval.normalization import normalize_persian_query
 
 
@@ -85,6 +85,7 @@ class LexicalSearchPort(Protocol):
         self, tenant_id: str, query: str, *, transcript_id: str | None = None,
         asset_id: str | None = None, revision: int | None = None, language: str | None = None,
         speaker_id: str | None = None, start_ms: int | None = None, end_ms: int | None = None,
+        entity_filter: EntityFilter | None = None, active_generation_only: bool = False,
         limit: int = 20, offset: int = 0,
     ) -> list[dict]: ...
 
@@ -136,6 +137,9 @@ def reciprocal_rank_fusion(
             existing = candidates.get(key)
             if existing is not None and existing != candidate:
                 raise ValueError("retrieval backends disagree on immutable candidate provenance")
+            if (existing is not None and existing.generation_id is not None
+                    and candidate.generation_id is not None and existing.generation_id != candidate.generation_id):
+                raise ValueError("retrieval backends disagree on active generation provenance")
             if existing is not None and existing.generation_id is None and candidate.generation_id is not None:
                 candidates[key] = candidate
             else:
@@ -162,14 +166,19 @@ def reciprocal_rank_fusion(
 class HybridRetrievalService:
     """Coordinate lexical/vector backends and preserve authenticated source filters."""
 
-    def __init__(self, *, lexical: LexicalSearchPort, embeddings: EmbeddingPort,
-                 semantic: SemanticSearchPort, lexical_weight: float = 1.0,
+    def __init__(self, *, lexical: LexicalSearchPort, embeddings: EmbeddingPort | None = None,
+                 semantic: SemanticSearchPort | None = None, lexical_weight: float = 1.0,
                  semantic_weight: float = 1.0, rank_constant: int = 60) -> None:
+        if (embeddings is None) != (semantic is None):
+            raise ValueError("embeddings and semantic search must be configured together")
         self._lexical, self._embeddings, self._semantic = lexical, embeddings, semantic
-        self._lexical_weight, self._semantic_weight, self._rank_constant = lexical_weight, semantic_weight, rank_constant
+        self._semantic_enabled = semantic is not None
+        self._lexical_weight = lexical_weight
+        self._semantic_weight = semantic_weight if self._semantic_enabled else 0.0
+        self._rank_constant = rank_constant
         # Validate policy at construction, before any request is served.
         reciprocal_rank_fusion((), (), lexical_weight=lexical_weight,
-            semantic_weight=semantic_weight, rank_constant=rank_constant, limit=1)
+            semantic_weight=self._semantic_weight, rank_constant=rank_constant, limit=1)
 
     def search(self, query: str, *, filters: RetrievalFilters, limit: int = 20) -> tuple[SearchHit, ...]:
         if not isinstance(query, str) or not query.strip() or len(query) > 256:
@@ -185,8 +194,15 @@ class HybridRetrievalService:
             filters.tenant_id, normalized_query, transcript_id=filters.transcript_id,
             asset_id=filters.asset_id, revision=filters.revision, language=filters.language,
             speaker_id=filters.speaker_id, start_ms=filters.start_ms, end_ms=filters.end_ms,
+            entity_filter=filters.entity_filter, active_generation_only=True,
             limit=100, offset=0,
         )
+        if not self._semantic_enabled:
+            fused = reciprocal_rank_fusion(
+                lexical, (), lexical_weight=self._lexical_weight, semantic_weight=0.0,
+                rank_constant=self._rank_constant, limit=100,
+            )
+            return tuple(hit for hit in fused if hit.candidate.generation_id is not None)[:limit]
         embedding = self._embeddings.embed_query(normalized_query)
         semantic = self._semantic.search_similar(
             filters.tenant_id, embedding, filters=filters, limit=100,

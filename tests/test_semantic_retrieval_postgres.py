@@ -18,10 +18,10 @@ from psycopg.sql import Identifier, SQL
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from voxpipe.ingestion import apply_migrations
+from voxpipe.ingestion import PostgresIngestionRepository, apply_migrations
 from voxpipe.retrieval.hybrid import SearchCandidate
 from voxpipe.retrieval.local_embeddings import LocalSentenceTransformerEmbeddingAdapter
-from voxpipe.retrieval.ports import Embedding, RetrievalFilters
+from voxpipe.retrieval.ports import Embedding, EntityFilter, RetrievalFilters
 from voxpipe.retrieval.postgres import PostgresSemanticSearchAdapter
 
 ADMIN_DSN = os.environ.get("VOXPIPE_TEST_POSTGRES_ADMIN_DSN")
@@ -43,7 +43,7 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
             connection.execute(
                 "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='voxpipe_app') THEN CREATE ROLE voxpipe_app LOGIN PASSWORD 'voxpipe_app'; END IF; END $$"
             )
-            connection.execute("GRANT SELECT ON transcripts, transcript_segments TO voxpipe_app")
+            connection.execute("GRANT SELECT ON transcripts, transcript_segments, structured_extractions TO voxpipe_app")
             connection.execute(
                 "GRANT SELECT, INSERT, UPDATE, DELETE ON transcript_segment_embeddings TO voxpipe_app"
             )
@@ -291,12 +291,116 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
             )
         self.assertEqual(self.search(self.tenant.upper()), ())
 
-    def test_entity_filter_fails_closed_until_entity_index_exists(self):
-        with self.assertRaises(ValueError):
-            self.adapter.search_similar(
-                self.tenant, self.vector(1, 0),
-                filters=RetrievalFilters(self.tenant, entity_ids=(str(uuid4()),)), limit=5
+    def test_entity_filter_matches_claim_attributes_and_segment_level_evidence(self):
+        generation_id = self.build_generation()
+        entity_a, entity_b = str(uuid4()), str(uuid4())
+        def evidence(segment_id, start_ms, end_ms, quote):
+            return {
+                "segment_id": segment_id, "start_ms": start_ms, "end_ms": end_ms,
+                "quote": quote, "start_char": 0, "end_char": len(quote),
+            }
+        document_id = str(uuid4())
+        result = {
+            "schema_version": "1.0.0",
+            "document_id": document_id, "asset_id": self.asset,
+            "transcript_id": self.transcript, "transcript_revision": 1,
+            "provenance": {
+                "provider": "test-provider", "model": "test-model",
+                "model_version": "test-v1", "prompt_version": "test-prompt-v1",
+                "schema_version": "1.0.0", "extracted_at": datetime.now(timezone.utc).isoformat(),
+            },
+            "entities": [
+                {"claim_id": entity_a, "value": {"name": "بودجه", "entity_type": "topic",
+                    "aliases": ["finance"], "description": "برنامه مالی"},
+                 "evidence": [evidence(self.segment_a, 0, 1500, self.text_a)], "confidence": 0.99},
+                {"claim_id": entity_b, "value": {"name": "فروش", "entity_type": "metric",
+                    "aliases": ["sales"], "description": "شاخص درآمد"},
+                 "evidence": [evidence(self.segment_b, 1500, 3000, self.text_b)], "confidence": 0.98},
+            ],
+            "events": [], "topics": [], "relations": [], "action_items": [],
+        }
+        with psycopg.connect(ADMIN_DSN) as connection:
+            connection.execute(
+                """INSERT INTO structured_extractions(
+                       tenant_id,extraction_id,document_id,asset_id,transcript_id,
+                       transcript_revision,idempotency_key,result)
+                   VALUES (%s,%s,%s,%s,%s,1,%s,%s)""",
+                (self.tenant, str(uuid4()), document_id, self.asset, self.transcript,
+                 "entity-filter-" + str(uuid4()), Jsonb(result)),
             )
+        by_id = self.adapter.search_similar(
+            self.tenant, self.vector(0, 1),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(entity_ids=(entity_a,))),
+            limit=1,
+        )
+        self.assertEqual([item.segment_id for item in by_id], [self.segment_a])
+        by_type = self.adapter.search_similar(
+            self.tenant, self.vector(1, 0),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(entity_types=("metric",))),
+            limit=1,
+        )
+        self.assertEqual([item.segment_id for item in by_type], [self.segment_b])
+        by_name = self.adapter.search_similar(
+            self.tenant, self.vector(0, 1),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(names=("بودجه",))),
+            limit=1,
+        )
+        self.assertEqual([item.segment_id for item in by_name], [self.segment_a])
+        by_alias = self.adapter.search_similar(
+            self.tenant, self.vector(1, 0),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(aliases=("sales",))),
+            limit=1,
+        )
+        self.assertEqual([item.segment_id for item in by_alias], [self.segment_b])
+        self.assertEqual({item.generation_id for item in by_alias}, {generation_id})
+        self.assertEqual(self.adapter.search_similar(
+            self.tenant, self.vector(1, 0),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(
+                entity_ids=(entity_a,), entity_types=("metric",),
+            )), limit=5,
+        ), ())
+
+        lexical = PostgresIngestionRepository(APP_DSN)
+        lexical_rows = lexical.search_transcript_segments(
+            self.tenant, "گزارش", entity_filter=EntityFilter(entity_ids=(entity_b,)),
+            active_generation_only=True, limit=5,
+        )
+        self.assertEqual([str(row["segment_id"]) for row in lexical_rows], [self.segment_b])
+        self.assertEqual(str(lexical_rows[0]["generation_id"]), generation_id)
+        self.assertEqual(str(lexical_rows[0]["transcript_id"]), self.transcript)
+
+        other_tenant = str(uuid4())
+        self.assertEqual(self.adapter.search_similar(
+            other_tenant, self.vector(0, 1),
+            filters=RetrievalFilters(other_tenant, entity_filter=EntityFilter(entity_ids=(entity_b,))),
+            limit=5,
+        ), ())
+        self.assertEqual(lexical.search_transcript_segments(
+            other_tenant, "گزارش", entity_filter=EntityFilter(entity_ids=(entity_b,)),
+            active_generation_only=True, limit=5,
+        ), [])
+
+        newer_result = dict(result)
+        newer_result["entities"] = [result["entities"][1]]
+        with psycopg.connect(ADMIN_DSN) as connection:
+            connection.execute(
+                """INSERT INTO structured_extractions(
+                       tenant_id,extraction_id,document_id,asset_id,transcript_id,
+                       transcript_revision,idempotency_key,result,created_at)
+                   VALUES (%s,%s,%s,%s,%s,1,%s,%s,now()+interval '1 second')""",
+                (self.tenant, str(uuid4()), document_id, self.asset, self.transcript,
+                 "entity-filter-latest-" + str(uuid4()), Jsonb(newer_result)),
+            )
+        self.assertEqual(self.adapter.search_similar(
+            self.tenant, self.vector(1, 0),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(entity_ids=(entity_a,))),
+            limit=5,
+        ), ())
+        self.assertEqual([item.segment_id for item in self.adapter.search_similar(
+            self.tenant, self.vector(1, 0),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(entity_ids=(entity_b,))),
+            limit=5,
+        )], [self.segment_b])
 
     def test_model_version_cleanup_erases_generation_and_vectors(self):
         generation_id = self.build_generation()

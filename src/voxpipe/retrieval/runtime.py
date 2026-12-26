@@ -10,6 +10,7 @@ from voxpipe.retrieval import (
     HybridRetrievalService,
     LocalSentenceTransformerEmbeddingAdapter,
     PostgresSemanticSearchAdapter,
+    EntityFilter,
     RetrievalFilters,
     SearchCandidate,
 )
@@ -19,26 +20,37 @@ class RetrievalIndexNotReady(RuntimeError):
     """The tenant has no segment index for the configured embedding model version."""
 
 
+class RetrievalNotConfigured(RuntimeError):
+    """The optional semantic model is not configured for indexing operations."""
+
+
 class LocalHybridRetrievalRuntime:
     def __init__(
-        self, *, database_dsn: str, model_path: str, model: str, model_version: str, dimensions: int,
+        self, *, database_dsn: str, model_path: str | None = None, model: str | None = None,
+        model_version: str | None = None, dimensions: int = 384,
         query_prefix: str = "", document_prefix: str = "",
     ) -> None:
         if dimensions != 384:
             raise ValueError("the transcript embedding index contract requires exactly 384 dimensions")
-        self.model = model
+        if bool(model) != bool(model_version) or bool(model) != bool(model_path):
+            raise ValueError("model, immutable model version and local model path must be configured together")
+        self.semantic_enabled = bool(model)
+        self.model = model or "postgresql-fts"
+        self.model_version = model_version or "1.0.0"
         self.query_prefix = query_prefix
         self.document_prefix = document_prefix
         self._model_lock = RLock()
-        self.model_version = model_version
         self.repository = PostgresIngestionRepository(database_dsn)
-        self.embeddings = LocalSentenceTransformerEmbeddingAdapter(
-            model_path, model=model, model_version=model_version, dimensions=dimensions,
-            device="cpu", query_prefix=query_prefix, document_prefix=document_prefix,
-        )
-        self.semantic = PostgresSemanticSearchAdapter(
-            database_dsn, model=model, model_version=model_version,
-        )
+        self.embeddings = None
+        self.semantic = None
+        if self.semantic_enabled:
+            self.embeddings = LocalSentenceTransformerEmbeddingAdapter(
+                model_path, model=model, model_version=model_version, dimensions=dimensions,
+                device="cpu", query_prefix=query_prefix, document_prefix=document_prefix,
+            )
+            self.semantic = PostgresSemanticSearchAdapter(
+                database_dsn, model=model, model_version=model_version,
+            )
         self.hybrid = HybridRetrievalService(
             lexical=self.repository, embeddings=self.embeddings, semantic=self.semantic,
         )
@@ -46,6 +58,8 @@ class LocalHybridRetrievalRuntime:
     def index_transcript(
         self, tenant_id: str, transcript_id: str, revision: int | None = None,
     ) -> dict:
+        if not self.semantic_enabled:
+            raise RetrievalNotConfigured("semantic indexing requires an explicitly configured local model")
         transcript = self.repository.get_transcript_revision(tenant_id, transcript_id, revision)
         if transcript is None:
             raise LookupError("transcript revision was not found")
@@ -113,6 +127,8 @@ class LocalHybridRetrievalRuntime:
         }
 
     def search(self, tenant_id: str, request: dict) -> dict:
+        raw_entity_filter = request.get("entity_filter")
+        entity_filter = EntityFilter.from_mapping(raw_entity_filter) if raw_entity_filter is not None else None
         filters = RetrievalFilters(
             tenant_id=tenant_id,
             transcript_id=request.get("transcript_id"),
@@ -122,8 +138,9 @@ class LocalHybridRetrievalRuntime:
             speaker_id=request.get("speaker_id"),
             start_ms=request.get("start_ms"),
             end_ms=request.get("end_ms"),
+            entity_filter=entity_filter,
         )
-        if not self.semantic.has_indexed_segments(tenant_id):
+        if self.semantic_enabled and not self.semantic.has_indexed_segments(tenant_id):
             raise RetrievalIndexNotReady("no transcript segments are indexed for the configured model version")
         with self._model_lock:
             hits = self.hybrid.search(
@@ -154,6 +171,7 @@ class LocalHybridRetrievalRuntime:
         return {
             "model": self.model,
             "model_version": self.model_version,
+            "retrieval_mode": "hybrid" if self.semantic_enabled else "lexical",
             "generations": sorted({item["generation_id"] for item in items if item.get("generation_id")}),
             "items": items,
         }

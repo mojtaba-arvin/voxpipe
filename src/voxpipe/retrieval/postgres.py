@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from voxpipe.retrieval.hybrid import SearchCandidate
 from voxpipe.retrieval.ports import Embedding, RetrievalFilters
+from voxpipe.retrieval.entity_filter import entity_filter_parameters, entity_filter_predicate
 
 
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
@@ -602,16 +603,16 @@ class PostgresSemanticSearchAdapter:
         filter_tenant = self._uuid(filters.tenant_id, "retrieval filter tenant_id")
         if filter_tenant != tenant:
             raise ValueError("semantic search tenant must match authenticated retrieval filters")
-        if filters.entity_ids:
-            raise ValueError("entity filters require the not-yet-implemented extraction entity index")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
         if embedding.model != self.model or embedding.model_version != self.model_version:
             raise ValueError("query embedding model/version does not match indexed vectors")
         vector = self._vector_literal(embedding)
+        entity_clause = entity_filter_predicate() if filters.entity_filter is not None else ""
+        entity_parameters = entity_filter_parameters(filters.entity_filter) if filters.entity_filter is not None else ()
         with self._tenant_connection(tenant) as connection:
             rows = connection.execute(
-                """SELECT g.generation_id, s.transcript_id, s.revision, t.asset_id, s.segment_id,
+                f"""SELECT g.generation_id, s.transcript_id, s.revision, t.asset_id, s.segment_id,
                           s.start_ms, s.end_ms, s.text, t.language, s.speaker_id
                    FROM retrieval_index_generation_segments AS e
                    JOIN retrieval_index_active_generations AS a
@@ -636,13 +637,14 @@ class PostgresSemanticSearchAdapter:
                      AND (%s::uuid IS NULL OR s.speaker_id=%s::uuid)
                      AND (%s::bigint IS NULL OR s.end_ms>%s::bigint)
                      AND (%s::bigint IS NULL OR s.start_ms<%s::bigint)
+                     {entity_clause}
                    ORDER BY e.embedding <=> %s::vector, s.start_ms, s.segment_id
                    LIMIT %s""",
                 (self.provider, self.model, self.model_version, tenant,
                  filters.transcript_id, filters.transcript_id, filters.asset_id, filters.asset_id,
                  filters.revision, filters.revision, filters.language, filters.language,
                  filters.speaker_id, filters.speaker_id, filters.start_ms, filters.start_ms,
-                 filters.end_ms, filters.end_ms, vector, limit),
+                 filters.end_ms, filters.end_ms, *entity_parameters, vector, limit),
             ).fetchall()
         return tuple(SearchCandidate(
             transcript_id=str(row["transcript_id"]), revision=row["revision"],

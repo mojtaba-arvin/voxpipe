@@ -61,6 +61,10 @@ func (s *Server) hybridSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_RETRIEVAL_REQUEST", "end_ms must be greater than start_ms")
 		return
 	}
+	if err := validateEntityFilter(request.EntityFilter); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_RETRIEVAL_REQUEST", "entity_filter is invalid")
+		return
+	}
 	result, err := s.retrieval.Search(r.Context(), principal.TenantID, request)
 	if err != nil {
 		writeRetrievalError(w, err)
@@ -68,6 +72,36 @@ func (s *Server) hybridSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	attachRetrievalEvidenceReferences(result)
 	writeJSON(w, http.StatusOK, result)
+}
+
+
+func validateEntityFilter(filter *EntityFilter) error {
+	if filter == nil { return nil }
+	if filter.SchemaVersion != "1.0.0" || len(filter.EntityIDs) > 50 ||
+		len(filter.EntityTypes) > 20 || len(filter.Names) > 20 || len(filter.Aliases) > 20 {
+		return errors.New("unsupported entity filter schema or bounds")
+	}
+	if len(filter.EntityIDs)+len(filter.EntityTypes)+len(filter.Names)+len(filter.Aliases) == 0 {
+		return errors.New("entity filter must contain at least one predicate")
+	}
+	seenIDs := map[string]bool{}
+	for _, value := range filter.EntityIDs {
+		if !isUUID(value) || seenIDs[value] { return errors.New("entity_ids must contain unique UUIDs") }
+		seenIDs[value] = true
+	}
+	for _, values := range [][]string{filter.EntityTypes, filter.Names, filter.Aliases} {
+		seen := map[string]bool{}
+		for _, value := range values {
+			if strings.TrimSpace(value) != value || value == "" || len([]rune(value)) > 256 || seen[value] {
+				return errors.New("entity attributes must contain unique bounded strings")
+			}
+			for _, char := range value {
+				if char < 32 { return errors.New("entity attributes must not contain control characters") }
+			}
+			seen[value] = true
+		}
+	}
+	return nil
 }
 
 func (s *Server) indexTranscript(w http.ResponseWriter, r *http.Request) {

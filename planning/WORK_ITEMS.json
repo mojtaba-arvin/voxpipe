@@ -2538,7 +2538,7 @@
       "title": "feat(retrieval): add immutable index-generation lifecycle and reindexing (issue #612)",
       "phase": 17,
       "priority": 101,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0087",
         "VP-0089"
@@ -2552,7 +2552,8 @@
         "Rebuild and rollback tests prove no cross-generation contamination."
       ],
       "evidence": [
-        "Implementation started on feat/issue-612-immutable-index-generations from the current main SHA. Plan: add immutable tenant-scoped generation identity and generation-scoped vectors; isolate build/validation from the active pointer; make activation/rollback transactional; invalidate affected generations on source erasure; add PostgreSQL/RLS lifecycle and cross-generation tests."
+        "PR #651 merged to main as 770c24bb99199d79d2ae810c09e1eeabd578a4b; immutable tenant-scoped index generations, isolated build/validation, atomic activation/rollback, invalidation and legacy backfill are present on main.",
+        "Exact merged head 79662f5686ae9771a46105f07f5867e194c75fa6 passed Python (944 tests), Go/PostgreSQL, PITR, S3 interoperability, OpenTelemetry, retrieval runtime and local quickstart CI; Issue #612 closed and its feature branch auto-deleted and ref absence verified."
       ],
       "blocked_reason": null
     },
@@ -2561,7 +2562,7 @@
       "title": "feat(retrieval): add evidence-aware entity filters and secure hybrid ranking (issue #613)",
       "phase": 17,
       "priority": 102,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0087",
         "VP-0089"
@@ -2574,7 +2575,10 @@
         "Cross-tenant negative tests cover query, cache, index and evidence expansion paths.",
         "Semantic-provider absence does not break lexical fallback."
       ],
-      "evidence": [],
+      "evidence": [
+        "Implementation started on feat/issue-613-entity-filter-hybrid-retrieval from main 770c24bb99199d79d2ae810c09e1eeabd578a4b after VP-0101 merged. Added versioned EntityFilter v1.0.0 (claim IDs, entity types, names, aliases), shared SQL predicate against latest completed structured extraction and segment-level source evidence, Go/Python validation, and generation-attributed lexical-only runtime when semantic embeddings are absent.",
+        "Pending CI and PostgreSQL tenant-isolation/query/evidence tests; no human relevance claims or external-provider activation."
+      ],
       "blocked_reason": null
     },
     {
