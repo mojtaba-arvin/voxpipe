@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:benchmark:capacity-manifest:1.0.0",
+  "title": "VoxPipe multi-tenant capacity benchmark manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "seed",
+    "workload",
+    "tenants",
+    "stage_profiles"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "workload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workers",
+        "lease_seconds",
+        "scan_limit",
+        "timeout_seconds",
+        "poll_interval_ms",
+        "fairness_window_ms",
+        "max_total_workflows",
+        "max_workflows_per_tenant"
+      ],
+      "properties": {
+        "workers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "lease_seconds": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 3600
+        },
+        "scan_limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "poll_interval_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "fairness_window_ms": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 10000
+        },
+        "max_total_workflows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "max_workflows_per_tenant": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "tenants": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tenant_key",
+          "workflows",
+          "stage_mix"
+        ],
+        "properties": {
+          "tenant_key": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+          },
+          "workflows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "stage_mix": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ingestion",
+              "transcription",
+              "extraction",
+              "retrieval"
+            ],
+            "properties": {
+              "ingestion": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "transcription": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "extraction": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "retrieval": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "stage_profiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ingestion",
+        "transcription",
+        "extraction",
+        "retrieval"
+      ],
+      "properties": {
+        "ingestion": {
+          "$ref": "#/$defs/stageProfile"
+        },
+        "transcription": {
+          "$ref": "#/$defs/stageProfile"
+        },
+        "extraction": {
+          "$ref": "#/$defs/stageProfile"
+        },
+        "retrieval": {
+          "$ref": "#/$defs/stageProfile"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stageProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "simulated_provider_delay_ms"
+      ],
+      "properties": {
+        "simulated_provider_delay_ms": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+}

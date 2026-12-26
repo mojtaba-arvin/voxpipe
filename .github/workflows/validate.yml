@@ -120,6 +120,23 @@ jobs:
           path: ${{ runner.temp }}/retrieval-benchmark/
           if-no-files-found: warn
           retention-days: 14
+      - name: Run bounded multi-tenant capacity benchmark
+        env:
+          PYTHONPATH: src
+          VOXPIPE_CAPACITY_BENCHMARK_DSN: ${{ env.VOXPIPE_TEST_POSTGRES_APP_DSN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/capacity-benchmark"
+          python scripts/benchmark_capacity.py --confirm-disposable \
+            --manifest benchmarks/capacity/manifest.json \
+            --output "$RUNNER_TEMP/capacity-benchmark/results.json"
+      - name: Archive aggregate-only multi-tenant capacity evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capacity-benchmark-${{ github.sha }}
+          path: ${{ runner.temp }}/capacity-benchmark/
+          if-no-files-found: warn
+          retention-days: 14
 
   go:
     if: ${{ needs.changes.outputs.go == 'true' }}

@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "seed": 20261226,
+  "workload": {
+    "workers": 4,
+    "lease_seconds": 30,
+    "scan_limit": 100,
+    "timeout_seconds": 300,
+    "poll_interval_ms": 2,
+    "fairness_window_ms": 250,
+    "max_total_workflows": 5000,
+    "max_workflows_per_tenant": 1000
+  },
+  "tenants": [
+    {
+      "tenant_key": "steady-a",
+      "workflows": 240,
+      "stage_mix": {
+        "ingestion": 60,
+        "transcription": 60,
+        "extraction": 60,
+        "retrieval": 60
+      }
+    },
+    {
+      "tenant_key": "steady-b",
+      "workflows": 240,
+      "stage_mix": {
+        "ingestion": 60,
+        "transcription": 60,
+        "extraction": 60,
+        "retrieval": 60
+      }
+    },
+    {
+      "tenant_key": "noisy-neighbor",
+      "workflows": 960,
+      "stage_mix": {
+        "ingestion": 240,
+        "transcription": 240,
+        "extraction": 240,
+        "retrieval": 240
+      }
+    }
+  ],
+  "stage_profiles": {
+    "ingestion": {
+      "simulated_provider_delay_ms": 1
+    },
+    "transcription": {
+      "simulated_provider_delay_ms": 2
+    },
+    "extraction": {
+      "simulated_provider_delay_ms": 1
+    },
+    "retrieval": {
+      "simulated_provider_delay_ms": 1
+    }
+  }
+}

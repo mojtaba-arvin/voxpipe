@@ -135,7 +135,12 @@ def build_local_speech_worker(env: Mapping[str, str] | None = None) -> WorkflowW
         settings, "VOXPIPE_WORKFLOW_MAX_AUDIO_BYTES", 512 * 1024 * 1024, 1, 2 * 1024 * 1024 * 1024,
     )
 
-    workflow_repository = PostgresWorkflowRepository(dsn)
+    max_active_workflows = _integer(
+        settings, "VOXPIPE_WORKFLOW_MAX_ACTIVE_PER_TENANT", 1000, 1, 100000,
+    )
+    workflow_repository = PostgresWorkflowRepository(
+        dsn, max_active_workflows_per_tenant=max_active_workflows,
+    )
     asset_repository = PostgresIngestionRepository(dsn)
     object_store, _storage_provider = build_object_store(
         settings,

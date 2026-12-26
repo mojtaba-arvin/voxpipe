@@ -6,12 +6,12 @@ from voxpipe.workflows.runner import (
 )
 from voxpipe.workflows.speech import SpeechTranscriptionWorkflowHandler
 from voxpipe.workflows.postgres import (
-    PostgresWorkflowRepository, WorkflowConflict, WorkflowError,
+    PostgresWorkflowRepository, WorkflowCapacityExceeded, WorkflowConflict, WorkflowError,
     WorkflowLeaseLost, WorkflowStepSpec,
 )
 
 __all__ = [
     "SpeechTranscriptionWorkflowHandler", "PostgresWorkflowWorker", "WorkflowApprovalRequired", "WorkflowHandlerError",
-    "WorkflowHandlerRegistry", "WorkflowStepContext", "PostgresWorkflowRepository", "WorkflowConflict", "WorkflowError",
+    "WorkflowHandlerRegistry", "WorkflowStepContext", "PostgresWorkflowRepository", "WorkflowCapacityExceeded", "WorkflowConflict", "WorkflowError",
     "WorkflowLeaseLost", "WorkflowStepSpec",
 ]

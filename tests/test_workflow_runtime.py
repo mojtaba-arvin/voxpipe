@@ -15,6 +15,7 @@ class WorkflowWorkerRuntimeTests(unittest.TestCase):
             "VOXPIPE_WORKFLOW_TENANT_ID": "11111111-1111-4111-8111-111111111111",
             "VOXPIPE_OBJECT_STORE_ROOT": "/tmp/voxpipe-test-objects",
             "VOXPIPE_WORKFLOW_WORKER_ID": "22222222-2222-4222-8222-222222222222",
+            "VOXPIPE_WORKFLOW_MAX_ACTIVE_PER_TENANT": "7",
         }
 
     @patch("voxpipe.workflows.runtime.build_speech_resilience_runtime")
@@ -43,7 +44,9 @@ class WorkflowWorkerRuntimeTests(unittest.TestCase):
             local_root_env="VOXPIPE_OBJECT_STORE_ROOT",
             max_object_size_bytes=512 * 1024 * 1024,
         )
-        workflow_repo.assert_called_once_with("postgresql://unit-test")
+        workflow_repo.assert_called_once_with(
+            "postgresql://unit-test", max_active_workflows_per_tenant=7,
+        )
         asset_repo.assert_called_once_with("postgresql://unit-test")
         adapter.assert_called_once()
         self.assertTrue(adapter.call_args.kwargs["local_files_only"])
@@ -58,6 +61,12 @@ class WorkflowWorkerRuntimeTests(unittest.TestCase):
         self.assertEqual(runtime.poll_interval_seconds, 1.0)
         self.assertEqual(runtime.scheduler_interval_seconds, 2.0)
         self.assertIsNotNone(runtime.scheduler)
+
+    def test_active_workflow_admission_budget_is_validated(self):
+        env = self.env()
+        env["VOXPIPE_WORKFLOW_MAX_ACTIVE_PER_TENANT"] = "0"
+        with self.assertRaisesRegex(ValueError, "must be between 1 and 100000"):
+            build_local_speech_worker(env)
 
     def test_absolute_local_model_path_must_contain_all_pinned_files(self):
         with tempfile.TemporaryDirectory() as temporary:
