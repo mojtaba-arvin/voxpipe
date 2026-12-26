@@ -14,7 +14,6 @@ import os
 import platform
 import random
 import resource
-import statistics
 import sys
 import threading
 import time
@@ -286,12 +285,18 @@ def run_benchmark(
             for offset in range(len(tenant_keys)):
                 index = (cursor + offset) % len(tenant_keys)
                 tenant_key = tenant_keys[index]
-                candidate = worker_repository.claim_next_ready_step(
-                    tenant_ids[tenant_key],
-                    worker_id,
-                    lease_seconds=workload["lease_seconds"],
-                    scan_limit=workload["scan_limit"],
-                )
+                try:
+                    candidate = worker_repository.claim_next_ready_step(
+                        tenant_ids[tenant_key],
+                        worker_id,
+                        lease_seconds=workload["lease_seconds"],
+                        scan_limit=workload["scan_limit"],
+                    )
+                except Exception as exc:
+                    with lock:
+                        errors[type(exc).__name__] += 1
+                    stop_event.set()
+                    return
                 if candidate is not None:
                     claim = candidate
                     selected_tenant = tenant_key
