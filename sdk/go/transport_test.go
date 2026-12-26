@@ -46,11 +46,11 @@ func TestTransportDoesNotRetryNonIdempotentPost(t *testing.T) {
 }
 
 func TestAPIErrorFromResponsePreservesBody(t *testing.T) {
-	payload := `{"error":{"code":"FORBIDDEN","message":"scope denied","request_id":"req-1"}}`
+	payload := `{"code":"FORBIDDEN","message":"scope denied"}`
 	resp := &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": []string{"3"}}, Body: io.NopCloser(strings.NewReader(payload))}
 	got, err := APIErrorFromResponse(resp)
 	if err != nil { t.Fatal(err) }
-	if got.Code != "FORBIDDEN" || got.Message != "scope denied" || got.RequestID != "req-1" || got.RetryAfter != 3*time.Second { t.Fatalf("unexpected API error: %#v", got) }
+	if got.Code != "FORBIDDEN" || got.Message != "scope denied" || got.RetryAfter != 3*time.Second { t.Fatalf("unexpected API error: %#v", got) }
 	var decoded map[string]any
 	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil { t.Fatalf("response body was not restored: %v", err) }
 }

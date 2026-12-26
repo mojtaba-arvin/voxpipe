@@ -1,7 +1,4 @@
 {
-  "error": {
-    "code": "FORBIDDEN",
-    "message": "The authenticated principal lacks the required capability.",
-    "request_id": "conformance-request-001"
-  }
+  "code": "FORBIDDEN",
+  "message": "The authenticated principal lacks the required capability."
 }

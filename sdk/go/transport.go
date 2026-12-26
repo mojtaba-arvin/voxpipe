@@ -201,7 +201,6 @@ type APIError struct {
 	StatusCode int
 	Code       string
 	Message    string
-	RequestID  string
 	RetryAfter time.Duration
 }
 
@@ -213,11 +212,8 @@ func (e *APIError) Error() string {
 }
 
 type errorEnvelope struct {
-	Error struct {
-		Code      string `json:"code"`
-		Message   string `json:"message"`
-		RequestID string `json:"request_id"`
-	} `json:"error"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 // APIErrorFromResponse parses the documented error envelope and restores the
@@ -245,15 +241,14 @@ func APIErrorFromResponse(response *http.Response) (*APIError, error) {
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, fmt.Errorf("voxpipe: decode API error envelope: %w", err)
 	}
-	if envelope.Error.Code == "" || envelope.Error.Message == "" {
+	if envelope.Code == "" || envelope.Message == "" {
 		return nil, errors.New("voxpipe: API error envelope is missing code or message")
 	}
 	return &APIError{
 		StatusCode: response.StatusCode,
-		Code: envelope.Error.Code,
-		Message: envelope.Error.Message,
-		RequestID: envelope.Error.RequestID,
-		RetryAfter: parseAPIErrorRetryAfter(response.Header.Get("Retry-After")),
+		Code: envelope.Code,
+		Message: envelope.Message,
+				RetryAfter: parseAPIErrorRetryAfter(response.Header.Get("Retry-After")),
 	}, nil
 }
 

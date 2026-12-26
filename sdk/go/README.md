@@ -24,7 +24,7 @@ Use `voxpipe.NewHTTPClient(tokenSource, voxpipe.DefaultRetryPolicy())` as the HT
 - applies a bounded 30-second default request timeout (override with `RetryPolicy.Timeout` and/or a shorter request context);
 - retries transient network/HTTP failures only for safe HTTP methods or POST requests carrying the same `Idempotency-Key`;
 - caps attempts and delay, honors a bounded `Retry-After`, and does not retry unsafe POSTs;
-- exposes `APIErrorFromResponse` for the versioned `{error:{code,message,request_id}}` envelope without logging request/response payloads;
+- exposes `APIErrorFromResponse` for the versioned flat `{code,message}` error body without logging request/response payloads;
 - provides `WalkCursorPages` with repeated/missing cursor detection and a finite page budget.
 
 The transport does not select a tenant, provider, model, or product policy. Tenant identity remains derived from the verified bearer principal on the server.

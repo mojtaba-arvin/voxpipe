@@ -39,7 +39,7 @@
       "id": "error.typed",
       "method": "GET",
       "path": "/v1/ingestions/{session_id}",
-      "expect": "status_code_error_code_message_request_id"
+      "expect": "status_code_flat_error_code_message_retry_after"
     },
     {
       "id": "pagination.cursor",

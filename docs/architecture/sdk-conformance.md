@@ -34,7 +34,7 @@ Retry network failures and HTTP 408, 425, 429, 500, 502, 503 or 504 only when th
 
 ## Typed errors
 
-Expose a stable SDK error type with HTTP status, server error code/message, request ID and a parsed Retry-After delay capped at 30 seconds. Preserve the server's status/code; do not turn authorization or validation failures into generic retryable errors. Error strings and logs must exclude credentials, secret material and request/response payloads.
+Expose a stable SDK error type with HTTP status, server error code/message and a parsed Retry-After delay capped at 30 seconds. Preserve the server's status/code; do not turn authorization or validation failures into generic retryable errors. Error strings and logs must exclude credentials, secret material and request/response payloads.
 
 ## Shared conformance suite
 

@@ -25,7 +25,7 @@ The repository's Python CLI is a first-party operator interface. It does not est
 - Default request timeout is bounded and caller contexts can shorten/cancel requests.
 - Retry only safe reads and operations explicitly marked safe/idempotent. Retryable statuses are 408, 425, 429, 500, 502, 503 and 504; honor a bounded Retry-After. A POST without an idempotency key or explicit safe-operation contract is not retried.
 - The Idempotency-Key for ingestion creation is stable across retries and is never generated anew per attempt.
-- Map the documented error envelope into a typed error carrying status, code, message, request ID and a parsed, 30-second-capped Retry-After delay. Never include bearer tokens, webhook secrets, raw audio, transcripts or full request bodies in error strings or logs.
+- Map the documented error envelope into a typed error carrying status, code, message and a parsed, 30-second-capped Retry-After delay. Never include bearer tokens, webhook secrets, raw audio, transcripts or full request bodies in error strings or logs.
 - Pagination helpers preserve server cursors/revisions and never synthesize tenant identity or cross a caller-supplied tenant boundary.
 - Examples use local/test configuration and fixtures; no paid provider credentials or production secrets are required.
 
