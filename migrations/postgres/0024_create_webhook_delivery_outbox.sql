@@ -100,7 +100,7 @@ CREATE POLICY webhook_delivery_attempts_tenant_isolation ON webhook_delivery_att
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'voxpipe_app') THEN
-        GRANT SELECT, INSERT, UPDATE ON webhook_deliveries TO voxpipe_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON webhook_deliveries TO voxpipe_app;
         GRANT SELECT, INSERT, UPDATE ON webhook_delivery_attempts TO voxpipe_app;
     END IF;
 END;
