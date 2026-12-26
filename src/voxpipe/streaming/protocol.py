@@ -497,11 +497,12 @@ class StreamingSessionRegistry:
         }
         retained_count = len(tenant_entries)
         for key, session in tenant_entries:
-            if session.state in terminal_states and not session._resources:
-                del self._sessions[key]
-                retained_count -= 1
-                if retained_count < self.max_retained_sessions_per_tenant:
-                    return
+            with session._lock:
+                if session.state in terminal_states and not session._resources:
+                    del self._sessions[key]
+                    retained_count -= 1
+                    if retained_count < self.max_retained_sessions_per_tenant:
+                        return
         raise StreamingSessionLimitExceeded("tenant retained streaming session limit reached")
 
     def get_session(self, tenant_id: str, session_id: str) -> StreamingSession:
@@ -560,19 +561,23 @@ class StreamingSessionRegistry:
         failures: list[StreamingResourceReleaseError] = []
         with self._lock:
             sessions = tuple(self._sessions.values())
+        terminal_states = {
+            SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED,
+        }
         for session in sessions:
-            if session.state in {SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED}:
-                if session._resources:
+            with session._lock:
+                if session.state in terminal_states:
+                    if session._resources:
+                        try:
+                            session.release_resources()
+                        except StreamingResourceReleaseError as exc:
+                            failures.append(exc)
+                    continue
+                if now_ms >= session.expires_at_ms:
                     try:
-                        session.release_resources()
+                        events.append(session.expire(now_ms=now_ms))
                     except StreamingResourceReleaseError as exc:
                         failures.append(exc)
-                continue
-            if now_ms >= session.expires_at_ms:
-                try:
-                    events.append(session.expire(now_ms=now_ms))
-                except StreamingResourceReleaseError as exc:
-                    failures.append(exc)
         if failures:
             raise StreamingResourceReleaseError(sum(error.failed_count for error in failures))
         return tuple(events)
