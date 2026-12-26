@@ -58,3 +58,14 @@ The capacity run itself uses successful synthetic journal tasks so its latency s
 - tests/test_streaming_protocol.py covers per-tenant concurrency/session caps, slow-consumer limits, cancellation/expiry cleanup, cleanup retries and bounded registry memory.
 
 These tests prove repository behavior under their declared fixtures. They do not prove production provider availability, host capacity, external storage retention, or operator-owned backup and key-recovery guarantees.
+
+
+## Latest verified main CI evidence — 2026-12-26
+
+- Main commit: 4b8619cbb9241d6f2ecc7a002cb8e172e89961d5.
+- Post-merge Validate run: https://github.com/mojtaba-arvin/voxpipe/actions/runs/51999094713.
+- Aggregate artifact: capacity-benchmark-4b8619cbb9241d6f2ecc7a002cb8e172e89961d5 (artifact ID 17932091131; SHA-256 1b1e805b1da1406d6db2d22a68de84ccb73607a9c711417667a1a03d1d1ede54; GitHub retention through 2027-01-09).
+- The ZIP was downloaded and read back; it contains only results.json and records the exact main commit, manifest digest, runner/PostgreSQL metadata and redacted DSN.
+- Recorded synthetic result: 1,440/1,440 workflows completed; failure rate 0; Jain fairness index 1.0; 360 completed workflows per stage; throughput 39.465 workflows/second; peak process RSS 52,531,200 bytes; tracked task metadata 1,440 under the 5,000-workflow harness cap.
+- The same post-merge Validate run passed the encrypted pgBackRest PITR restore and verification against the versioned Silo bucket. Runtime Integration and OCI security preflight also passed.
+- These figures are CI regression evidence for the recorded synthetic manifest and runner only. They are not a production capacity, provider-latency or deployment SLO claim.
