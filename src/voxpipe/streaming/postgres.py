@@ -374,11 +374,11 @@ class PostgresStreamingSessionStore:
                     connection.execute(
                         """
                         INSERT INTO streaming_events (
-                            tenant_id, session_id, event_sequence, event_id, event_type, payload
-                        ) VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s::jsonb)
+                            tenant_id, session_id, event_sequence, event_id, event_type, protocol_version, payload
+                        ) VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s, %s::jsonb)
                         """,
                         (
-                            tenant, canonical_session, sequence, event_id, event_type,
+                            tenant, canonical_session, sequence, event_id, event_type, "1.0.0",
                             json.dumps(payload, separators=(",", ":"), sort_keys=True),
                         ),
                     )
