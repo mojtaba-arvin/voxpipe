@@ -329,27 +329,27 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
                  "entity-filter-" + str(uuid4()), Jsonb(result)),
             )
         by_id = self.adapter.search_similar(
-            self.tenant, self.vector(1, 0),
+            self.tenant, self.vector(0, 1),
             filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(entity_ids=(entity_a,))),
-            limit=5,
+            limit=1,
         )
         self.assertEqual([item.segment_id for item in by_id], [self.segment_a])
         by_type = self.adapter.search_similar(
-            self.tenant, self.vector(0, 1),
+            self.tenant, self.vector(1, 0),
             filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(entity_types=("metric",))),
-            limit=5,
+            limit=1,
         )
         self.assertEqual([item.segment_id for item in by_type], [self.segment_b])
         by_name = self.adapter.search_similar(
-            self.tenant, self.vector(1, 0),
+            self.tenant, self.vector(0, 1),
             filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(names=("بودجه",))),
-            limit=5,
+            limit=1,
         )
         self.assertEqual([item.segment_id for item in by_name], [self.segment_a])
         by_alias = self.adapter.search_similar(
-            self.tenant, self.vector(0, 1),
+            self.tenant, self.vector(1, 0),
             filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(aliases=("sales",))),
-            limit=5,
+            limit=1,
         )
         self.assertEqual([item.segment_id for item in by_alias], [self.segment_b])
         self.assertEqual({item.generation_id for item in by_alias}, {generation_id})
@@ -373,6 +373,28 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
             other_tenant, "گزارش", entity_filter=EntityFilter(entity_ids=(entity_b,)),
             active_generation_only=True, limit=5,
         ), [])
+
+        newer_result = dict(result)
+        newer_result["entities"] = [result["entities"][1]]
+        with psycopg.connect(ADMIN_DSN) as connection:
+            connection.execute(
+                """INSERT INTO structured_extractions(
+                       tenant_id,extraction_id,document_id,asset_id,transcript_id,
+                       transcript_revision,idempotency_key,result,created_at)
+                   VALUES (%s,%s,%s,%s,%s,1,%s,%s,now()+interval '1 second')""",
+                (self.tenant, str(uuid4()), document_id, self.asset, self.transcript,
+                 "entity-filter-latest-" + str(uuid4()), Jsonb(newer_result)),
+            )
+        self.assertEqual(self.adapter.search_similar(
+            self.tenant, self.vector(1, 0),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(entity_ids=(entity_a,))),
+            limit=5,
+        ), ())
+        self.assertEqual([item.segment_id for item in self.adapter.search_similar(
+            self.tenant, self.vector(1, 0),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(entity_ids=(entity_b,))),
+            limit=5,
+        )], [self.segment_b])
 
     def test_model_version_cleanup_erases_generation_and_vectors(self):
         generation_id = self.build_generation()
