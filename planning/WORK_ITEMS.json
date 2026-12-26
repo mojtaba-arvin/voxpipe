@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "voxpipe",
-  "updated_at": "2026-12-25",
+  "updated_at": "2026-12-26",
   "items": [
     {
       "id": "VP-0001",
@@ -2414,7 +2414,7 @@
       "title": "feat(streaming): deliver a versioned real-time speech streaming foundation (issue #606)",
       "phase": 20,
       "priority": 95,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2429,7 +2429,7 @@
       ],
       "evidence": [
         "PR #646 merged the versioned streaming schemas and deterministic chunk/session state machine. PR #661 completed the tenant-bound session lifecycle, reconnect cursor semantics, partial/final transcript revision rules, and provider/storage resource cleanup; Issue #618 is closed.",
-        "Issue #619 is now in implementation on feat/issue-619-streaming-backpressure: bounded ingress/backpressure, durable tenant-scoped cursor/event journal, explicit process-restart terminal behavior, and synthetic p50/p95/p99 benchmark. M8 remains in progress until exact-head and post-merge evidence passes."
+        "PR #665 merged as 38a97ac40c288c41a09dbb2af89d0e9ff499dfc3; exact-head Validate #51994873966 and Runtime Integration #51994873959 passed; post-merge main Validate #51995282079 and Runtime Integration #51995282057 passed. Issues #606 and #619 are closed; PR #661/#618 protocol/session lifecycle was already completed."
       ],
       "blocked_reason": null
     },
@@ -2438,7 +2438,7 @@
       "title": "test(runtime): qualify multi-tenant capacity, fairness and recovery behavior (issue #607)",
       "phase": 21,
       "priority": 96,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0092",
@@ -2453,7 +2453,9 @@
         "Thresholds distinguish deterministic software regressions from environment-specific capacity claims.",
         "Operator/deployment evidence is explicitly non-blocking for software completion unless a deployment owner and target are approved."
       ],
-      "evidence": [],
+      "evidence": [
+        "M9 implementation issue #620 is active in PR #666: versioned synthetic ingestion/transcription/extraction/retrieval workloads, multi-tenant round-robin claims, noisy-neighbor fairness, bounded admission and aggregate CI artifact. Production capacity/operator evidence remains explicitly separate."
+      ],
       "blocked_reason": null
     },
     {
@@ -2734,7 +2736,7 @@
       "title": "feat(streaming): implement bounded backpressure reconnect and latency conformance (issue #619)",
       "phase": 20,
       "priority": 108,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0107",
         "VP-0034"
@@ -2749,7 +2751,7 @@
       ],
       "evidence": [
         "Implementation branch: feat/issue-619-streaming-backpressure, based on protected main after PR #664. Added bounded chunk/byte/duration ingress with lease-based capacity accounting, retryable STREAM_BACKPRESSURE, provider-resource cancellation, tenant-isolated PostgreSQL session/chunk/event journal, durable reconnect cursor and STREAM_RUNTIME_RESTARTED handling.",
-        "Added synthetic queue-wait, processing and end-to-end p50/p95/p99 benchmark plus unit and PostgreSQL integration coverage. Exact-head Validate, Runtime Integration and PostgreSQL integration are pending; no production capacity claim is made."
+        "PR #665 merged as 38a97ac40c288c41a09dbb2af89d0e9ff499dfc3. Exact-head Validate #51994873966 and Runtime Integration #51994873959 passed; post-merge main Validate #51995282079 and Runtime Integration #51995282057 passed. Issue #619 closed as completed."
       ],
       "blocked_reason": null
     },
@@ -2758,7 +2760,7 @@
       "title": "test(runtime): add multi-tenant capacity and fairness benchmarks (issue #620)",
       "phase": 21,
       "priority": 109,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0092",
         "VP-0094",
@@ -2773,7 +2775,9 @@
         "CI thresholds cover deterministic regressions; environment-specific capacity claims remain separately labelled.",
         "No private user data or raw audio/transcripts are embedded in benchmark artifacts."
       ],
-      "evidence": [],
+      "evidence": [
+        "Implementation is under review in PR #666: bounded synthetic multi-tenant workloads for ingestion, transcription, extraction and retrieval; round-robin tenant claims; noisy-neighbor fairness; queue/provider-simulation/end-to-end percentiles; aggregate result schema; and CI artifact upload. No production capacity or real-provider latency claim is made."
+      ],
       "blocked_reason": null
     },
     {
