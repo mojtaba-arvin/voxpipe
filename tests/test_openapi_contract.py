@@ -138,6 +138,21 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
         self.assertIn("generation_id", indexed["required"])
         self.assertEqual(indexed["properties"]["generation_id"]["format"], "uuid")
 
+    def test_entity_filter_contract_is_versioned_bounded_and_rejects_unknown_attributes(self) -> None:
+        schemas = self.spec["components"]["schemas"]
+        entity_filter = schemas["EntityFilter"]
+        self.assertEqual(entity_filter["properties"]["schema_version"]["const"], "1.0.0")
+        self.assertFalse(entity_filter["additionalProperties"])
+        for field, maximum in (("entity_ids", 50), ("entity_types", 20), ("names", 20), ("aliases", 20)):
+            self.assertEqual(entity_filter["properties"][field]["maxItems"], maximum)
+            self.assertEqual(entity_filter["properties"][field]["minItems"], 1)
+            self.assertTrue(entity_filter["properties"][field]["uniqueItems"])
+        request = schemas["HybridSearchRequest"]["properties"]["entity_filter"]
+        self.assertEqual(request["$ref"], "#/components/schemas/EntityFilter")
+        response = schemas["HybridSearchResponse"]
+        self.assertIn("retrieval_mode", response["required"])
+        self.assertEqual(response["properties"]["retrieval_mode"]["enum"], ["hybrid", "lexical"])
+
     def test_job_status_is_reachable_through_tenant_scoped_ingestion_status(self) -> None:
         status = self.spec["paths"]["/v1/ingestions/{session_id}"]["get"]
         schema = self.spec["components"]["schemas"]["IngestionStatus"]
