@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import psycopg
 
+import copy
 import io
 import os
 import shutil
@@ -31,6 +32,7 @@ from voxpipe.ingestion import (
 from voxpipe.ingestion.postgres import sanitize_audit_error_code, sanitize_audit_metadata
 from voxpipe.storage import LocalFilesystemObjectStore, ObjectNotFoundError
 from voxpipe.workflows import PostgresWorkflowRepository, WorkflowCapacityExceeded, WorkflowStepSpec
+from scripts.benchmark_capacity import DEFAULT_MANIFEST, load_manifest, run_benchmark
 
 
 ADMIN_DSN = os.environ.get("VOXPIPE_TEST_POSTGRES_ADMIN_DSN")
@@ -1591,3 +1593,64 @@ if __name__ == "__main__":
             except WorkflowCapacityExceeded:
                 outcomes.append("rejected")
         self.assertCountEqual(outcomes, ["accepted", "rejected"])
+
+
+    def test_mixed_tenant_capacity_benchmark_completes_with_fair_claims_and_aggregate_metrics(self) -> None:
+        manifest, _ = load_manifest(DEFAULT_MANIFEST)
+        manifest = copy.deepcopy(manifest)
+        manifest["workload"].update({
+            "timeout_seconds": 120,
+            "fairness_window_ms": 200,
+            "max_total_workflows": 300,
+            "max_workflows_per_tenant": 200,
+        })
+        manifest["tenants"] = [
+            {
+                "tenant_key": "ci-steady-a",
+                "workflows": 40,
+                "stage_mix": {
+                    "ingestion": 10, "transcription": 10,
+                    "extraction": 10, "retrieval": 10,
+                },
+            },
+            {
+                "tenant_key": "ci-steady-b",
+                "workflows": 40,
+                "stage_mix": {
+                    "ingestion": 10, "transcription": 10,
+                    "extraction": 10, "retrieval": 10,
+                },
+            },
+            {
+                "tenant_key": "ci-noisy-neighbor",
+                "workflows": 160,
+                "stage_mix": {
+                    "ingestion": 40, "transcription": 40,
+                    "extraction": 40, "retrieval": 40,
+                },
+            },
+        ]
+        result = run_benchmark(manifest, self.app_dsn)
+        self.assertTrue(result["complete"], result)
+        self.assertEqual(result["metrics"]["completed"], 240)
+        self.assertEqual(result["metrics"]["claimed_unique"], 240)
+        self.assertEqual(result["metrics"]["errors"], {})
+        self.assertGreater(result["fairness"]["jain_index"], 0.5)
+        self.assertEqual(set(result["per_stage"]), {
+            "ingestion", "transcription", "extraction", "retrieval",
+        })
+        for stage in result["per_stage"].values():
+            self.assertEqual(stage["completed"], stage["enqueued"])
+            self.assertIsNotNone(stage["queue_wait_ms"]["p95"])
+            self.assertIsNotNone(stage["simulated_provider_time_ms"]["p95"])
+            self.assertIsNotNone(stage["end_to_end_ms"]["p95"])
+        for tenant in result["per_tenant"].values():
+            self.assertEqual(tenant["completed"], tenant["enqueued"])
+        self.assertLessEqual(
+            result["resource_usage"]["tracked_task_metadata_entries"],
+            result["resource_usage"]["max_total_workflows"],
+        )
+        serialized = json.dumps(result, sort_keys=True)
+        self.assertNotIn(self.app_dsn, serialized)
+        self.assertNotIn("audio_bytes", serialized)
+        self.assertNotIn("transcript_text", serialized)
