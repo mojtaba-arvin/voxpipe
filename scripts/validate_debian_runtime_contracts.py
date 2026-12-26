@@ -78,6 +78,14 @@ def main() -> int:
         for floor in VERSION_FLOORS[name]:
             assert floor in content, f"{name}: required Debian security floor {floor!r} is missing"
 
+        if name in {"Dockerfile.api", "Dockerfile.worker", "Dockerfile.webhook-worker", "Dockerfile.workflow-worker"}:
+            assert "dpkg-query -W -f='${Version}' libexpat1" in content, (
+                f"{name}: libexpat package version must be checked at image build time"
+            )
+            assert "2.5.0-1+deb12u6" in content, (
+                f"{name}: libexpat security floor is missing"
+            )
+
     bookworm_images = (
         "Dockerfile.api",
         "Dockerfile.worker",
