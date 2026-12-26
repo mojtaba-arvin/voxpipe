@@ -528,14 +528,25 @@ class StreamingRuntime:
         max_pending_chunks: int = 8,
         max_pending_bytes: int = 4 * 1024 * 1024,
         max_pending_duration_ms: int = 8_000,
+        max_egress_events: int = 64,
+        max_egress_bytes: int = 1024 * 1024,
+        max_provider_workers: int = 4,
     ) -> None:
+        if isinstance(max_provider_workers, bool) or not isinstance(max_provider_workers, int) or not 1 <= max_provider_workers <= 64:
+            raise StreamingProtocolError("max_provider_workers must be between 1 and 64")
         self.registry = registry or StreamingSessionRegistry()
         self.journal = journal
         self.max_pending_chunks = max_pending_chunks
         self.max_pending_bytes = max_pending_bytes
         self.max_pending_duration_ms = max_pending_duration_ms
+        self.max_egress_events = max_egress_events
+        self.max_egress_bytes = max_egress_bytes
         self._buffers: dict[tuple[str, str], BoundedChunkBuffer] = {}
+        self._event_buffers: dict[tuple[str, str], BoundedEventBuffer] = {}
         self._session_locks: dict[tuple[str, str], RLock] = {}
+        self._provider_executor = ThreadPoolExecutor(
+            max_workers=max_provider_workers, thread_name_prefix="voxpipe-stream-provider",
+        )
         self._lock = RLock()
 
     @staticmethod
@@ -564,17 +575,24 @@ class StreamingRuntime:
             max_bytes=self.max_pending_bytes,
             max_duration_ms=self.max_pending_duration_ms,
         )
+        event_buffer = BoundedEventBuffer(
+            max_events=self.max_egress_events,
+            max_bytes=self.max_egress_bytes,
+        )
         try:
             if self.journal is not None:
                 self.journal.create_session(tenant_id, session)
             self.registry.register_resource(tenant_id, session.session_id, buffer, now_ms=now_ms)
+            self.registry.register_resource(tenant_id, session.session_id, event_buffer, now_ms=now_ms)
         except Exception:
             buffer.close()
+            event_buffer.close()
             self.registry.remove_session(tenant_id, session.session_id)
             raise
         key = self._key(tenant_id, session.session_id)
         with self._lock:
             self._buffers[key] = buffer
+            self._event_buffers[key] = event_buffer
             self._session_locks[key] = RLock()
         return session
 
@@ -646,12 +664,42 @@ class StreamingRuntime:
         return buffer.get(timeout)
 
     def buffer_snapshot(self, tenant_id: str, session_id: str) -> dict[str, Any]:
-        key = (str(tenant_id), str(session_id))
+        key = self._key(tenant_id, session_id)
         with self._lock:
             buffer = self._buffers.get(key)
         if buffer is None:
             raise StreamingBufferClosedError("streaming session has no active ingress buffer")
         return buffer.snapshot()
+
+    def take_event(
+        self,
+        tenant_id: str,
+        session_id: str,
+        *,
+        timeout: float | None = None,
+    ) -> EventLease | None:
+        key = self._key(tenant_id, session_id)
+        with self._lock:
+            buffer = self._event_buffers.get(key)
+        if buffer is None:
+            raise StreamingBufferClosedError("streaming session has no active egress buffer")
+        return buffer.get(timeout)
+
+    def event_buffer_snapshot(self, tenant_id: str, session_id: str) -> dict[str, Any]:
+        key = self._key(tenant_id, session_id)
+        with self._lock:
+            buffer = self._event_buffers.get(key)
+        if buffer is None:
+            raise StreamingBufferClosedError("streaming session has no active egress buffer")
+        return buffer.snapshot()
+
+    def _publish_event(self, tenant_id: str, session_id: str, event: StreamEvent) -> str:
+        key = self._key(tenant_id, session_id)
+        with self._lock:
+            buffer = self._event_buffers.get(key)
+        if buffer is None:
+            raise StreamingBufferClosedError("streaming session has no active egress buffer")
+        return buffer.publish(event)
 
     def emit_partial(
         self,
@@ -674,6 +722,7 @@ class StreamingRuntime:
             )
             if self.journal is not None:
                 self.journal.persist_event(tenant_id, event)
+            self._publish_event(tenant_id, session_id, event)
             return event
 
     def emit_final(
@@ -701,6 +750,7 @@ class StreamingRuntime:
             )
             if self.journal is not None:
                 self.journal.persist_event(tenant_id, event)
+            self._publish_event(tenant_id, session_id, event)
             return event
 
     def process_next(
@@ -711,21 +761,42 @@ class StreamingRuntime:
         *,
         now_ms: int,
         timeout: float | None = None,
+        provider_timeout_seconds: float = 30.0,
     ) -> tuple[StreamEvent, ...] | None:
+        if provider_timeout_seconds <= 0:
+            raise StreamingProtocolError("provider_timeout_seconds must be positive")
         lease = self.take_chunk(tenant_id, session_id, timeout=timeout)
         if lease is None:
             return None
         session = self.registry.get_session(tenant_id, session_id)
+        future = self._provider_executor.submit(
+            processor.process_chunk, session, lease.envelope, lease.payload, now_ms=now_ms,
+        )
         try:
-            events = tuple(processor.process_chunk(
-                session, lease.envelope, lease.payload, now_ms=now_ms,
-            ))
+            events = tuple(future.result(timeout=provider_timeout_seconds))
             if session.state.value in {"completed", "cancelled", "expired", "failed"}:
                 raise StreamingProtocolError("session became terminal while provider work was running")
             for event in events:
                 if self.journal is not None:
                     self.journal.persist_event(tenant_id, event)
+                self._publish_event(tenant_id, session_id, event)
             return events
+        except StreamingBackpressureError:
+            # The event is already durable/session-visible; the client can replay
+            # from its last acknowledged event cursor after draining egress.
+            raise
+        except FutureTimeoutError:
+            future.cancel()
+            try:
+                event = session.fail(error_code="STREAM_PROVIDER_TIMEOUT", now_ms=now_ms)
+            except (StreamingResourceReleaseError, StreamingProtocolError):
+                recent = session.events_after(session.event_sequence - 1)
+                if not recent:
+                    raise
+                event = recent[0]
+            if self.journal is not None:
+                self.journal.persist_event(tenant_id, event)
+            raise StreamingProtocolError("stream provider timed out") from None
         except Exception:
             try:
                 event = session.fail(error_code="STREAM_PROCESSING_FAILED", now_ms=now_ms)
@@ -777,6 +848,11 @@ class StreamingRuntime:
             if self.journal is not None:
                 self.journal.persist_event(tenant_id, event)
             return event
+
+
+    def close(self) -> None:
+        """Wait for provider workers after callers have cancelled active sessions."""
+        self._provider_executor.shutdown(wait=True, cancel_futures=True)
 
     def reconnect(
         self,
