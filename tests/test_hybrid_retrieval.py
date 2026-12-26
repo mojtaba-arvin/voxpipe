@@ -1,5 +1,5 @@
 import unittest
-from uuid import UUID
+from uuid import uuid4
 
 from voxpipe.retrieval.hybrid import HybridRetrievalService, SearchCandidate, reciprocal_rank_fusion
 from voxpipe.retrieval.ports import Embedding, EntityFilter, RetrievalFilters
