@@ -402,6 +402,7 @@ class StreamingSessionRegistry:
         self,
         *,
         max_concurrent_sessions_per_tenant: int = 4,
+        max_retained_sessions_per_tenant: int = 1000,
         default_limits: StreamingLimits | None = None,
     ) -> None:
         if (isinstance(max_concurrent_sessions_per_tenant, bool)
@@ -410,9 +411,16 @@ class StreamingSessionRegistry:
             raise StreamingProtocolError(
                 f"max_concurrent_sessions_per_tenant must be between 1 and {MAX_CONCURRENT_SESSIONS}"
             )
+        if (isinstance(max_retained_sessions_per_tenant, bool)
+                or not isinstance(max_retained_sessions_per_tenant, int)
+                or not max_concurrent_sessions_per_tenant <= max_retained_sessions_per_tenant <= 10_000):
+            raise StreamingProtocolError(
+                "max_retained_sessions_per_tenant must be between the concurrency limit and 10000"
+            )
         if default_limits is not None and not isinstance(default_limits, StreamingLimits):
             raise StreamingProtocolError("default_limits must be a StreamingLimits instance")
         self.max_concurrent_sessions_per_tenant = max_concurrent_sessions_per_tenant
+        self.max_retained_sessions_per_tenant = max_retained_sessions_per_tenant
         self.default_limits = default_limits or StreamingLimits(
             max_concurrent_sessions=max_concurrent_sessions_per_tenant,
         )
@@ -463,6 +471,7 @@ class StreamingSessionRegistry:
             tenant_limit = selected_limits.max_concurrent_sessions
             if active_count >= tenant_limit:
                 raise StreamingSessionLimitExceeded("tenant concurrent streaming session limit reached")
+            self._make_retention_room(tenant_id)
             identifier = str(uuid4()) if session_id is None else session_id
             identifier = self._canonical_uuid(identifier, "session_id")
             key = (tenant_id, identifier)
@@ -476,6 +485,23 @@ class StreamingSessionRegistry:
             )
             self._sessions[key] = session
             return session
+
+    def _make_retention_room(self, tenant_id: str) -> None:
+        tenant_entries = [
+            (key, session) for key, session in self._sessions.items() if key[0] == tenant_id
+        ]
+        if len(tenant_entries) < self.max_retained_sessions_per_tenant:
+            return
+        terminal_states = {
+            SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED,
+        }
+        for key, session in tenant_entries:
+            if session.state in terminal_states and not session._resources:
+                del self._sessions[key]
+                if len(tenant_entries) - 1 < self.max_retained_sessions_per_tenant:
+                    return
+                tenant_entries.pop(tenant_entries.index((key, session)))
+        raise StreamingSessionLimitExceeded("tenant retained streaming session limit reached")
 
     def get_session(self, tenant_id: str, session_id: str) -> StreamingSession:
         tenant_id = self._canonical_uuid(tenant_id, "tenant_id")
