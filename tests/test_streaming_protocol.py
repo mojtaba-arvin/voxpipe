@@ -221,6 +221,21 @@ class StreamingProtocolTests(unittest.TestCase):
         registry.expire_due(now_ms=1003)
         self.assertEqual(flaky.close_calls, 2)
 
+    def test_registry_prunes_only_terminal_sessions_to_bound_tenant_memory(self):
+        registry = StreamingSessionRegistry(
+            max_concurrent_sessions_per_tenant=1,
+            max_retained_sessions_per_tenant=2,
+        )
+        first = registry.create_session(TENANT_A, now_ms=1000)
+        registry.cancel_session(TENANT_A, first.session_id, now_ms=1001)
+        second = registry.create_session(TENANT_A, now_ms=1002)
+        registry.complete_session(TENANT_A, second.session_id, now_ms=1003)
+        third = registry.create_session(TENANT_A, now_ms=1004)
+        self.assertEqual(registry.active_session_count(TENANT_A, now_ms=1005), 1)
+        with self.assertRaises(StreamingSessionNotFound):
+            registry.get_session(TENANT_A, first.session_id)
+        self.assertEqual(registry.get_session(TENANT_A, third.session_id), third)
+
     def test_registry_concurrent_create_is_atomic_per_tenant(self):
         registry = StreamingSessionRegistry(max_concurrent_sessions_per_tenant=2)
         barrier = Barrier(8)
