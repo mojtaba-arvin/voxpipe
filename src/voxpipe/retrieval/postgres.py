@@ -549,7 +549,7 @@ class PostgresSemanticSearchAdapter:
             error_code = "BUILD_FAILED"
         with self._tenant_connection(tenant) as connection:
             row = connection.execute(
-                """SELECT embedding_provider, embedding_model, embedding_version
+                """SELECT state, embedding_provider, embedding_model, embedding_version
                    FROM retrieval_index_generations
                    WHERE tenant_id=%s AND generation_id=%s FOR UPDATE""",
                 (tenant, generation),
