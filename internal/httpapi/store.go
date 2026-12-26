@@ -667,7 +667,7 @@ func (s *PostgresStore) Cancel(ctx context.Context, tenantID, sessionID string) 
 	if err:=tx.Commit(ctx); err!=nil {
 		return "",err
 	}
-	return "", nil
+	return state, nil
 }
 
 
