@@ -128,6 +128,7 @@ class BoundedChunkBuffer:
         self.retry_after_ms = retry_after_ms
         self._pending: deque[_BufferedChunk] = deque()
         self._reserved: dict[int, tuple[int, int]] = {}
+        self._reservation_items: dict[int, _BufferedChunk] = {}
         self._inflight: dict[int, _BufferedChunk] = {}
         self._buffered_chunks = 0
         self._buffered_bytes = 0
@@ -306,8 +307,6 @@ class BoundedChunkBuffer:
                 },
             }
 
-    # Assigned here to keep reservation bookkeeping adjacent to its counters.
-    _reservation_items: dict[int, _BufferedChunk] = {}
 
 
 class StreamingProcessor(Protocol):
@@ -345,6 +344,13 @@ class StreamingRuntime:
         self._session_locks: dict[tuple[str, str], RLock] = {}
         self._lock = RLock()
 
+    @staticmethod
+    def _key(tenant_id: str, session_id: str) -> tuple[str, str]:
+        return (
+            StreamingSessionRegistry._canonical_uuid(tenant_id, "tenant_id"),
+            StreamingSessionRegistry._canonical_uuid(session_id, "session_id"),
+        )
+
     def create_session(
         self,
         tenant_id: str,
@@ -371,7 +377,7 @@ class StreamingRuntime:
         except Exception:
             self.registry.remove_session(tenant_id, session.session_id)
             raise
-        key = (str(tenant_id), session.session_id)
+        key = self._key(tenant_id, session.session_id)
         with self._lock:
             self._buffers[key] = buffer
             self._session_locks[key] = RLock()
@@ -398,7 +404,7 @@ class StreamingRuntime:
         now_ms: int,
     ) -> str:
         session = self.registry.get_session(tenant_id, chunk.session_id)
-        key = (str(tenant_id), session.session_id)
+        key = self._key(tenant_id, session.session_id)
         with self._lock:
             buffer = self._buffers.get(key)
             session_lock = self._session_locks.get(key)
@@ -431,7 +437,7 @@ class StreamingRuntime:
         *,
         timeout: float | None = None,
     ) -> ChunkLease | None:
-        key = (str(tenant_id), str(session_id))
+        key = self._key(tenant_id, session_id)
         with self._lock:
             buffer = self._buffers.get(key)
         if buffer is None:
