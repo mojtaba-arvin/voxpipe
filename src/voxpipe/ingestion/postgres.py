@@ -10,6 +10,8 @@ import json
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
+from voxpipe.retrieval.entity_filter import entity_filter_parameters, entity_filter_predicate
+from voxpipe.retrieval.ports import EntityFilter
 
 from voxpipe.ingestion.repository import IngestionRepositoryConflict
 
@@ -1054,6 +1056,8 @@ class PostgresIngestionRepository:
         speaker_id: str | None = None,
         start_ms: int | None = None,
         end_ms: int | None = None,
+        entity_filter: EntityFilter | None = None,
+        active_generation_only: bool = False,
         limit: int = 20,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
@@ -1096,9 +1100,25 @@ class PostgresIngestionRepository:
             not isinstance(revision, int) or isinstance(revision, bool) or revision < 1
         ):
             raise ValueError("revision must be a positive integer")
+        if entity_filter is not None and not isinstance(entity_filter, EntityFilter):
+            raise ValueError("entity_filter must be a validated EntityFilter")
+        generation_join = ""
+        generation_select = ""
+        if active_generation_only:
+            generation_select = ", g.generation_id"
+            generation_join = """
+                JOIN retrieval_index_active_generations AS a
+                  ON a.tenant_id=s.tenant_id AND a.transcript_id=s.transcript_id
+                JOIN retrieval_index_generations AS g
+                  ON g.tenant_id=a.tenant_id AND g.generation_id=a.generation_id
+                 AND g.transcript_id=s.transcript_id AND g.revision=s.revision
+                 AND g.state='active'
+            """
+        entity_clause = entity_filter_predicate() if entity_filter is not None else ""
+        entity_parameters = entity_filter_parameters(entity_filter) if entity_filter is not None else ()
         with self._tenant_connection(tenant_id) as connection:
             rows = connection.execute(
-                """
+                f"""
                 WITH search_query AS (
                     SELECT websearch_to_tsquery('simple', %s) AS value
                 )
@@ -1107,11 +1127,13 @@ class PostgresIngestionRepository:
                     t.provider, t.model, t.model_version, t.audio_sha256,
                     s.segment_id, s.start_ms, s.end_ms, s.text, s.speaker_id,
                     ts_rank(s.search_vector, q.value) AS rank
+                    {generation_select}
                 FROM transcript_segments AS s
                 JOIN transcripts AS t
                   ON t.tenant_id = s.tenant_id
                  AND t.transcript_id = s.transcript_id
                  AND t.revision = s.revision
+                {generation_join}
                 CROSS JOIN search_query AS q
                 WHERE s.search_vector @@ q.value
                   AND (%s::uuid IS NULL OR t.transcript_id = %s::uuid)
@@ -1121,12 +1143,13 @@ class PostgresIngestionRepository:
                   AND (%s::uuid IS NULL OR s.speaker_id = %s::uuid)
                   AND (%s::bigint IS NULL OR s.end_ms >= %s::bigint)
                   AND (%s::bigint IS NULL OR s.start_ms < %s::bigint)
+                  {entity_clause}
                 ORDER BY rank DESC, s.start_ms ASC, s.segment_id ASC
                 LIMIT %s OFFSET %s
                 """,
                 (query, transcript_id, transcript_id, asset_id, asset_id,
                  revision, revision, language, language, speaker_id, speaker_id,
-                 start_ms, start_ms, end_ms, end_ms, limit, offset),
+                 start_ms, start_ms, end_ms, end_ms, *entity_parameters, limit, offset),
             ).fetchall()
         return [dict(row) for row in rows]
 
