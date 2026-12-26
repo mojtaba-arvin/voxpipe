@@ -63,6 +63,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	retentionDays := 90
+	if raw := strings.TrimSpace(os.Getenv("VOXPIPE_WEBHOOK_DELIVERY_RETENTION_DAYS")); raw != "" {
+		retentionDays, err = strconv.Atoi(raw)
+		if err != nil || retentionDays < 1 || retentionDays > 3650 {
+			return fmt.Errorf("VOXPIPE_WEBHOOK_DELIVERY_RETENTION_DAYS must be between 1 and 3650")
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	store, err := httpapi.NewPostgresStore(ctx, dsn)
@@ -79,7 +86,7 @@ func run() error {
 	}
 	worker, err := httpapi.NewWebhookDeliveryWorker(store, vault, httpapi.PinnedWebhookSender{}, httpapi.WebhookDeliveryWorkerConfig{
 		WorkerID: strings.TrimSpace(os.Getenv("VOXPIPE_WEBHOOK_WORKER_ID")),
-		PollInterval: pollInterval, LeaseDuration: leaseDuration,
+		PollInterval: pollInterval, LeaseDuration: leaseDuration, RetentionDays: retentionDays,
 	})
 	if err != nil {
 		return err
