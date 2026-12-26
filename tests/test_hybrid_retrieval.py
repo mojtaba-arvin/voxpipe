@@ -44,6 +44,15 @@ class HybridRetrievalTests(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0].lexical_rank, 1)
 
+    def test_fusion_rejects_conflicting_active_generation_provenance(self):
+        lexical = SearchCandidate(TRANSCRIPT, 1, ASSET, SEGMENT_A, 0, 1000,
+            "جلسه بودجه", "fa-IR", generation_id=GENERATION)
+        other_generation = str(uuid4())
+        semantic = SearchCandidate(TRANSCRIPT, 1, ASSET, SEGMENT_A, 0, 1000,
+            "جلسه بودجه", "fa-IR", generation_id=other_generation)
+        with self.assertRaisesRegex(ValueError, "active generation"):
+            reciprocal_rank_fusion((lexical,), (semantic,))
+
     def test_fusion_rejects_inconsistent_provenance_for_same_segment(self):
         a = candidate(SEGMENT_A, 0, "متن")
         altered = candidate(SEGMENT_A, 0, "متن دستکاری‌شده")
