@@ -253,6 +253,10 @@ func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, ti
 	}
 	replayKey := eventID
 	eventDeliveryID, _ := event["delivery_id"].(string)
+	schemaVersion, _ := event["schema_version"].(string)
+	if (eventDeliveryID != "" && schemaVersion != "1.1.0") || (schemaVersion == "1.1.0" && eventDeliveryID == "") {
+		return ErrWebhookSignature
+	}
 	providedDeliveryID := ""
 	if len(deliveryHeaders) > 0 {
 		providedDeliveryID = strings.TrimSpace(deliveryHeaders[0])
