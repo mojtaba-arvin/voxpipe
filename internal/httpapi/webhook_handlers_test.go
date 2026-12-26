@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -209,7 +210,7 @@ func TestWebhookSubscriptionLifecycleAndSecretRedaction(t *testing.T) {
 	crossTenant := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+id, otherToken, nil)
 	if crossTenant.Code != http.StatusNotFound { t.Fatalf("cross-tenant read should be 404, got %d: %s", crossTenant.Code, crossTenant.Body.String()) }
 
-	updateBody, _ := json.Marshal(updateWebhookSubscriptionRequest{EndpointURL: "https://hooks.example.com/updated", EventTypes: []string{"ingestion.created"}, Enabled: ptrBool(false)})
+	updateBody, _ := json.Marshal(updateWebhookSubscriptionRequest{EndpointURL: "https://hooks.example.com/updated", EventTypes: []string{"ingestion.created"}, Enabled: webhookBool(false)})
 	updated := request(handler, http.MethodPut, "/v1/webhook-subscriptions/"+id, token, updateBody)
 	if updated.Code != http.StatusOK { t.Fatalf("update: %d %s", updated.Code, updated.Body.String()) }
 	disabledEvents := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+id+"/events", token, nil)
