@@ -10,7 +10,7 @@ Protocol v1 defines three JSON contracts:
 
 A client offers its supported protocol versions during session creation; the server selects the newest mutually supported version and fails closed before allocating resources when no version overlaps. V1 currently negotiates only `1.0.0`. A session has a UUID identity, explicit state, creation/expiry timestamps and bounded limits. The maximum session duration is one hour. V1 accepts PCM or WAV chunks up to 1 MiB and 1,000 ms. The default tenant concurrency ceiling is four active sessions; the optional v1 `max_concurrent_sessions` limit is additive for older session-schema consumers, may be lower, and is capped at 100. Terminal sessions cannot accept additional chunks or transcript events.
 
-The authenticated caller supplies the tenant identity to `StreamingSessionRegistry`; tenant identity is never trusted from a chunk or event payload. The registry enforces per-tenant concurrent-session limits atomically and returns the same not-found result for unknown and cross-tenant session IDs.
+The authenticated caller supplies the tenant identity to `StreamingSessionRegistry`; tenant identity is never trusted from a chunk or event payload. The registry enforces per-tenant concurrent-session limits atomically and returns the same not-found result for unknown and cross-tenant session IDs. The in-memory registry retains at most 1,000 session records per tenant, pruning only terminal sessions whose resources have been released; it fails closed rather than evicting an active or unclosed session.
 
 ## Chunk ordering and replay
 
