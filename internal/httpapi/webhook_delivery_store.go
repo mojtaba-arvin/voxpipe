@@ -358,8 +358,8 @@ func (s *PostgresStore) ListWebhookDeliveries(ctx context.Context, tenantID, sub
 	if !isUUID(tenantID) || !isUUID(subscriptionID) {
 		return nil, fmt.Errorf("tenant and subscription IDs must be UUIDs")
 	}
-	if limit < 1 || limit > 100 {
-		return nil, fmt.Errorf("webhook delivery limit must be between 1 and 100")
+	if limit < 1 || limit > 101 {
+		return nil, fmt.Errorf("webhook delivery limit must be between 1 and 101")
 	}
 	switch state {
 	case "", "pending", "leased", "succeeded", "dead_letter", "cancelled":
@@ -376,7 +376,7 @@ func (s *PostgresStore) ListWebhookDeliveries(ctx context.Context, tenantID, sub
 	defer tx.Rollback(ctx)
 	var exists bool
 	err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM webhook_subscriptions WHERE tenant_id=$1::uuid " +
-		"AND subscription_id=$2::uuid AND deleted_at IS NULL)", tenantID, subscriptionID).Scan(&exists)
+		"AND subscription_id=$2::uuid)", tenantID, subscriptionID).Scan(&exists)
 	if err != nil {
 		return nil, err
 	}
@@ -408,6 +408,7 @@ func (s *PostgresStore) ListWebhookDeliveries(ctx context.Context, tenantID, sub
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	rows.Close()
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -452,6 +453,7 @@ func (s *PostgresStore) GetWebhookDelivery(ctx context.Context, tenantID, subscr
 	if err := rows.Err(); err != nil {
 		return WebhookDeliveryDetail{}, err
 	}
+	rows.Close()
 	if err := tx.Commit(ctx); err != nil {
 		return WebhookDeliveryDetail{}, err
 	}
