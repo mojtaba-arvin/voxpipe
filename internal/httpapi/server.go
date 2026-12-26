@@ -26,6 +26,8 @@ const (
 	scopeOperationsRead       = "operations:read"
 	scopeOperationsAdmin      = "operations:admin"
 	scopeIngestionErase       = "ingestion:erase"
+	scopeWebhookRead          = "webhook:read"
+	scopeWebhookWrite         = "webhook:write"
 )
 
 var (
@@ -47,6 +49,9 @@ type Server struct {
 	uploadMaxDuration time.Duration
 	clock        func() time.Time
 	retrieval    HybridRetrievalClient
+	webhookVault *WebhookSecretVault
+	webhookSender WebhookSender
+	webhookResolver WebhookIPResolver
 
 	evidenceExcerptReader    AudioObjectReader
 	evidenceExcerptProcessor AudioExcerptProcessor
@@ -81,11 +86,19 @@ func NewServer(store Store, auth Authenticator, stager Stager, maxUpload int64, 
 	if maxUpload < 1 || sessionTTL <= 0 || sessionTTL > 365*24*time.Hour || maxAttempts < 1 || maxAttempts > 100 {
 		return nil, fmt.Errorf("invalid upload or session limits")
 	}
+	resolver := systemWebhookResolver{}
 	return &Server{
 		store: store, auth: auth, stager: stager, maxUpload: maxUpload,
 		sessionTTL: sessionTTL, maxAttempts: maxAttempts, clock: time.Now,
 		tenantLimits: TenantLimits{MaxConcurrentUploads: 3, MaxStagedBytes: 2 << 30, MaxIngestionsPerMinute: 60},
+		webhookResolver: resolver, webhookSender: PinnedWebhookSender{Resolver: resolver},
 	}, nil
+}
+
+func (s *Server) SetWebhookSecretVault(vault *WebhookSecretVault) error {
+	if vault == nil { return fmt.Errorf("webhook secret vault is required") }
+	s.webhookVault = vault
+	return nil
 }
 
 func (s *Server) SetHybridRetrievalClient(client HybridRetrievalClient) {
@@ -145,6 +158,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/transcripts/{transcript_id}/extractions", s.createStructuredExtraction)
 	mux.HandleFunc("GET /v1/extractions/{extraction_id}", s.getStructuredExtraction)
 	mux.HandleFunc("GET /v1/operations/ingestion/summary", s.getOperationalSummary)
+	mux.HandleFunc("POST /v1/webhook-subscriptions", s.createWebhookSubscription)
+	mux.HandleFunc("GET /v1/webhook-subscriptions", s.listWebhookSubscriptions)
+	mux.HandleFunc("GET /v1/webhook-subscriptions/{subscription_id}", s.getWebhookSubscription)
+	mux.HandleFunc("PUT /v1/webhook-subscriptions/{subscription_id}", s.updateWebhookSubscription)
+	mux.HandleFunc("POST /v1/webhook-subscriptions/{subscription_id}/rotate-secret", s.rotateWebhookSubscriptionSecret)
+	mux.HandleFunc("DELETE /v1/webhook-subscriptions/{subscription_id}", s.deleteWebhookSubscription)
+	mux.HandleFunc("GET /v1/webhook-subscriptions/{subscription_id}/events", s.listWebhookSubscriptionEvents)
+	mux.HandleFunc("POST /v1/webhook-subscriptions/{subscription_id}/test", s.testWebhookSubscription)
 	return mux
 }
 
