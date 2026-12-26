@@ -101,6 +101,7 @@ class StreamingProtocolTests(unittest.TestCase):
         )
         self.assertEqual(value.resume_cursor.last_event_sequence, 2)
         self.assertEqual(value.resume_cursor.transcript_revision, 1)
+        self.assertEqual(value.events_after(value.resume_cursor), ())
 
     def test_final_segments_are_bounded_to_source_chunk_and_corrections_are_new_revisions(self):
         value = session()
