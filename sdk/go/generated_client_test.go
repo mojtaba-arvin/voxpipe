@@ -12,7 +12,7 @@ import (
 	voxpipe "github.com/mojtaba-arvin/voxpipe/sdk/go"
 	ingestiongen "github.com/mojtaba-arvin/voxpipe/sdk/go/generated/ingestion"
 	webhookgen "github.com/mojtaba-arvin/voxpipe/sdk/go/generated/webhooks"
-	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/google/uuid"
 )
 
 func TestGeneratedClientsUseSharedTransportAndConformanceFixtures(t *testing.T) {
@@ -140,10 +140,12 @@ func TestGeneratedClientsUseSharedTransportAndConformanceFixtures(t *testing.T) 
 	if subscriptions.StatusCode() != http.StatusOK || subscriptions.JSON200 == nil || len(subscriptions.JSON200.Subscriptions) != 0 {
 		t.Fatalf("unexpected webhook response: %#v", subscriptions)
 	}
+	subscriptionID, err := uuid.Parse(webhookRequest.SubscriptionID)
+	if err != nil { t.Fatal(err) }
 	webhookLimit := webhookRequest.Limit
 	cursor := webhookRequest.Cursor
 	poll, err := webhookClient.PollWebhookSubscriptionEventsWithResponse(context.Background(),
-		webhookgen.SubscriptionID(openapi_types.UUID(webhookRequest.SubscriptionID)),
+		webhookgen.SubscriptionID(subscriptionID),
 		&webhookgen.PollWebhookSubscriptionEventsParams{Cursor: &cursor, Limit: &webhookLimit})
 	if err != nil { t.Fatal(err) }
 	if poll.StatusCode() != http.StatusOK || poll.JSON200 == nil || poll.JSON200.NextCursor != "opaque-cursor-002" || !poll.JSON200.HasMore {
@@ -151,7 +153,8 @@ func TestGeneratedClientsUseSharedTransportAndConformanceFixtures(t *testing.T) 
 	}
 
 	searchLimit, searchOffset, revision := searchRequest.Limit, searchRequest.Offset, searchRequest.Revision
-	transcriptID := openapi_types.UUID(searchRequest.TranscriptID)
+	transcriptID, err := uuid.Parse(searchRequest.TranscriptID)
+	if err != nil { t.Fatal(err) }
 	searchResult, err := ingestionClient.SearchTranscriptSegmentsWithResponse(context.Background(), &ingestiongen.SearchTranscriptSegmentsParams{
 		Q: searchRequest.Query, TranscriptId: &transcriptID, Revision: &revision, Limit: &searchLimit, Offset: &searchOffset,
 	})
