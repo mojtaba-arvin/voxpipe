@@ -39,6 +39,12 @@ class ContractSchemaTests(unittest.TestCase):
         cls.conversation_timeline_schema = json.loads(
             (SCHEMAS / "conversation-timeline.v1.schema.json").read_text(encoding="utf-8")
         )
+        cls.webhook_event_v1_schema = json.loads(
+            (SCHEMAS / "webhook-event.v1.schema.json").read_text(encoding="utf-8")
+        )
+        cls.webhook_event_v1_1_schema = json.loads(
+            (SCHEMAS / "webhook-event.v1_1.schema.json").read_text(encoding="utf-8")
+        )
         cls.schema_registry = Registry().with_resource(
             cls.evidence_reference_schema["$id"],
             Resource.from_contents(cls.evidence_reference_schema),
@@ -50,6 +56,8 @@ class ContractSchemaTests(unittest.TestCase):
         Draft202012Validator.check_schema(cls.evidence_reference_schema)
         Draft202012Validator.check_schema(cls.evidence_resolution_schema)
         Draft202012Validator.check_schema(cls.conversation_timeline_schema)
+        Draft202012Validator.check_schema(cls.webhook_event_v1_schema)
+        Draft202012Validator.check_schema(cls.webhook_event_v1_1_schema)
         cls.asset_validator = Draft202012Validator(
             cls.asset_schema, format_checker=FormatChecker()
         )
@@ -71,6 +79,12 @@ class ContractSchemaTests(unittest.TestCase):
         cls.conversation_timeline_validator = Draft202012Validator(
             cls.conversation_timeline_schema, format_checker=FormatChecker()
         )
+        cls.webhook_event_v1_validator = Draft202012Validator(
+            cls.webhook_event_v1_schema, format_checker=FormatChecker()
+        )
+        cls.webhook_event_v1_1_validator = Draft202012Validator(
+            cls.webhook_event_v1_1_schema, format_checker=FormatChecker()
+        )
         cls.asset_example = json.loads(
             (EXAMPLES / "audio-asset.valid.json").read_text(encoding="utf-8")
         )
@@ -79,6 +93,12 @@ class ContractSchemaTests(unittest.TestCase):
         )
         cls.transcript_example = json.loads(
             (EXAMPLES / "transcript.valid.json").read_text(encoding="utf-8")
+        )
+        cls.webhook_event_v1_example = json.loads(
+            (EXAMPLES / "webhook-event.valid.json").read_text(encoding="utf-8")
+        )
+        cls.webhook_event_v1_1_example = json.loads(
+            (EXAMPLES / "webhook-event.v1_1.valid.json").read_text(encoding="utf-8")
         )
 
     def test_schemas_are_valid_draft_2020_12(self) -> None:
@@ -94,6 +114,8 @@ class ContractSchemaTests(unittest.TestCase):
         self.asset_validator.validate(self.asset_example)
         self.session_validator.validate(self.session_example)
         self.transcript_validator.validate(self.transcript_example)
+        self.webhook_event_v1_validator.validate(self.webhook_event_v1_example)
+        self.webhook_event_v1_1_validator.validate(self.webhook_event_v1_1_example)
         structured = {
             "schema_version": "1.0.0",
             "document_id": "c0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101",
@@ -158,6 +180,8 @@ class ContractSchemaTests(unittest.TestCase):
 
     def test_conversation_timeline_schema_is_versioned_and_overlap_aware(self) -> None:
         self.assertEqual(self.conversation_timeline_schema["$id"], "urn:voxpipe:schema:conversation-timeline:1.0.0")
+        self.assertEqual(self.webhook_event_v1_schema["$id"], "urn:voxpipe:webhook-event:1.0.0")
+        self.assertEqual(self.webhook_event_v1_1_schema["$id"], "urn:voxpipe:webhook-event:1.1.0")
         timeline = {
             "schema_version": "1.0.0",
             "conversation_id": "00000000-0000-4000-8000-000000000003",
@@ -175,6 +199,15 @@ class ContractSchemaTests(unittest.TestCase):
         self.conversation_timeline_validator.validate(timeline)
         timeline["turns"][1]["speaker_state"] = "unknown"
         self.assertFalse(self.conversation_timeline_validator.is_valid(timeline))
+
+
+    def test_webhook_delivery_event_is_versioned_without_mutating_v1(self) -> None:
+        self.assertNotIn("delivery_id", self.webhook_event_v1_schema["properties"])
+        self.assertIn("delivery_id", self.webhook_event_v1_1_schema["required"])
+        self.assertFalse(self.webhook_event_v1_validator.is_valid(self.webhook_event_v1_1_example))
+        invalid_v1_1 = dict(self.webhook_event_v1_1_example)
+        invalid_v1_1.pop("delivery_id")
+        self.assertFalse(self.webhook_event_v1_1_validator.is_valid(invalid_v1_1))
 
     def test_transcript_rejects_unknown_fields_and_invalid_confidence(self) -> None:
         transcript = dict(self.transcript_example)
