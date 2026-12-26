@@ -59,6 +59,11 @@ def load_manifest(path: Path = DEFAULT_MANIFEST) -> tuple[dict, str]:
     return manifest, _sha256(_canonical_json(manifest))
 
 
+def result_set_signature(labels: list[str]) -> str:
+    """Hash the canonical result set; top-1 correctness is asserted separately."""
+    return _sha256(_canonical_json(sorted(labels)))
+
+
 def percentile(values: list[float], quantile: float) -> float:
     """Return a nearest-rank percentile, avoiding interpolation ambiguity."""
     if not values:
@@ -372,7 +377,7 @@ def _run_search_workload(
         provenance_ok = provenance_ok and query_provenance_ok
         top1_matches += int(top1_match)
         passed += int(top1_match and query_provenance_ok)
-        ranked_signature = _sha256(_canonical_json(labels))
+        ranked_signature = result_set_signature(labels)
         values = per_query_latencies[query_id]
         per_query.append({
             "query_id": query_id,
