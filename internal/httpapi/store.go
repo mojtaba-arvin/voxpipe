@@ -417,6 +417,7 @@ func (s *PostgresStore) FinalizeSession(ctx context.Context, tenantID, sessionID
 			if err := tx.Commit(ctx); err != nil {
 				return nil, err
 			}
+			return job, nil
 		}
 		return nil, ErrConflict
 	}
@@ -665,6 +666,7 @@ func (s *PostgresStore) Cancel(ctx context.Context, tenantID, sessionID string) 
 	if err:=tx.Commit(ctx); err!=nil {
 		return "",err
 	}
+	return "", nil
 }
 
 
