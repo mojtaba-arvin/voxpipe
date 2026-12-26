@@ -118,6 +118,7 @@ class RetrievalBenchmarkTests(unittest.TestCase):
         self.assertFalse(manifest["fixture"]["human_labels"])
         self.assertFalse(manifest["fixture"]["silver_labels"])
         self.assertEqual(len(manifest["queries"]), manifest["fixture"]["transcript_count"])
+        self.assertIn("{query_id}", manifest["fixture"]["distractor_text_template"])
         self.assertEqual(len(digest), 64)
 
     def test_deterministic_embedding_is_case_stable_and_384_dimensional(self):
