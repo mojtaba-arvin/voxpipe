@@ -22,10 +22,9 @@ def entity_filter_predicate(segment_alias: str = "s") -> str:
               LIMIT 1
           ) AS latest_extraction
           CROSS JOIN LATERAL jsonb_array_elements(latest_extraction.result->'entities') AS entity(value)
-          CROSS JOIN LATERAL jsonb_array_elements(entity.value->'source_evidence') AS source_evidence(value)
+          CROSS JOIN LATERAL jsonb_array_elements(entity.value->'evidence') AS source_evidence(value)
           WHERE latest_extraction.result->>'schema_version' = '1.0.0'
             AND source_evidence.value->>'segment_id' = s.segment_id::text
-            AND source_evidence.value->>'transcript_revision' = s.revision::text
             AND (cardinality(%s::text[]) = 0 OR entity.value->>'claim_id' = ANY(%s::text[]))
             AND (cardinality(%s::text[]) = 0 OR entity.value->'value'->>'entity_type' = ANY(%s::text[]))
             AND (cardinality(%s::text[]) = 0 OR entity.value->'value'->>'name' = ANY(%s::text[]))
