@@ -72,12 +72,30 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
     def test_operation_ids_are_unique_and_every_operation_has_one(self) -> None:
         operation_ids = [
             operation["operationId"]
-            for path_item in self.spec["paths"].values()
+            for spec in (self.spec, self.webhook_spec)
+            for path_item in spec["paths"].values()
             for method, operation in path_item.items()
             if method in {"get", "post", "put", "delete"}
         ]
         self.assertEqual(len(operation_ids), len(set(operation_ids)))
         self.assertTrue(operation_ids)
+
+    def test_webhook_operations_declare_their_required_scopes(self) -> None:
+        expected_scopes = {
+            ("/v1/webhook-subscriptions", "get"): "webhook:read",
+            ("/v1/webhook-subscriptions", "post"): "webhook:write",
+            ("/v1/webhook-subscriptions/{subscription_id}", "get"): "webhook:read",
+            ("/v1/webhook-subscriptions/{subscription_id}", "put"): "webhook:write",
+            ("/v1/webhook-subscriptions/{subscription_id}", "delete"): "webhook:write",
+            ("/v1/webhook-subscriptions/{subscription_id}/rotate-secret", "post"): "webhook:write",
+            ("/v1/webhook-subscriptions/{subscription_id}/events", "get"): "webhook:read",
+            ("/v1/webhook-subscriptions/{subscription_id}/test", "post"): "webhook:write",
+        }
+        for (path, method), scope in expected_scopes.items():
+            self.assertEqual(
+                self.webhook_spec["paths"][path][method]["x-required-scope"],
+                scope,
+            )
 
     def test_consumer_contract_version_and_authentication_boundaries(self) -> None:
         self.assertEqual(self.spec["openapi"], "3.1.0")
