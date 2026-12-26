@@ -93,6 +93,8 @@ jobs:
           ffprobe -version
       - name: Validate repository and run Python tests
         run: make check
+      - name: Prepare disposable PostgreSQL schema and RLS application role
+        run: PYTHONPATH=src python scripts/prepare_test_database.py
       - name: Run retrieval benchmark twice and compare stable signatures
         run: |
           mkdir -p "$RUNNER_TEMP/retrieval-benchmark"
