@@ -194,6 +194,8 @@ class StreamingProtocolTests(unittest.TestCase):
         first = registry.create_session(TENANT_A, now_ms=1000)
         with self.assertRaises(StreamingSessionLimitExceeded):
             registry.create_session(TENANT_A, now_ms=1001)
+        with self.assertRaises(StreamingSessionLimitExceeded):
+            registry.create_session(TENANT_A.upper(), now_ms=1001)
         other = registry.create_session(TENANT_B, now_ms=1001)
         self.assertNotEqual(first.session_id, other.session_id)
         with self.assertRaises(StreamingSessionNotFound):
