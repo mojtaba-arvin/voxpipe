@@ -30,22 +30,36 @@ type memoryWebhookReplayGuard struct {
 func (g *memoryWebhookReplayGuard) Claim(_ context.Context, eventID string, expiresAt time.Time) (bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.claimed == nil { g.claimed = make(map[string]time.Time) }
-	if expiry, exists := g.claimed[eventID]; exists && expiry.After(time.Now()) { return false, nil }
+	if g.claimed == nil {
+		g.claimed = make(map[string]time.Time)
+	}
+	if expiry, exists := g.claimed[eventID]; exists && expiry.After(time.Now()) {
+		return false, nil
+	}
 	g.claimed[eventID] = expiresAt
 	return true, nil
 }
 
 func TestWebhookSecretVaultEncryptsAndAuthenticates(t *testing.T) {
 	vault, err := NewWebhookSecretVault([]byte(strings.Repeat("k", 32)))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ciphertext, nonce, err := vault.Encrypt("secret-value")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	plain, err := vault.Decrypt(ciphertext, nonce)
-	if err != nil || plain != "secret-value" { t.Fatalf("decrypt: %q, %v", plain, err) }
+	if err != nil || plain != "secret-value" {
+		t.Fatalf("decrypt: %q, %v", plain, err)
+	}
 	ciphertext[0] ^= 0xff
-	if _, err := vault.Decrypt(ciphertext, nonce); err == nil { t.Fatal("tampered ciphertext was accepted") }
-	if _, err := vault.Decrypt([]byte("bad"), []byte("short")); err == nil { t.Fatal("invalid nonce was accepted") }
+	if _, err := vault.Decrypt(ciphertext, nonce); err == nil {
+		t.Fatal("tampered ciphertext was accepted")
+	}
+	if _, err := vault.Decrypt([]byte("bad"), []byte("short")); err == nil {
+		t.Fatal("invalid nonce was accepted")
+	}
 }
 
 func TestWebhookSignatureMatchesPublishedVector(t *testing.T) {
@@ -56,24 +70,40 @@ func TestWebhookSignatureMatchesPublishedVector(t *testing.T) {
 		"occurred_at": "2026-12-26T10:00:00Z",
 	}
 	signature, err := signWebhookEvent(event, "0123456789abcdef0123456789abcdef", 1800000000)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	const expected = "v1=c7d8eea7b3ad7e48759fb591559b6ab186529cf951c3fc5d0ad4eb0ffa13f99e"
-	if signature != expected { t.Fatalf("signature vector changed: got %s want %s", signature, expected) }
+	if signature != expected {
+		t.Fatalf("signature vector changed: got %s want %s", signature, expected)
+	}
 }
 
 func TestWebhookCanonicalSignatureIsDeterministic(t *testing.T) {
 	first := map[string]any{"event_id": "11111111-1111-4111-8111-111111111111", "event_type": "ingestion.created", "data": map[string]any{"z": 2, "a": 1}}
 	second := map[string]any{"data": map[string]any{"a": 1, "z": 2}, "event_type": "ingestion.created", "event_id": "11111111-1111-4111-8111-111111111111"}
 	firstBytes, err := canonicalWebhookBytes(first)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	secondBytes, err := canonicalWebhookBytes(second)
-	if err != nil { t.Fatal(err) }
-	if string(firstBytes) != string(secondBytes) { t.Fatalf("canonical JSON differs: %s != %s", firstBytes, secondBytes) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(firstBytes) != string(secondBytes) {
+		t.Fatalf("canonical JSON differs: %s != %s", firstBytes, secondBytes)
+	}
 	firstSignature, err := signWebhookEvent(first, strings.Repeat("s", 32), 1800000000)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	secondSignature, err := signWebhookEvent(second, strings.Repeat("s", 32), 1800000000)
-	if err != nil { t.Fatal(err) }
-	if firstSignature != secondSignature { t.Fatal("equivalent event maps produced different signatures") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstSignature != secondSignature {
+		t.Fatal("equivalent event maps produced different signatures")
+	}
 }
 
 func TestVerifyWebhookDeliveryRejectsReplayAndStaleTimestamp(t *testing.T) {
@@ -87,21 +117,31 @@ func TestVerifyWebhookDeliveryRejectsReplayAndStaleTimestamp(t *testing.T) {
 	}
 	timestamp := now.Unix()
 	signature, err := signWebhookEvent(event, secret, timestamp)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	guard := &memoryWebhookReplayGuard{}
 	verify := func(ts int64, sig string, payload map[string]any) error {
 		return VerifyWebhookDelivery(context.Background(), payload, secret, strconv.FormatInt(ts, 10), sig,
 			"11111111-1111-4111-8111-111111111111", "ingestion.created", now, guard)
 	}
-	if err := verify(timestamp, signature, event); err != nil { t.Fatalf("first delivery rejected: %v", err) }
-	if err := verify(timestamp, signature, event); !errors.Is(err, ErrWebhookReplay) { t.Fatalf("duplicate delivery should be rejected as replay, got %v", err) }
+	if err := verify(timestamp, signature, event); err != nil {
+		t.Fatalf("first delivery rejected: %v", err)
+	}
+	if err := verify(timestamp, signature, event); !errors.Is(err, ErrWebhookReplay) {
+		t.Fatalf("duplicate delivery should be rejected as replay, got %v", err)
+	}
 	staleSignature, err := signWebhookEvent(event, secret, now.Add(-webhookReplayWindow-time.Second).Unix())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := verify(now.Add(-webhookReplayWindow-time.Second).Unix(), staleSignature, event); !errors.Is(err, ErrWebhookTimestamp) {
 		t.Fatalf("stale timestamp should be rejected, got %v", err)
 	}
 	futureSignature, err := signWebhookEvent(event, secret, now.Add(webhookReplayWindow+time.Second).Unix())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := verify(now.Add(webhookReplayWindow+time.Second).Unix(), futureSignature, event); !errors.Is(err, ErrWebhookTimestamp) {
 		t.Fatalf("future timestamp should be rejected, got %v", err)
 	}
@@ -113,7 +153,9 @@ func TestVerifyWebhookDeliveryRejectsTamperingAndHeaderMismatch(t *testing.T) {
 	event := map[string]any{"event_id": "22222222-2222-4222-8222-222222222222", "event_type": "ingestion.created"}
 	timestamp := now.Unix()
 	signature, err := signWebhookEvent(event, secret, timestamp)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	guard := &memoryWebhookReplayGuard{}
 	tampered := map[string]any{"event_id": event["event_id"], "event_type": event["event_type"], "extra": "changed"}
 	if err := VerifyWebhookDelivery(context.Background(), tampered, secret, strconv.FormatInt(timestamp, 10), signature,
@@ -132,10 +174,16 @@ func TestVerifyWebhookDeliveryRejectsTamperingAndHeaderMismatch(t *testing.T) {
 
 func TestWebhookEventTypeAllowlistIsStrictAndDeterministic(t *testing.T) {
 	values, err := normalizeWebhookEventTypes([]string{"ingestion.created", "asset.erasure_requested"})
-	if err != nil { t.Fatal(err) }
-	if values[0] != "asset.erasure_requested" || values[1] != "ingestion.created" { t.Fatalf("event types are not sorted: %#v", values) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values[0] != "asset.erasure_requested" || values[1] != "ingestion.created" {
+		t.Fatalf("event types are not sorted: %#v", values)
+	}
 	for _, invalid := range [][]string{{"unknown.event"}, {"ingestion.created", "ingestion.created"}, make([]string, 11)} {
-		if _, err := normalizeWebhookEventTypes(invalid); err == nil { t.Fatalf("invalid event types were accepted: %#v", invalid) }
+		if _, err := normalizeWebhookEventTypes(invalid); err == nil {
+			t.Fatalf("invalid event types were accepted: %#v", invalid)
+		}
 	}
 }
 
@@ -145,10 +193,14 @@ func TestWebhookDestinationBlocksPrivateAndSpecialUseAddresses(t *testing.T) {
 		"192.0.2.1", "198.18.0.1", "203.0.113.1", "240.0.0.1",
 		"::1", "fc00::1", "fe80::1", "2001:db8::1", "2002::1", "3fff::1",
 	} {
-		if isPublicWebhookIP(address) { t.Errorf("non-public address was accepted: %s", address) }
+		if isPublicWebhookIP(address) {
+			t.Errorf("non-public address was accepted: %s", address)
+		}
 	}
 	for _, address := range []string{"8.8.8.8", "2606:4700:4700::1111"} {
-		if !isPublicWebhookIP(address) { t.Errorf("public address was rejected: %s", address) }
+		if !isPublicWebhookIP(address) {
+			t.Errorf("public address was rejected: %s", address)
+		}
 	}
 }
 
@@ -178,7 +230,9 @@ func TestValidateWebhookDestinationRejectsUnsafeURLsAndDNSAnswers(t *testing.T) 
 		t.Fatal("empty DNS answer was accepted")
 	}
 	ipv6, addresses, err := validateWebhookDestination(ctx, "https://[2606:4700:4700::1111]/events", nil)
-	if err != nil { t.Fatalf("public IPv6 literal should pass: %v", err) }
+	if err != nil {
+		t.Fatalf("public IPv6 literal should pass: %v", err)
+	}
 	if ipv6.String() != "https://[2606:4700:4700::1111]/events" || len(addresses) != 1 {
 		t.Fatalf("IPv6 destination was not normalized safely: %s %#v", ipv6, addresses)
 	}
@@ -187,14 +241,18 @@ func TestValidateWebhookDestinationRejectsUnsafeURLsAndDNSAnswers(t *testing.T) 
 func TestWebhookHTTPClientDoesNotFollowRedirects(t *testing.T) {
 	client := newWebhookHTTPClient(&http.Transport{}, time.Second)
 	err := client.CheckRedirect(&http.Request{}, []*http.Request{{}})
-	if !errors.Is(err, http.ErrUseLastResponse) { t.Fatalf("redirect policy returned %v", err) }
+	if !errors.Is(err, http.ErrUseLastResponse) {
+		t.Fatalf("redirect policy returned %v", err)
+	}
 }
 
 func TestPinnedWebhookSenderRejectsPrivateResolutionBeforeDial(t *testing.T) {
 	sender := PinnedWebhookSender{Resolver: staticWebhookResolver{addresses: []net.IPAddr{{IP: net.ParseIP("169.254.169.254")}}}}
 	_, err := sender.Send(context.Background(), "https://hooks.example.com/events", "key", strings.Repeat("s", 32),
 		map[string]any{"event_id": "11111111-1111-4111-8111-111111111111", "event_type": "webhook.test"})
-	if err == nil { t.Fatal("sender attempted a non-public destination") }
+	if err == nil {
+		t.Fatal("sender attempted a non-public destination")
+	}
 }
 
 func TestWebhookPrefixParsingUsesNetip(t *testing.T) {
