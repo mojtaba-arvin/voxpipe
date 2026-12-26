@@ -208,7 +208,7 @@ def validate_gateway_capability_catalog() -> None:
         "`confirm_no_linked_issue_work`",
         "complete open-PR/Issue/workflow inventories",
     ]
-    permission_match = re.search(r"The exact verified permission map is (.*?)(?:;|\\.)", capability_text)
+    permission_match = re.search(r"The exact verified permission map is (.*?)(?:;|[.])", capability_text)
     if not permission_match:
         fail("Gateway capability catalog is missing the exact verified permission map")
     actual_permissions = set(re.findall(r"`([a-z_]+:(?:read|write))`", permission_match.group(1)))
