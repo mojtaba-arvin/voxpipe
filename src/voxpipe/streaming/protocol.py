@@ -436,7 +436,7 @@ class StreamingSessionRegistry:
         self,
         *,
         max_concurrent_sessions_per_tenant: int = 4,
-        max_retained_sessions_per_tenant: int = 1000,
+        max_retained_sessions_per_tenant: int = 100,
         default_limits: StreamingLimits | None = None,
     ) -> None:
         if (isinstance(max_concurrent_sessions_per_tenant, bool)
@@ -447,9 +447,9 @@ class StreamingSessionRegistry:
             )
         if (isinstance(max_retained_sessions_per_tenant, bool)
                 or not isinstance(max_retained_sessions_per_tenant, int)
-                or not max_concurrent_sessions_per_tenant <= max_retained_sessions_per_tenant <= 10_000):
+                or not max_concurrent_sessions_per_tenant <= max_retained_sessions_per_tenant <= 1_000):
             raise StreamingProtocolError(
-                "max_retained_sessions_per_tenant must be between the concurrency limit and 10000"
+                "max_retained_sessions_per_tenant must be between the concurrency limit and 1000"
             )
         if default_limits is not None and not isinstance(default_limits, StreamingLimits):
             raise StreamingProtocolError("default_limits must be a StreamingLimits instance")
