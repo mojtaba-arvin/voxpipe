@@ -2360,7 +2360,7 @@
       "title": "chore(sdk): establish typed client generation and integration contract (issue #604)",
       "phase": 18,
       "priority": 93,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0089",
@@ -2373,7 +2373,11 @@
         "A conformance suite validates request/response compatibility against the versioned API.",
         "No speculative language SDK is added without demonstrated demand."
       ],
-      "evidence": [],
+      "evidence": [
+        "Public, non-confidential language-demand evidence: mojtaba-arvin/ghif has a maintained Go VoxPipe integration in internal/processing/voxpipe.go, voxpipe_result.go and voxpipe_erasure.go, with request/response tests for ingestion, status/result retrieval and erasure.",
+        "Language decision: Go is the only initial generated SDK. VoxPipe's Python CLI is first-party rather than an independent SDK consumer; no public TypeScript/JavaScript integration evidence was found, so those SDKs are deferred.",
+        "Implementation in progress on feat/issue-615-sdk-conformance: pin OpenAPI client generation, define generated/manual boundaries, typed error/retry/idempotency/pagination policy and a shared request/response conformance suite."
+      ],
       "blocked_reason": null
     },
     {
@@ -2615,7 +2619,7 @@
       "title": "chore(sdk): define demand-based typed client generation and conformance policy (issue #615)",
       "phase": 18,
       "priority": 104,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0088",
         "VP-0089",
@@ -2629,7 +2633,11 @@
         "No speculative language SDK is added without demonstrated consumer demand.",
         "End-to-end examples cover ingestion, transcript, extraction, evidence and search using local/test configuration."
       ],
-      "evidence": [],
+      "evidence": [
+        "Public, non-confidential language-demand evidence: mojtaba-arvin/ghif has a maintained Go VoxPipe integration in internal/processing/voxpipe.go, voxpipe_result.go and voxpipe_erasure.go, with request/response tests for ingestion, status/result retrieval and erasure.",
+        "Language decision: Go is the only initial generated SDK. VoxPipe's Python CLI is first-party rather than an independent SDK consumer; no public TypeScript/JavaScript integration evidence was found, so those SDKs are deferred.",
+        "Implementation in progress on feat/issue-615-sdk-conformance: pin OpenAPI client generation, define generated/manual boundaries, typed error/retry/idempotency/pagination policy and a shared request/response conformance suite."
+      ],
       "blocked_reason": null
     },
     {
