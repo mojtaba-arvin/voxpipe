@@ -123,13 +123,17 @@ func TestLocalRetrievalClientForwardsInternalIdentityAndMapsServiceErrors(t *tes
 		var payload map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil { t.Fatal(err) }
 		tenant, _ = payload["tenant_id"].(string)
+		entityFilter, ok := payload["entity_filter"].(map[string]any)
+		if !ok || entityFilter["schema_version"] != "1.0.0" {
+			t.Errorf("versioned entity filter was not forwarded: %#v", payload["entity_filter"])
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"items":[],"model":"local","model_version":"sha256:abc","generations":[]}`))
 	}))
 	defer server.Close()
 	client, err := NewLocalRetrievalClient(server.URL, strings.Repeat("s", 32))
 	if err != nil { t.Fatal(err) }
-	_, err = client.Search(context.Background(), "11111111-1111-4111-8111-111111111111", HybridSearchRequest{Query: "meeting"})
+	_, err = client.Search(context.Background(), "11111111-1111-4111-8111-111111111111", HybridSearchRequest{Query: "meeting", EntityFilter: &EntityFilter{SchemaVersion: "1.0.0", EntityTypes: []string{"topic"}}})
 	if err != nil { t.Fatal(err) }
 	if tenant != "11111111-1111-4111-8111-111111111111" { t.Fatalf("wrong tenant forwarded: %q", tenant) }
 
