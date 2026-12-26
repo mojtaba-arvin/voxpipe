@@ -34,6 +34,9 @@ func (s *fakeWebhookDeliveryStore) GetWebhookDelivery(context.Context, string, s
 func (s *fakeWebhookDeliveryStore) ReplayWebhookDelivery(context.Context, string, string, string) (WebhookDelivery, error) {
 	return WebhookDelivery{}, ErrNotFound
 }
+func (s *fakeWebhookDeliveryStore) PruneWebhookDeliveries(context.Context, string, int, int) (int64, error) {
+	return 0, nil
+}
 
 type fixedWebhookSender struct {
 	status int
@@ -108,6 +111,22 @@ func TestWebhookDeliveryWorkerPersistsSuccessAndRetryableFailure(t *testing.T) {
 	if err != nil || !processed { t.Fatalf("RunOnce retryable: processed=%v err=%v", processed, err) }
 	if !store.completed || store.result.Delivered || !store.result.Retryable || store.result.RetryAfter != 15*time.Second {
 		t.Fatalf("retryable failure was not persisted: %+v", store.result)
+	}
+}
+
+func TestWebhookDeliveryWorkerValidatesRetentionPolicy(t *testing.T) {
+	vault, err := NewWebhookSecretVault([]byte("0123456789abcdef0123456789abcdef"))
+	if err != nil { t.Fatal(err) }
+	base := WebhookDeliveryWorkerConfig{WorkerID: "66666666-6666-4666-8666-666666666666"}
+	worker, err := NewWebhookDeliveryWorker(&fakeWebhookDeliveryStore{}, vault, &fixedWebhookSender{}, base)
+	if err != nil { t.Fatal(err) }
+	if worker.retentionDays != 90 { t.Fatalf("default retention should be 90 days, got %d", worker.retentionDays) }
+	for _, days := range []int{-1, 3651} {
+		config := base
+		config.RetentionDays = days
+		if _, err := NewWebhookDeliveryWorker(&fakeWebhookDeliveryStore{}, vault, &fixedWebhookSender{}, config); err == nil {
+			t.Fatalf("retention %d should be rejected", days)
+		}
 	}
 }
 
