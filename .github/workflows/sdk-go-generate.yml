@@ -1,0 +1,53 @@
+name: Generate Go SDK artifacts
+
+on:
+  push:
+    paths:
+      - "contracts/openapi/ingestion.v1.yaml"
+      - "contracts/openapi/webhooks.v1.yaml"
+      - "sdk/go/**"
+      - "scripts/generate_go_sdk.sh"
+      - ".github/workflows/sdk-go-generate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    if: github.ref != 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip sdk-go-generate]'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Generate clients from pinned OpenAPI contracts
+        run: bash scripts/generate_go_sdk.sh --output-dir sdk/go/generated
+      - name: Resolve generated runtime dependencies
+        run: go mod tidy
+      - name: Compile generated clients
+        run: go test ./sdk/go/generated/...
+      - name: Commit generated sources to the current feature branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add sdk/go/generated go.mod go.sum
+          if git diff --cached --quiet; then
+            echo "Generated Go SDK sources are already current."
+            exit 0
+          fi
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          git commit -m "chore(sdk): regenerate Go clients [skip sdk-go-generate]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
+        with:
+          name: voxpipe-go-sdk-generated
+          path: |
+            sdk/go/generated/
+            go.mod
+            go.sum
+          if-no-files-found: error
+          retention-days: 7

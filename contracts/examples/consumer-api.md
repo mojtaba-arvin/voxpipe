@@ -13,7 +13,7 @@ export AUDIO_SIZE="$(wc -c < "$AUDIO_FILE" | tr -d ' ')"
 export AUDIO_SHA256="$(sha256sum "$AUDIO_FILE" | cut -d ' ' -f 1)"
 ```
 
-Use HTTPS outside a local development environment. The token must have `ingestion:write` for creation/upload/finalization and `ingestion:read` for status and asset lookup.
+Use HTTPS outside a local development environment. The token must have `ingestion:write` for creation/upload/finalization, `ingestion:read` for status and asset lookup, `transcript:result:read` for transcript results, `transcript:extract` and `structured:read` for extraction, `evidence:excerpt:read` for evidence audio, and `transcript:read` for search.
 
 ## 1. Create an ingestion session
 
@@ -87,7 +87,23 @@ Asset and transcript responses intentionally omit tenant IDs and private storage
 Stable URL major version: `/v1`. The OpenAPI document's `info.version` is the current contract revision, not a promise that the service has published a stable production release. Breaking changes require a new URL major version and migration guidance.
 
 
-## 5. Request structured knowledge extraction
+## 5. Retrieve and pin the completed transcript revision
+
+Poll the result endpoint until `state` is `completed`. The first completed page supplies the immutable transcript ID and revision used by extraction, evidence and search:
+
+```bash
+curl --fail-with-body --silent --show-error \
+  "$VOXPIPE_API_URL/v1/ingestions/$SESSION_ID/result?limit=100&offset=0" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \
+  > transcript-result.json
+
+export TRANSCRIPT_ID="$(python -c 'import json; print(json.load(open("transcript-result.json"))["result"]["transcript_id"])')"
+export TRANSCRIPT_REVISION="$(python -c 'import json; print(json.load(open("transcript-result.json"))["result"]["revision"])')"
+```
+
+For additional pages, keep the same `transcript_id` and `revision` and advance the returned offset. Never combine segments from different transcript revisions.
+
+## 6. Request structured knowledge extraction
 
 Structured extraction is an optional durable workflow. Configure the endpoint, model and immutable version on both the API and workflow worker, and configure any provider key only on the worker, before calling this endpoint. The API returns `503 STRUCTURED_EXTRACTION_NOT_CONFIGURED` when no provider is configured; it never silently selects a hosted provider.
 
@@ -98,7 +114,7 @@ curl --fail-with-body --silent --show-error \
   -X POST "$VOXPIPE_API_URL/v1/transcripts/$TRANSCRIPT_ID/extractions" \
   -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \
   -H "Content-Type: application/json" \
-  --data '{"revision":1}' \
+  --data "{\"revision\":$TRANSCRIPT_REVISION}" \
   > extraction.json
 
 export EXTRACTION_ID="$(python -c 'import json; print(json.load(open("extraction.json"))["extraction_id"])')"
@@ -106,7 +122,7 @@ export EXTRACTION_ID="$(python -c 'import json; print(json.load(open("extraction
 
 The API enqueues one tenant-scoped durable workflow for that immutable transcript revision. Repeating the request returns the same workflow and does not enqueue a duplicate provider call.
 
-## 6. Poll and retrieve the structured result
+## 7. Poll and retrieve the structured result
 
 ```bash
 curl --fail-with-body --silent --show-error \
@@ -117,7 +133,7 @@ curl --fail-with-body --silent --show-error \
 The result contains typed entities, events, topics, relations and action items, exact transcript evidence spans and provider/model provenance. A failed workflow returns only a bounded error code. Exact evidence validation binds claims to source text and word timing; it does not prove semantic truth or replace human review for high-impact decisions. See [structured intelligence architecture and local Ollama setup](../../docs/architecture/structured-intelligence.md).
 
 
-## 7. Request a bounded evidence audio excerpt
+## 8. Request a bounded evidence audio excerpt
 
 Use the exact immutable evidence reference returned by a transcript/evidence workflow. Replace every placeholder in the JSON file with values from that reference; the quote must match the exact transcript text. The request never accepts a storage key, object path, tenant ID, host or URL.
 
@@ -150,3 +166,21 @@ curl --fail-with-body --silent --show-error \
 ```
 
 The token must include `evidence:excerpt:read`. The response is a private, non-cacheable WAV or MP3 byte stream; save it directly rather than expecting a signed URL. Padding is bounded to 5 seconds on each side, and the server applies additional tenant, source-size, duration and concurrency limits. A `404` does not reveal cross-tenant references; expired or erased source media returns `410`. See [evidence resolution and excerpt access](../../docs/architecture/evidence-resolution.md).
+
+
+## 9. Search transcript segments
+
+Search is tenant-scoped lexical full-text search and does not require the optional embedding service. Pin the immutable transcript revision when searching a specific result:
+
+```bash
+curl --fail-with-body --silent --show-error --get \
+  "$VOXPIPE_API_URL/v1/transcripts/search" \
+  -H "Authorization: Bearer $VOXPIPE_API_TOKEN" \
+  --data-urlencode "q=delivery confirmation" \
+  --data-urlencode "transcript_id=$TRANSCRIPT_ID" \
+  --data-urlencode "revision=$TRANSCRIPT_REVISION" \
+  --data-urlencode "limit=20" \
+  --data-urlencode "offset=0"
+```
+
+The response contains matching segments, source time ranges, transcript revision and evidence references. Search requires `transcript:read`; it never returns tenant IDs or storage paths.

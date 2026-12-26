@@ -73,7 +73,7 @@ This exact target is covered by `owner-standing-branch-policy:v1`. Do not create
 
 ### Verified target qualification
 
-target repository ID `1463542177`, App ID `6081322`, installation ID `189590100`, Gateway commit `3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill version `0.2.0`. Qualification attestation SHA-256 is `61e60322848fb4e149970dcca5c1438b0a45bc09175830f3bce7cca1a41609a5`. The exact verified permission map is `actions:read`, `administration:read`, `contents:write`, `issues:write`, `metadata:read`, and `pull_requests:read`;
+target repository ID `1463542177`, App ID `6081322`, installation ID `189590100`, Gateway commit `3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill version `0.2.0`. Qualification attestation SHA-256 is `1124867f3064f75e7d0c21f945eaa32fc9814b834626a3ecc4e07ed68b3fb1bd`. The exact verified permission map is `actions:write`, `administration:read`, `contents:write`, `issues:read`, `metadata:read`, and `pull_requests:read`;
 """
 
 
@@ -158,7 +158,7 @@ class ValidateRepoTests(unittest.TestCase):
         self.assertIn("lock version must match", result.stderr)
 
     def test_rejects_stale_gateway_permission_map(self) -> None:
-        capabilities = valid_gateway_capabilities().replace("`issues:write`", "`issues:read`")
+        capabilities = valid_gateway_capabilities().replace("`actions:write`", "`actions:read`")
         result = self.run_validator(valid_ledger(), gateway_capabilities=capabilities)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Gateway permission map does not match", result.stderr)

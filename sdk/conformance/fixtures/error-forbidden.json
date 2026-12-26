@@ -1,0 +1,4 @@
+{
+  "code": "FORBIDDEN",
+  "message": "The authenticated principal lacks the required capability."
+}

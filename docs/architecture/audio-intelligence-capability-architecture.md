@@ -85,7 +85,7 @@ The capability map above is the target product surface. This status matrix recor
 | Complete | General-purpose evidence resolution and bounded audio source navigation | Revision-bound evidence resolution is delivered in [PR #632](https://github.com/mojtaba-arvin/voxpipe/pull/632); bounded tenant-authorized audio excerpts are delivered in [PR #623](https://github.com/mojtaba-arvin/voxpipe/pull/623). Main Validate, Runtime Integration, S3-compatible storage integration and guided quickstart passed on `de72a844e9fca39f3690edfed0fda1bb7d050686`. |
 | Partial | Word timing, alignment and speaker attribution as inputs to conversation structure | Existing transcript and diarization contracts provide source signals; the overlap-aware queryable timeline and temporal annotations remain [M3, Issue #601](https://github.com/mojtaba-arvin/voxpipe/issues/601). |
 | Partial | Hybrid retrieval lifecycle and structured entity filtering | Lexical/semantic retrieval exists; entity filters deliberately fail closed and immutable index-generation activation/rollback are not yet implemented. Tracked by [M5, Issue #603](https://github.com/mojtaba-arvin/voxpipe/issues/603). |
-| Partial | Typed client and SDK ergonomics | OpenAPI, CLI and MCP exist; a demand-based generated-client strategy and shared conformance policy remain [M6, Issue #604](https://github.com/mojtaba-arvin/voxpipe/issues/604). |
+| Complete | Typed Go client and SDK ergonomics | Go SDK generated from versioned OpenAPI with shared conformance, transport, auth, error, retry/idempotency, pagination and local consumer examples; completed in [PR #658](https://github.com/mojtaba-arvin/voxpipe/pull/658). |
 | Partial | Multi-tenant capacity, fairness and overload qualification | Durable queue controls exist, but repository-owned mixed-tenant capacity/fairness evidence remains [M9, Issue #607](https://github.com/mojtaba-arvin/voxpipe/issues/607). Production capacity is a separate operator concern. |
 | Missing | Overlap-aware conversation timeline and source-linked pause/interruption/response-latency annotations | [M3, Issue #601](https://github.com/mojtaba-arvin/voxpipe/issues/601). |
 | Missing | Measurable fluency/pronunciation features with explicit uncertainty and abstention | [M4, Issue #602](https://github.com/mojtaba-arvin/voxpipe/issues/602); no universal proficiency score is planned. |
@@ -450,20 +450,24 @@ Do not expose infrastructure hostnames, secret names, internal queues or other t
 
 ### 10.3 SDKs and generated clients
 
-Prioritize typed clients based on demonstrated consumer language needs. Initial target candidates are Go, Python and TypeScript; implementation order must be justified by real integration demand and maintenance capacity.
+SDK language selection is evidence-based, not a parity checklist. The initial supported generated client is **Go**: the public GHif consumer has a maintained Go integration for ingestion creation/status/result retrieval and erasure, with request/response tests. The evidence is in mojtaba-arvin/ghif/internal/processing/voxpipe.go, voxpipe_result.go, voxpipe_erasure.go and their tests.
+
+The existing Python CLI is a first-party operator surface, not evidence of demand for a separately maintained Python SDK. No public TypeScript/JavaScript consumer integration was found. Python SDK and TypeScript SDK generation are therefore deferred until independent public consumer evidence justifies their maintenance cost. Do not add speculative SDKs.
+
+The Go SDK is generated from the versioned Consumer API and webhook OpenAPI documents using pinned oapi-codegen v2.8.0. Generated files live under sdk/go/generated/ and must never be edited manually. Handwritten code is limited to the public client facade, authentication/token sourcing, timeouts, retry/idempotency policy, typed error mapping, pagination helpers and examples. Regeneration is reproducible with make sdk-go-generate; CI runs the read-only drift check make sdk-go-check-generated.
 
 SDK requirements:
 
-- OpenAPI-derived types and generated or contract-tested clients;
-- authentication injection and least-privilege scope documentation;
-- bounded retry and timeout defaults;
-- idempotency helpers;
-- pagination and durable-workflow wait helpers;
-- typed errors and cancellation semantics;
-- no hidden provider/model selection;
-- compatibility tests against a local test server and published OpenAPI.
+- OpenAPI-derived request/response types and generated HTTP clients;
+- authentication injection; tenant identity is derived from the verified bearer token and is never caller-supplied;
+- bounded timeout and retry defaults that follow server status/Retry-After semantics;
+- retries for safe reads and explicitly idempotent writes only; no blind retries of side-effecting POSTs;
+- typed API errors, cancellation and stable pagination semantics;
+- no hidden provider/model selection and no raw payload/secret logging;
+- a language-neutral request/response conformance manifest consumed by every supported SDK;
+- local/test end-to-end examples for ingestion, transcript, extraction, evidence and search.
 
-Do not hand-maintain divergent request/response models in each SDK.
+The Go package is source-distributed in this repository at github.com/mojtaba-arvin/voxpipe/sdk/go; this decision does not publish an independent package or change ADR-0048 distribution channels.
 
 ### 10.4 CLI and MCP
 
@@ -712,12 +716,14 @@ Exit:
 
 **Outcome:** typed, reliable clients for selected languages with conformance coverage.
 
+**Status:** Complete — [PR #658](https://github.com/mojtaba-arvin/voxpipe/pull/658); Go selected from public GHif integration evidence, OpenAPI generation pinned and reproducible, shared request/response conformance and local consumer workflow validated in CI. See [ADR-0052](../decisions/ADR-0052-sdk-strategy.md) for the repository-tied SemVer and compatibility policy.
+
 Deliverables:
 - prioritize client languages from demonstrated demand;
 - generate or contract-test typed SDKs from OpenAPI;
 - shared retry, idempotency, pagination and wait helpers;
 - examples for ingestion → transcript → extraction → evidence → search;
-- SDK release/version compatibility policy.
+- Repository-tied OpenAPI SemVer and SDK source-compatibility policy (ADR-0052; no independent SDK release train).
 
 Exit:
 - each SDK passes the same conformance suite;

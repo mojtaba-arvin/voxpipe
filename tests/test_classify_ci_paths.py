@@ -39,6 +39,15 @@ class ClassifyValidatePathsTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(classify_validate_paths([path])["python"])
 
+    def test_go_sdk_and_generation_paths_select_go_validation(self) -> None:
+        for path in (
+            "sdk/go/client.go",
+            "sdk/go/generated/ingestion/client.gen.go",
+            "scripts/generate_go_sdk.sh",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(classify_validate_paths([path])["go"])
+
 
 if __name__ == "__main__":
     unittest.main()

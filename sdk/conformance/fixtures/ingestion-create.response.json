@@ -1,0 +1,7 @@
+{
+  "session_id": "33333333-3333-4333-8333-333333333333",
+  "state": "created",
+  "expected_size_bytes": 1,
+  "expected_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "upload_url": "/v1/ingestions/33333333-3333-4333-8333-333333333333/content"
+}
