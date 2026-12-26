@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: bootstrap check validate test go-check mcp-docs-check gold-check
+.PHONY: bootstrap check validate test go-check mcp-docs-check gold-check benchmark-retrieval
 
 bootstrap:
 	$(PYTHON) -m venv .venv
@@ -25,3 +25,6 @@ go-check:
 
 gold-check:
 	$(PYTHON) scripts/evaluate_persian_gold.py validate
+
+benchmark-retrieval:
+	PYTHONPATH=src $(PYTHON) scripts/benchmark_retrieval.py --confirm-disposable

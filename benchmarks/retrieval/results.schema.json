@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VoxPipe aggregate retrieval benchmark result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "benchmark_id", "commit_sha", "run_id", "generated_at", "fixture", "generation", "environment", "performance", "ranking_conformance", "quality_metrics", "provenance", "stable_signature", "limitations"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "benchmark_id": {"const": "voxpipe-retrieval-postgres-hybrid-v1"},
+    "commit_sha": {"type": "string", "pattern": "^(unknown|[0-9a-f]{40})$"},
+    "run_id": {"type": ["string", "null"]},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "fixture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "dataset_class", "manifest_sha256", "transcript_count", "segment_count", "query_count"],
+      "properties": {
+        "id": {"type": "string"},
+        "dataset_class": {"const": "synthetic"},
+        "manifest_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "transcript_count": {"type": "integer", "minimum": 1},
+        "segment_count": {"type": "integer", "minimum": 1},
+        "query_count": {"type": "integer", "minimum": 1}
+      }
+    },
+    "generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "model", "model_version", "dimensions", "initial_config_sha256", "rebuild_config_sha256", "generation_count", "active_generation_count", "retired_generation_count", "segments_per_generation", "total_embedding_rows"],
+      "properties": {
+        "provider": {"type": "string"},
+        "model": {"type": "string"},
+        "model_version": {"type": "string"},
+        "dimensions": {"const": 384},
+        "initial_config_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "rebuild_config_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "generation_count": {"type": "integer", "minimum": 1},
+        "active_generation_count": {"type": "integer", "minimum": 1},
+        "retired_generation_count": {"type": "integer", "minimum": 0},
+        "segments_per_generation": {"type": "integer", "minimum": 1},
+        "total_embedding_rows": {"type": "integer", "minimum": 1}
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["database_name", "app_role", "app_role_superuser", "app_role_bypassrls", "postgres_version", "pgvector_version", "python_version", "platform", "machine", "cpu_count", "max_connections", "shared_buffers"],
+      "properties": {
+        "database_name": {"type": "string", "pattern": ".*(_test|_benchmark)$"},
+        "app_role": {"type": "string"},
+        "app_role_superuser": {"const": false},
+        "app_role_bypassrls": {"const": false},
+        "postgres_version": {"type": "string"},
+        "pgvector_version": {"type": "string"},
+        "python_version": {"type": "string"},
+        "platform": {"type": "string"},
+        "machine": {"type": "string"},
+        "cpu_count": {"type": "integer", "minimum": 1},
+        "max_connections": {"type": "string"},
+        "shared_buffers": {"type": "string"}
+      }
+    },
+    "performance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fixture_setup_ms", "index_build_ms", "index_rebuild_ms", "search_query_count", "search_p50_ms", "search_p95_ms", "search_p99_ms", "search_throughput_qps", "process_max_rss_bytes"],
+      "properties": {
+        "fixture_setup_ms": {"type": "number", "minimum": 0},
+        "index_build_ms": {"type": "number", "minimum": 0},
+        "index_rebuild_ms": {"type": "number", "minimum": 0},
+        "search_query_count": {"type": "integer", "minimum": 1},
+        "search_p50_ms": {"type": "number", "minimum": 0},
+        "search_p95_ms": {"type": "number", "minimum": 0},
+        "search_p99_ms": {"type": "number", "minimum": 0},
+        "search_throughput_qps": {"type": "number", "minimum": 0},
+        "process_max_rss_bytes": {"type": "integer", "minimum": 1}
+      }
+    },
+    "ranking_conformance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["queries_total", "queries_passed", "top1_match_rate", "generation_provenance_ok", "ranking_signature_sha256", "per_query"],
+      "properties": {
+        "queries_total": {"type": "integer", "minimum": 1},
+        "queries_passed": {"type": "integer", "minimum": 0},
+        "top1_match_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "generation_provenance_ok": {"type": "boolean"},
+        "ranking_signature_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "per_query": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["query_id", "result_count", "top1_match", "generation_provenance_ok", "ranking_sha256", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms"],
+            "properties": {
+              "query_id": {"type": "string"},
+              "result_count": {"type": "integer", "minimum": 0},
+              "top1_match": {"type": "boolean"},
+              "generation_provenance_ok": {"type": "boolean"},
+              "ranking_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "latency_p50_ms": {"type": "number", "minimum": 0},
+              "latency_p95_ms": {"type": "number", "minimum": 0},
+              "latency_p99_ms": {"type": "number", "minimum": 0}
+            }
+          }
+        }
+      }
+    },
+    "quality_metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "label_kind", "recall_at_k", "mrr", "ndcg_at_k", "reason"],
+      "properties": {
+        "status": {"const": "not_reported"},
+        "label_kind": {"type": "null"},
+        "recall_at_k": {"type": "null"},
+        "mrr": {"type": "null"},
+        "ndcg_at_k": {"type": "null"},
+        "reason": {"type": "string", "minLength": 1}
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dataset_class", "aggregate_only", "contains_user_data", "human_assessor_required", "silver_qrels_available", "human_qrels_available"],
+      "properties": {
+        "dataset_class": {"const": "synthetic"},
+        "aggregate_only": {"const": true},
+        "contains_user_data": {"const": false},
+        "human_assessor_required": {"const": false},
+        "silver_qrels_available": {"const": false},
+        "human_qrels_available": {"const": false}
+      }
+    },
+    "stable_signature": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "limitations": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+  }
+}
