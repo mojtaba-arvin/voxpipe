@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import unittest
+from threading import Event
 from uuid import uuid4
 
 from scripts.benchmark_streaming import build_parser, run_benchmark
@@ -19,9 +20,11 @@ from voxpipe.streaming import (
 class FakeResource:
     def __init__(self) -> None:
         self.closed = False
+        self.closed_event = Event()
 
     def close(self) -> None:
         self.closed = True
+        self.closed_event.set()
 
 
 class FakeProcessor:
@@ -45,7 +48,20 @@ class FailingProcessor:
         raise RuntimeError("provider detail must not escape")
 
 
+
+class BlockingProcessor:
+    def __init__(self, resource: FakeResource) -> None:
+        self.resource = resource
+
+    def process_chunk(self, session, chunk, payload, *, now_ms):
+        self.resource.closed_event.wait(timeout=5)
+        return ()
+
+
 class StreamingRuntimeTests(unittest.TestCase):
+    def tearDown(self) -> None:
+        self.runtime.close()
+
     def setUp(self) -> None:
         self.tenant_id = str(uuid4())
         self.now_ms = 10_000
@@ -156,10 +172,87 @@ class StreamingRuntimeTests(unittest.TestCase):
         self.assertTrue(
             self.runtime.buffer_snapshot(self.tenant_id, self.session.session_id)["closed"]
         )
+        self.assertTrue(
+            self.runtime.event_buffer_snapshot(self.tenant_id, self.session.session_id)["closed"]
+        )
         with self.assertRaises(StreamingProtocolError):
             self.runtime.submit_chunk(
                 self.tenant_id, self.chunk(0), b"data", now_ms=self.now_ms + 2,
             )
+
+
+    def test_slow_egress_consumer_gets_backpressure_without_losing_event(self) -> None:
+        registry = StreamingSessionRegistry(
+            max_concurrent_sessions_per_tenant=1,
+            max_retained_sessions_per_tenant=2,
+            default_limits=self.limits,
+        )
+        runtime = StreamingRuntime(
+            registry=registry,
+            max_pending_chunks=1,
+            max_pending_bytes=4,
+            max_pending_duration_ms=1_000,
+            max_egress_events=1,
+            max_egress_bytes=4_096,
+        )
+        try:
+            session = runtime.create_session(
+                self.tenant_id, now_ms=self.now_ms, limits=self.limits,
+            )
+            chunk = ChunkEnvelope(
+                session_id=session.session_id,
+                chunk_id=str(uuid4()),
+                sequence=0,
+                start_ms=0,
+                duration_ms=1_000,
+                byte_length=4,
+                payload_sha256=hashlib.sha256(b"data").hexdigest(),
+            )
+            runtime.submit_chunk(self.tenant_id, chunk, b"data", now_ms=self.now_ms + 1)
+            runtime.emit_partial(
+                self.tenant_id, session.session_id, text="partial",
+                source_sequence=0, now_ms=self.now_ms + 2,
+            )
+            with self.assertRaises(StreamingBackpressureError) as raised:
+                runtime.emit_final(
+                    self.tenant_id, session.session_id, segment_id=str(uuid4()),
+                    text="final", start_ms=0, end_ms=1_000,
+                    source_sequence=0, now_ms=self.now_ms + 3,
+                )
+            self.assertEqual(raised.exception.direction, "egress")
+            self.assertEqual(session.event_sequence, 2)
+            self.assertEqual(
+                runtime.event_buffer_snapshot(self.tenant_id, session.session_id)["buffered_events"],
+                1,
+            )
+            lease = runtime.take_event(self.tenant_id, session.session_id, timeout=0.1)
+            self.assertEqual(lease.event.event_type, "transcript.partial")
+            lease.ack()
+            replay, cursor = runtime.reconnect(
+                self.tenant_id, session.session_id, 1, now_ms=self.now_ms + 4,
+            )
+            self.assertEqual([event.event_type for event in replay], ["transcript.final"])
+            self.assertEqual(cursor.last_event_sequence, 2)
+        finally:
+            runtime.close()
+
+    def test_provider_timeout_cancels_provider_resource(self) -> None:
+        resource = FakeResource()
+        processor = BlockingProcessor(resource)
+        self.runtime.register_provider_resource(
+            self.tenant_id, self.session.session_id, resource, now_ms=self.now_ms + 1,
+        )
+        chunk = self.chunk(0)
+        self.runtime.submit_chunk(self.tenant_id, chunk, b"data", now_ms=self.now_ms + 1)
+        with self.assertRaises(StreamingProtocolError):
+            self.runtime.process_next(
+                self.tenant_id, self.session.session_id, processor,
+                now_ms=self.now_ms + 2, timeout=0.1, provider_timeout_seconds=0.01,
+            )
+        self.assertTrue(resource.closed)
+        self.assertEqual(self.session.state.value, "failed")
+        event = self.session.events_after(self.session.event_sequence - 1)[0]
+        self.assertEqual(event.payload["error_code"], "STREAM_PROVIDER_TIMEOUT")
 
     def test_provider_failure_is_terminal_and_releases_resources(self) -> None:
         resource = FakeResource()
