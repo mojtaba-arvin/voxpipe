@@ -353,6 +353,12 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
         )
         self.assertEqual([item.segment_id for item in by_alias], [self.segment_b])
         self.assertEqual({item.generation_id for item in by_alias}, {generation_id})
+        self.assertEqual(self.adapter.search_similar(
+            self.tenant, self.vector(1, 0),
+            filters=RetrievalFilters(self.tenant, entity_filter=EntityFilter(
+                entity_ids=(entity_a,), entity_types=("metric",),
+            )), limit=5,
+        ), ())
 
         lexical = PostgresIngestionRepository(APP_DSN)
         lexical_rows = lexical.search_transcript_segments(
