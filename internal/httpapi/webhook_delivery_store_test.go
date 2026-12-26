@@ -13,6 +13,8 @@ type fakeWebhookDeliveryStore struct {
 	completeErr error
 	completed bool
 	result WebhookDeliveryResult
+	pruneCalls int
+	pruneRetentionDays int
 }
 
 func (s *fakeWebhookDeliveryStore) ClaimNextWebhookDelivery(context.Context, string, string, time.Duration) (*WebhookDeliveryJob, error) {
@@ -34,7 +36,9 @@ func (s *fakeWebhookDeliveryStore) GetWebhookDelivery(context.Context, string, s
 func (s *fakeWebhookDeliveryStore) ReplayWebhookDelivery(context.Context, string, string, string) (WebhookDelivery, error) {
 	return WebhookDelivery{}, ErrNotFound
 }
-func (s *fakeWebhookDeliveryStore) PruneWebhookDeliveries(context.Context, string, int, int) (int64, error) {
+func (s *fakeWebhookDeliveryStore) PruneWebhookDeliveries(_ context.Context, _ string, retentionDays, _ int) (int64, error) {
+	s.pruneCalls++
+	s.pruneRetentionDays = retentionDays
 	return 0, nil
 }
 
@@ -111,6 +115,25 @@ func TestWebhookDeliveryWorkerPersistsSuccessAndRetryableFailure(t *testing.T) {
 	if err != nil || !processed { t.Fatalf("RunOnce retryable: processed=%v err=%v", processed, err) }
 	if !store.completed || store.result.Delivered || !store.result.Retryable || store.result.RetryAfter != 15*time.Second {
 		t.Fatalf("retryable failure was not persisted: %+v", store.result)
+	}
+}
+
+func TestWebhookDeliveryWorkerRunsTenantScopedRetentionPrune(t *testing.T) {
+	store := &fakeWebhookDeliveryStore{}
+	vault, err := NewWebhookSecretVault([]byte("0123456789abcdef0123456789abcdef"))
+	if err != nil { t.Fatal(err) }
+	worker, err := NewWebhookDeliveryWorker(store, vault, &fixedWebhookSender{}, WebhookDeliveryWorkerConfig{
+		WorkerID: "66666666-6666-4666-8666-666666666666",
+		PollInterval: 100*time.Millisecond, RetentionDays: 30,
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if err := worker.Run(ctx, []string{"11111111-1111-4111-8111-111111111111"}); err != nil {
+		t.Fatalf("worker should stop cleanly on context cancellation: %v", err)
+	}
+	if store.pruneCalls != 1 || store.pruneRetentionDays != 30 {
+		t.Fatalf("worker did not apply tenant retention policy: calls=%d days=%d", store.pruneCalls, store.pruneRetentionDays)
 	}
 }
 
