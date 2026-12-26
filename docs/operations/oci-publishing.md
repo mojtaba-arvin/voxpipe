@@ -86,7 +86,7 @@ Digest source pages: Docker Official Images on Docker Hub and docker.debian.net.
 
 ### Immutable Debian security snapshots and package floors
 
-The API and worker Bookworm runtime images use the immutable Debian main snapshot `20261203T000000Z` and security snapshot `20261209T000000Z`. The PostgreSQL/pgvector Trixie build and runtime stages use the main snapshot `20261204T080000Z` and security snapshot `20261209T000000Z`. These security snapshots include the December 8 Debian fixes used by the current strict OCI preflight.
+The API, worker, webhook-worker and workflow-worker Bookworm images use the immutable Debian main snapshot `20261203T000000Z` and security snapshot `20261220T000000Z`. The API and worker are the published application images; webhook-worker and workflow-worker remain source-build runtime profiles. The PostgreSQL/pgvector Trixie build and runtime stages use the main snapshot `20261204T080000Z` and security snapshot `20261217T000000Z`.
 
 Build-time guards intentionally fail closed below these fixed package versions:
 
@@ -97,6 +97,7 @@ Build-time guards intentionally fail closed below these fixed package versions:
 | API and worker (Bookworm) | `libblkid1`, `libmount1`, `libsmartcols1`, `libuuid1`, `mount`, `util-linux`, `util-linux-extra` | `2.38.1-5+deb12u4` | DLA-4976-1 |
 | Worker (Bookworm) | `libdbus-1-3` | `1.14.10-1~deb12u2` | DLA-4972-1 |
 | Worker (Bookworm) | `libtiff6` | `4.5.0-6+deb12u5` | DLA-4964-1 |
+| API, worker, webhook-worker and workflow-worker (Bookworm) | `libexpat1` | `2.5.0-1+deb12u6` | CVE-2026-113351, CVE-2026-115506, CVE-2026-117610, CVE-2026-118370, CVE-2026-137992 |
 | PostgreSQL runtime (Trixie) | `libc-bin`, `libc-l10n`, `libc6`, `locales` | `2.41-12+deb13u6` | DSA-6693-1 |
 
 When refreshing a snapshot, verify the package versions in the immutable archive for both architectures, update the Dockerfile guards and this table together, then require a fresh eight-report OCI preflight. Keep the HIGH/CRITICAL threshold, `--ignore-unfixed`, and nonzero exit policy unchanged; never replace package remediation with a broad ignore or severity downgrade.

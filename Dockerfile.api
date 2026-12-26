@@ -10,7 +10,7 @@ FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe6
 # Reuse the pinned builder's current CA bundle before contacting the immutable HTTPS snapshot.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # Pin both Debian archive endpoints to immutable snapshots.
-# DLA-4975-1 and DLA-4976-1 require glibc and util-linux security floors below.
+# DLA-4975-1 and DLA-4976-1 require glibc and util-linux security floors below; libexpat is pinned to its Bookworm fix.
 # Refresh the security timestamp only in a reviewed security-update change.
 RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && printf '%s\n' \
@@ -22,7 +22,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
        'Check-Valid-Until: no' \
        '' \
        'Types: deb' \
-       'URIs: https://snapshot.debian.org/archive/debian-security/20261217T000000Z/' \
+       'URIs: https://snapshot.debian.org/archive/debian-security/20261220T000000Z/' \
        'Suites: bookworm-security' \
        'Components: main' \
        'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
@@ -31,6 +31,9 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ffmpeg \
+    && if dpkg-query -W -f='${Status}' libexpat1 2>/dev/null | grep -q '^install ok installed$'; then \
+         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libexpat1)" ge '2.5.0-1+deb12u6'; \
+       fi \
     && for package in libc-bin libc6; do \
          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.36-9+deb12u15'; \
        done \

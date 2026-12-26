@@ -58,14 +58,14 @@ class OCIDistributionContractTests(unittest.TestCase):
         postgres = (ROOT / "Dockerfile.postgres").read_text(encoding="utf-8")
         workflow_worker = (ROOT / "Dockerfile.workflow-worker").read_text(encoding="utf-8")
 
-        self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", api)
-        self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", worker)
-        self.assertIn("snapshot.debian.org/archive/debian-security/20261217T000000Z", workflow_worker)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261220T000000Z", api)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261220T000000Z", worker)
+        self.assertIn("snapshot.debian.org/archive/debian-security/20261220T000000Z", workflow_worker)
         inventory_script = (
             ROOT / "scripts/verify_debian_runtime_reproducibility.sh"
         ).read_text(encoding="utf-8")
         self.assertIn("API/worker Debian main snapshot: 20261203T000000Z", inventory_script)
-        self.assertIn("API/worker Debian security snapshot: 20261217T000000Z", inventory_script)
+        self.assertIn("API/worker Debian security snapshot: 20261220T000000Z", inventory_script)
         self.assertEqual(
             postgres.count("snapshot.debian.org/archive/debian-security/20261217T000000Z"),
             4,
