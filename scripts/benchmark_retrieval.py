@@ -337,14 +337,21 @@ def _run_search_workload(
 ) -> tuple[dict, list[float], float]:
     queries = manifest["queries"]
     workload = manifest["workload"]
-    filters = RetrievalFilters(
-        tenant_id=tenant_id,
-        language=manifest["fixture"]["language"],
-        entity_filter=EntityFilter.from_mapping(manifest["entity_filter"]),
-    )
+    def filters_for(query: dict) -> RetrievalFilters:
+        entity_filter = dict(manifest["entity_filter"])
+        entity_filter["names"] = [query["entity_name"]]
+        entity_filter["aliases"] = query["aliases"]
+        return RetrievalFilters(
+            tenant_id=tenant_id,
+            language=manifest["fixture"]["language"],
+            entity_filter=EntityFilter.from_mapping(entity_filter),
+        )
+
     for _ in range(workload["warmup_iterations"]):
         for query in queries:
-            service.search(query["query"], filters=filters, limit=workload["limit"])
+            service.search(
+                query["query"], filters=filters_for(query), limit=workload["limit"]
+            )
 
     latencies: list[float] = []
     per_query_latencies: dict[str, list[float]] = {query["query_id"]: [] for query in queries}
@@ -353,7 +360,9 @@ def _run_search_workload(
     for _ in range(workload["measured_iterations"]):
         for query in queries:
             started = time.perf_counter_ns()
-            hits = service.search(query["query"], filters=filters, limit=workload["limit"])
+            hits = service.search(
+                query["query"], filters=filters_for(query), limit=workload["limit"]
+            )
             elapsed_ms = (time.perf_counter_ns() - started) / 1_000_000
             latencies.append(elapsed_ms)
             per_query_latencies[query["query_id"]].append(elapsed_ms)
