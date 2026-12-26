@@ -45,6 +45,12 @@ class ContractSchemaTests(unittest.TestCase):
         cls.webhook_event_v1_1_schema = json.loads(
             (SCHEMAS / "webhook-event.v1_1.schema.json").read_text(encoding="utf-8")
         )
+        cls.streaming_session_schema = json.loads(
+            (SCHEMAS / "streaming-session.v1.schema.json").read_text(encoding="utf-8")
+        )
+        cls.streaming_chunk_schema = json.loads(
+            (SCHEMAS / "streaming-chunk.v1.schema.json").read_text(encoding="utf-8")
+        )
         cls.schema_registry = Registry().with_resource(
             cls.evidence_reference_schema["$id"],
             Resource.from_contents(cls.evidence_reference_schema),
@@ -58,6 +64,8 @@ class ContractSchemaTests(unittest.TestCase):
         Draft202012Validator.check_schema(cls.conversation_timeline_schema)
         Draft202012Validator.check_schema(cls.webhook_event_v1_schema)
         Draft202012Validator.check_schema(cls.webhook_event_v1_1_schema)
+        Draft202012Validator.check_schema(cls.streaming_session_schema)
+        Draft202012Validator.check_schema(cls.streaming_chunk_schema)
         cls.asset_validator = Draft202012Validator(
             cls.asset_schema, format_checker=FormatChecker()
         )
@@ -85,6 +93,12 @@ class ContractSchemaTests(unittest.TestCase):
         cls.webhook_event_v1_1_validator = Draft202012Validator(
             cls.webhook_event_v1_1_schema, format_checker=FormatChecker()
         )
+        cls.streaming_session_validator = Draft202012Validator(
+            cls.streaming_session_schema, format_checker=FormatChecker()
+        )
+        cls.streaming_chunk_validator = Draft202012Validator(
+            cls.streaming_chunk_schema, format_checker=FormatChecker()
+        )
         cls.asset_example = json.loads(
             (EXAMPLES / "audio-asset.valid.json").read_text(encoding="utf-8")
         )
@@ -100,6 +114,12 @@ class ContractSchemaTests(unittest.TestCase):
         cls.webhook_event_v1_1_example = json.loads(
             (EXAMPLES / "webhook-event.v1_1.valid.json").read_text(encoding="utf-8")
         )
+        cls.streaming_session_example = json.loads(
+            (EXAMPLES / "streaming-session.valid.json").read_text(encoding="utf-8")
+        )
+        cls.streaming_chunk_example = json.loads(
+            (EXAMPLES / "streaming-chunk.valid.json").read_text(encoding="utf-8")
+        )
 
     def test_schemas_are_valid_draft_2020_12(self) -> None:
         Draft202012Validator.check_schema(self.asset_schema)
@@ -109,6 +129,8 @@ class ContractSchemaTests(unittest.TestCase):
         Draft202012Validator.check_schema(self.evidence_reference_schema)
         Draft202012Validator.check_schema(self.evidence_resolution_schema)
         Draft202012Validator.check_schema(self.conversation_timeline_schema)
+        Draft202012Validator.check_schema(self.streaming_session_schema)
+        Draft202012Validator.check_schema(self.streaming_chunk_schema)
 
     def test_valid_examples_pass(self) -> None:
         self.asset_validator.validate(self.asset_example)
@@ -116,6 +138,8 @@ class ContractSchemaTests(unittest.TestCase):
         self.transcript_validator.validate(self.transcript_example)
         self.webhook_event_v1_validator.validate(self.webhook_event_v1_example)
         self.webhook_event_v1_1_validator.validate(self.webhook_event_v1_1_example)
+        self.streaming_session_validator.validate(self.streaming_session_example)
+        self.streaming_chunk_validator.validate(self.streaming_chunk_example)
         structured = {
             "schema_version": "1.0.0",
             "document_id": "c0f7d9b8-0f7b-4b16-a2b2-2c0d9c8a0101",
@@ -200,6 +224,25 @@ class ContractSchemaTests(unittest.TestCase):
         timeline["turns"][1]["speaker_state"] = "unknown"
         self.assertFalse(self.conversation_timeline_validator.is_valid(timeline))
 
+
+    def test_streaming_contracts_are_versioned_and_enforce_bounds(self) -> None:
+        self.assertEqual(self.streaming_session_schema["$id"], "urn:voxpipe:schema:streaming-session:1.0.0")
+        self.assertEqual(self.streaming_chunk_schema["$id"], "urn:voxpipe:schema:streaming-chunk:1.0.0")
+        self.assertEqual(self.streaming_session_schema["properties"]["protocol_version"]["const"], "1.0.0")
+        self.assertEqual(self.streaming_chunk_schema["properties"]["protocol_version"]["const"], "1.0.0")
+        invalid_chunk = dict(self.streaming_chunk_example)
+        invalid_chunk["duration_ms"] = 1001
+        self.assertFalse(self.streaming_chunk_validator.is_valid(invalid_chunk))
+        invalid_chunk = dict(self.streaming_chunk_example)
+        invalid_chunk["byte_length"] = 1_048_577
+        self.assertFalse(self.streaming_chunk_validator.is_valid(invalid_chunk))
+        invalid_session = dict(self.streaming_session_example)
+        invalid_session["limits"] = dict(invalid_session["limits"])
+        invalid_session["limits"]["max_concurrent_sessions"] = 101
+        self.assertFalse(self.streaming_session_validator.is_valid(invalid_session))
+        invalid_session = dict(self.streaming_session_example)
+        invalid_session["tenant_id"] = "00000000-0000-4000-8000-000000000099"
+        self.assertFalse(self.streaming_session_validator.is_valid(invalid_session))
 
     def test_webhook_delivery_event_is_versioned_without_mutating_v1(self) -> None:
         self.assertNotIn("delivery_id", self.webhook_event_v1_schema["properties"])
