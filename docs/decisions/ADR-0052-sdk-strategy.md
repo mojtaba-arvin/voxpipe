@@ -29,6 +29,13 @@ The repository's Python CLI is a first-party operator interface. It does not est
 - Pagination helpers preserve server cursors/revisions and never synthesize tenant identity or cross a caller-supplied tenant boundary.
 - Examples use local/test configuration and fixtures; no paid provider credentials or production secrets are required.
 
+## Compatibility and versioning
+
+- The URL major version (currently `/v1`) is the wire-compatibility boundary. OpenAPI `info.version` uses Semantic Versioning for the contract revision: patch releases clarify or correct the contract without changing wire behavior; minor releases add backward-compatible operations or optional fields; major releases signal breaking wire changes.
+- Changes to required request fields, response meaning or shape, authentication scopes, the flat error schema, idempotency guarantees, or cursor semantics are breaking and require a new URL major version plus migration guidance.
+- The Go client is generated from the exact versioned OpenAPI contract and ships with the VoxPipe repository. It has no independent module release train or SDK tags; consumers pin a VoxPipe repository release or commit. Additive wire-compatible contract changes can still alter generated Go source types, so source-level changes must be called out in release notes.
+- A separately versioned Go module or another language SDK requires demonstrated external consumer demand and a new ADR before publication.
+
 ## Consequences
 
 - GHif is a demonstrated Go consumer and a natural future adopter, but this repository change does not modify the GHif repository.

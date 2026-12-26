@@ -29,7 +29,8 @@
       "id": "retry.transient",
       "method": "GET",
       "path": "/v1/ingestions/{session_id}",
-      "expect": "bounded_retry_for_408_425_429_5xx"
+      "expect": "bounded_retry_for_408_425_429_5xx",
+      "response_fixture": "fixtures/error-temporary-unavailable.json"
     },
     {
       "id": "retry.unsafe_post",

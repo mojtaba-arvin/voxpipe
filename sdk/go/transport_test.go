@@ -53,7 +53,7 @@ func TestAPIErrorFromResponsePreservesBody(t *testing.T) {
 	resp := &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": []string{"3"}}, Body: io.NopCloser(bytes.NewReader(payload))}
 	got, err := APIErrorFromResponse(resp)
 	if err != nil { t.Fatal(err) }
-	if got.Code != "FORBIDDEN" || got.Message != "scope denied" || got.RetryAfter != 3*time.Second { t.Fatalf("unexpected API error: %#v", got) }
+	if got.Code != "FORBIDDEN" || got.Message != "The authenticated principal lacks the required capability." || got.RetryAfter != 3*time.Second { t.Fatalf("unexpected API error: %#v", got) }
 	var decoded map[string]any
 	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil { t.Fatalf("response body was not restored: %v", err) }
 }
