@@ -30,7 +30,7 @@ from voxpipe.ingestion import (
 )
 from voxpipe.ingestion.postgres import sanitize_audit_error_code, sanitize_audit_metadata
 from voxpipe.storage import LocalFilesystemObjectStore, ObjectNotFoundError
-from voxpipe.workflows import PostgresWorkflowRepository, WorkflowStepSpec
+from voxpipe.workflows import PostgresWorkflowRepository, WorkflowCapacityExceeded, WorkflowStepSpec
 
 
 ADMIN_DSN = os.environ.get("VOXPIPE_TEST_POSTGRES_ADMIN_DSN")
@@ -1509,3 +1509,85 @@ if __name__ == "__main__":
         self.assertEqual([word.text for word in request.transcript_words[segment_id]], ["جلسه", "فروش", "فردا"])
         with self.assertRaises(StructuredExtractionSourceNotFound):
             source.load(tenant_b, asset_id, transcript_id, 1)
+
+
+    def test_workflow_admission_budget_is_tenant_scoped_idempotent_and_released(self) -> None:
+        tenant_id = str(uuid4())
+        other_tenant_id = str(uuid4())
+        repository = PostgresWorkflowRepository(
+            self.app_dsn, max_active_workflows_per_tenant=1,
+        )
+        workflow_id = str(uuid4())
+        step_id = str(uuid4())
+        step = WorkflowStepSpec(
+            step_id, "capacity.noop", {"fixture": "synthetic"}, max_attempts=1,
+        )
+        created = repository.create_workflow(
+            tenant_id, workflow_id, "capacity-test", "1.0.0",
+            "capacity-idempotency-one", (step,),
+        )
+        replay = repository.create_workflow(
+            tenant_id, workflow_id, "capacity-test", "1.0.0",
+            "capacity-idempotency-one", (step,),
+        )
+        self.assertEqual(replay["workflow"]["workflow_id"], created["workflow"]["workflow_id"])
+
+        with self.assertRaises(WorkflowCapacityExceeded) as raised:
+            repository.create_workflow(
+                tenant_id, str(uuid4()), "capacity-test", "1.0.0",
+                "capacity-idempotency-two",
+                (WorkflowStepSpec(str(uuid4()), "capacity.noop", {"fixture": "synthetic"}, max_attempts=1),),
+            )
+        self.assertEqual(raised.exception.code, "WORKFLOW_CAPACITY_EXCEEDED")
+        self.assertTrue(raised.exception.retryable)
+        self.assertEqual(raised.exception.retry_after_seconds, 1)
+        self.assertEqual(raised.exception.max_active_workflows_per_tenant, 1)
+
+        other_repository = PostgresWorkflowRepository(
+            self.app_dsn, max_active_workflows_per_tenant=1,
+        )
+        other_repository.create_workflow(
+            other_tenant_id, str(uuid4()), "capacity-test", "1.0.0",
+            "other-tenant-capacity-one",
+            (WorkflowStepSpec(str(uuid4()), "capacity.noop", {"fixture": "synthetic"}, max_attempts=1),),
+        )
+
+        worker_id = str(uuid4())
+        claim = repository.claim_next_ready_step(
+            tenant_id, worker_id, lease_seconds=30, scan_limit=10,
+        )
+        self.assertIsNotNone(claim)
+        repository.complete_step(
+            tenant_id, workflow_id, step_id, worker_id,
+            {"fixture": "synthetic", "completed": True},
+        )
+        accepted_after_completion = repository.create_workflow(
+            tenant_id, str(uuid4()), "capacity-test", "1.0.0",
+            "capacity-idempotency-three",
+            (WorkflowStepSpec(str(uuid4()), "capacity.noop", {"fixture": "synthetic"}, max_attempts=1),),
+        )
+        self.assertEqual(accepted_after_completion["workflow"]["state"], "pending")
+
+    def test_concurrent_workflow_admission_cannot_exceed_tenant_budget(self) -> None:
+        tenant_id = str(uuid4())
+        repository = PostgresWorkflowRepository(
+            self.app_dsn, max_active_workflows_per_tenant=1,
+        )
+
+        def create(sequence: int) -> str:
+            repository.create_workflow(
+                tenant_id, str(uuid4()), "capacity-test", "1.0.0",
+                f"concurrent-capacity-{sequence}",
+                (WorkflowStepSpec(str(uuid4()), "capacity.noop", {"fixture": "synthetic"}, max_attempts=1),),
+            )
+            return "accepted"
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(create, index) for index in range(2)]
+        outcomes = []
+        for future in futures:
+            try:
+                outcomes.append(future.result())
+            except WorkflowCapacityExceeded:
+                outcomes.append("rejected")
+        self.assertCountEqual(outcomes, ["accepted", "rejected"])
