@@ -2562,7 +2562,7 @@
       "title": "feat(retrieval): add evidence-aware entity filters and secure hybrid ranking (issue #613)",
       "phase": 17,
       "priority": 102,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0087",
         "VP-0089"
@@ -2576,8 +2576,8 @@
         "Semantic-provider absence does not break lexical fallback."
       ],
       "evidence": [
-        "Implementation started on feat/issue-613-entity-filter-hybrid-retrieval from main 770c24bb99199d79d2ae810c09e1eeabd578a4b after VP-0101 merged. Added versioned EntityFilter v1.0.0 (claim IDs, entity types, names, aliases), shared SQL predicate against latest completed structured extraction and segment-level source evidence, Go/Python validation, and generation-attributed lexical-only runtime when semantic embeddings are absent.",
-        "Pending CI and PostgreSQL tenant-isolation/query/evidence tests; no human relevance claims or external-provider activation."
+        "PR #652 merged to main as 1564cedd5888b227b8626e3c1eee1df8c32ccc9f from validated head 6456e1737c8527c8f216b3c1a136592bf95c9d0c. Added versioned EntityFilter v1.0.0, shared tenant-scoped SQL evidence predicates, lexical/semantic parity, and generation-attributed lexical fallback.",
+        "The exact merged head passed Python/PostgreSQL (953 tests), Go/PostgreSQL, pgBackRest PITR, S3 interoperability, OpenTelemetry, retrieval runtime, local quickstart and workflow lint. Issue #613 closed; its feature branch ref was re-read and returned not found after merge."
       ],
       "blocked_reason": null
     },
@@ -2586,7 +2586,7 @@
       "title": "test(retrieval): add reproducible latency and ranking conformance benchmarks (issue #614)",
       "phase": 17,
       "priority": 103,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0101",
         "VP-0102"
@@ -2598,7 +2598,11 @@
         "Synthetic fixtures are not described as real-world relevance evidence.",
         "No human assessor or private relevance dataset is required for repository software completion."
       ],
-      "evidence": [],
+      "evidence": [
+        "Started feat/issue-614-retrieval-benchmark-harness from main 1564cedd5888b227b8626e3c1eee1df8c32ccc9f after VP-0101 and VP-0102 completed.",
+        "Added a versioned synthetic workload manifest and schemas, deterministic local hash embeddings, a disposable-PostgreSQL hybrid retrieval benchmark covering initial/rebuild generations, entity filters, p50/p95/p99 latency, sequential QPS, process RSS and exact ranking/generation conformance. Quality metrics remain explicitly unreported without silver or human-judged qrels.",
+        "Added repeat-run stable-signature comparison, aggregate-only artifact archiving, documentation, Makefile target and CI path classification. Full validation and live PostgreSQL benchmark execution are pending."
+      ],
       "blocked_reason": null
     },
     {
