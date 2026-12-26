@@ -460,10 +460,8 @@ class StreamingSessionRegistry:
                 max_session_duration_ms=selected_limits.max_session_duration_ms,
                 max_concurrent_sessions=effective_concurrency,
             )
-        self.expire_due(now_ms=now_ms)
         with self._create_lock:
             self.expire_due(now_ms=now_ms)
-            self._make_retention_room(tenant_id)
             with self._lock:
                 active_count = sum(
                     1 for (owner, _), session in self._sessions.items()
@@ -471,9 +469,11 @@ class StreamingSessionRegistry:
                         SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED
                     }
                 )
-                tenant_limit = selected_limits.max_concurrent_sessions
-                if active_count >= tenant_limit:
-                    raise StreamingSessionLimitExceeded("tenant concurrent streaming session limit reached")
+            tenant_limit = selected_limits.max_concurrent_sessions
+            if active_count >= tenant_limit:
+                raise StreamingSessionLimitExceeded("tenant concurrent streaming session limit reached")
+            self._make_retention_room(tenant_id)
+            with self._lock:
                 identifier = str(uuid4())
                 key = (tenant_id, identifier)
                 if key in self._sessions:
