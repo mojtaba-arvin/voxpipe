@@ -1102,6 +1102,8 @@ class PostgresIngestionRepository:
             raise ValueError("revision must be a positive integer")
         if entity_filter is not None and not isinstance(entity_filter, EntityFilter):
             raise ValueError("entity_filter must be a validated EntityFilter")
+        if type(active_generation_only) is not bool:
+            raise ValueError("active_generation_only must be a boolean")
         generation_join = ""
         generation_select = ""
         if active_generation_only:
