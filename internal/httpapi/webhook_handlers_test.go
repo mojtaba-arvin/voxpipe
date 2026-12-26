@@ -514,6 +514,15 @@ func TestWebhookDeliveryAPIEnforcesTenantAndScopeForHistoryAndReplay(t *testing.
 	if len(listed["deliveries"].([]any)) != 1 {
 		t.Fatalf("expected one dead-letter delivery, got %#v", listed["deliveries"])
 	}
+	detailResponse := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries/"+deliveryID, "voxpipe-webhook-read-only", nil)
+	if detailResponse.Code != http.StatusOK { t.Fatalf("delivery detail: %d %s", detailResponse.Code, detailResponse.Body.String()) }
+	detail := decodeResponse(t, detailResponse)
+	if len(detail["attempts"].([]any)) != 1 { t.Fatalf("delivery detail must expose immutable attempt history: %#v", detail["attempts"]) }
+	if _, leaked := detail["secret_ciphertext"]; leaked { t.Fatal("delivery detail must not expose encrypted subscription secrets") }
+	invalidState := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries?state=unknown", "voxpipe-webhook-read-only", nil)
+	if invalidState.Code != http.StatusBadRequest { t.Fatalf("unsupported delivery state must be 400, got %d", invalidState.Code) }
+	invalidCursor := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries?cursor=not-a-cursor", "voxpipe-webhook-read-only", nil)
+	if invalidCursor.Code != http.StatusBadRequest { t.Fatalf("invalid delivery cursor must be 400, got %d", invalidCursor.Code) }
 
 	crossTenant := request(handler, http.MethodGet, "/v1/webhook-subscriptions/"+subscriptionID+"/deliveries/"+deliveryID, otherToken, nil)
 	if crossTenant.Code != http.StatusNotFound {
