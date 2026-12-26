@@ -167,6 +167,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/webhook-subscriptions/{subscription_id}/rotate-secret", s.rotateWebhookSubscriptionSecret)
 	mux.HandleFunc("DELETE /v1/webhook-subscriptions/{subscription_id}", s.deleteWebhookSubscription)
 	mux.HandleFunc("GET /v1/webhook-subscriptions/{subscription_id}/events", s.listWebhookSubscriptionEvents)
+	mux.HandleFunc("GET /v1/webhook-subscriptions/{subscription_id}/deliveries", s.listWebhookDeliveries)
+	mux.HandleFunc("GET /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}", s.getWebhookDelivery)
+	mux.HandleFunc("POST /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}/replay", s.replayWebhookDelivery)
 	mux.HandleFunc("POST /v1/webhook-subscriptions/{subscription_id}/test", s.testWebhookSubscription)
 	return mux
 }
