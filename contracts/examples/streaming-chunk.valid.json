@@ -1,0 +1,11 @@
+{
+  "protocol_version": "1.0.0",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "chunk_id": "00000000-0000-4000-8000-000000000002",
+  "sequence": 0,
+  "start_ms": 0,
+  "duration_ms": 100,
+  "byte_length": 3200,
+  "payload_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "content_type": "audio/pcm"
+}

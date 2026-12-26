@@ -1,0 +1,15 @@
+{
+  "protocol_version": "1.0.0",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "state": "created",
+  "created_at_ms": 1000,
+  "expires_at_ms": 3601000,
+  "limits": {
+    "max_chunk_bytes": 1048576,
+    "max_chunk_duration_ms": 1000,
+    "max_session_duration_ms": 3600000,
+    "max_concurrent_sessions": 4,
+    "max_chunks_per_session": 36000,
+    "max_events_per_session": 10000
+  }
+}
