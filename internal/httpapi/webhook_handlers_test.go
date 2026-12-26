@@ -240,6 +240,10 @@ func (s *webhookMemoryStore) ReplayWebhookDelivery(_ context.Context, tenantID, 
 	})
 	return value, nil
 }
+func (s *webhookMemoryStore) PruneWebhookDeliveries(context.Context, string, int, int) (int64, error) {
+	return 0, nil
+}
+
 
 type fakeWebhookSender struct {
 	status int
