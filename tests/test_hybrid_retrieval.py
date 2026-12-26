@@ -135,6 +135,8 @@ class HybridRetrievalTests(unittest.TestCase):
             EntityFilter(schema_version="2.0.0", entity_ids=(SEGMENT_A,))
         with self.assertRaisesRegex(ValueError, "UUIDs"):
             EntityFilter(entity_ids=("not-a-uuid",))
+        with self.assertRaisesRegex(ValueError, "unique"):
+            EntityFilter(entity_ids=(SEGMENT_A, SEGMENT_A.upper()))
         with self.assertRaisesRegex(ValueError, "at least one"):
             EntityFilter()
         with self.assertRaisesRegex(ValueError, "unsupported"):
