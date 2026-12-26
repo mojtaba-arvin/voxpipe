@@ -17,7 +17,9 @@ from .protocol import (
 )
 from .runtime import (
     BoundedChunkBuffer,
+    BoundedEventBuffer,
     ChunkLease,
+    EventLease,
     StreamingBackpressureError,
     StreamingBufferClosedError,
     StreamingRuntime,
@@ -39,7 +41,9 @@ __all__ = [
     "StreamingSessionRegistry",
     "negotiate_protocol_version",
     "BoundedChunkBuffer",
+    "BoundedEventBuffer",
     "ChunkLease",
+    "EventLease",
     "StreamingBackpressureError",
     "StreamingBufferClosedError",
     "StreamingRuntime",
