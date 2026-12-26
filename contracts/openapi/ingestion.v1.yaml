@@ -1577,8 +1577,10 @@ components:
           enum: [hybrid, lexical]
         model:
           type: string
+          description: Semantic model identifier in hybrid mode; postgresql-fts in lexical mode.
         model_version:
           type: string
+          description: Immutable semantic model revision in hybrid mode; 1.0.0 for lexical FTS.
         generations:
           type: array
           uniqueItems: true
