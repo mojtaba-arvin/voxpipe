@@ -2680,7 +2680,7 @@
       "title": "feat(events): add durable delivery retries and dead-letter handling (issue #617)",
       "phase": 19,
       "priority": 106,
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "VP-0105",
         "VP-0034"

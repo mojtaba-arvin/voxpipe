@@ -79,6 +79,8 @@ func (s *PostgresStore) Ready(ctx context.Context) error {
 	for _, statement := range []string{
 		"SELECT 1 FROM public.ingestion_sessions LIMIT 0",
 		"SELECT 1 FROM public.ingestion_jobs LIMIT 0",
+		"SELECT 1 FROM public.webhook_deliveries LIMIT 0",
+		"SELECT 1 FROM public.webhook_delivery_attempts LIMIT 0",
 	} {
 		if _, err := s.pool.Exec(ctx, statement); err != nil {
 			return err
@@ -385,9 +387,20 @@ func insertAuditEvent(ctx context.Context, tx pgx.Tx, tenantID, sessionID, asset
 		INSERT INTO ingestion_audit_events (event_id, tenant_id, session_id, asset_id, event_type, outcome, error_code, metadata, occurred_at)
 		VALUES ($1::text::uuid, $2::text::uuid, nullif($3,'')::uuid, nullif($4,'')::uuid, $5, $6, nullif($7,''), $8::jsonb, now())
 	`, eventID, tenantID, sessionID, assetID, eventType, outcome, errorCode, payload)
+	if err != nil { return err }
+	// Audit creation and webhook delivery intent are atomic. The outbox stores
+	// opaque identifiers only; the worker reads sanitized event data and the
+	// current encrypted subscription secret under the tenant RLS context.
+	_, err = tx.Exec(ctx, `
+		INSERT INTO webhook_deliveries (tenant_id, subscription_id, event_id)
+		SELECT $2::uuid, subscription_id, $1::uuid
+		FROM webhook_subscriptions
+		WHERE tenant_id=$2::uuid AND enabled=true AND deleted_at IS NULL
+		  AND $3 = ANY(event_types)
+		ON CONFLICT (tenant_id, subscription_id, event_id) DO NOTHING
+	`, eventID, tenantID, eventType)
 	return err
 }
-
 func (s *PostgresStore) FinalizeSession(ctx context.Context, tenantID, sessionID, jobID string, maxAttempts int, updated map[string]any) (map[string]any, error) {
 	if maxAttempts<1 || maxAttempts>100 {
 		return nil, fmt.Errorf("max_attempts must be between 1 and 100")

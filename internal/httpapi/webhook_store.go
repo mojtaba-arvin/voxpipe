@@ -33,6 +33,7 @@ type WebhookSubscription struct {
 type WebhookEvent struct {
 	SchemaVersion string         `json:"schema_version"`
 	ID            string         `json:"event_id"`
+	DeliveryID    string         `json:"delivery_id,omitempty"`
 	EventType     string         `json:"event_type"`
 	OccurredAt    time.Time      `json:"occurred_at"`
 	Outcome       string         `json:"outcome,omitempty"`
@@ -218,9 +219,7 @@ func (s *PostgresStore) RotateWebhookSubscriptionSecret(ctx context.Context, ten
 
 func (s *PostgresStore) DeleteWebhookSubscription(ctx context.Context, tenantID, subscriptionID string) error {
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil {
-		return err
-	}
+	if err != nil { return err }
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `
 		UPDATE webhook_subscriptions
@@ -228,18 +227,20 @@ func (s *PostgresStore) DeleteWebhookSubscription(ctx context.Context, tenantID,
 		    deleted_at=now(), updated_at=now()
 		WHERE tenant_id=$1::uuid AND subscription_id=$2::uuid AND deleted_at IS NULL
 	`, tenantID, subscriptionID)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() != 1 {
-		return ErrNotFound
-	}
+	if err != nil { return err }
+	if tag.RowsAffected() != 1 { return ErrNotFound }
+	_, err = tx.Exec(ctx, `
+		UPDATE webhook_deliveries
+		SET state='cancelled', cancelled_at=now(), lease_owner=NULL, lease_expires_at=NULL,
+		    last_error_code='WEBHOOK_SUBSCRIPTION_DELETED', updated_at=now()
+		WHERE tenant_id=$1::uuid AND subscription_id=$2::uuid AND state IN ('pending','leased')
+	`, tenantID, subscriptionID)
+	if err != nil { return err }
 	if err := insertAuditEvent(ctx, tx, tenantID, "", "", "webhook.subscription.deleted", "succeeded", "", map[string]any{
 		"subscription_id": subscriptionID,
 	}); err != nil { return err }
 	return tx.Commit(ctx)
 }
-
 func (s *PostgresStore) ListTenantEvents(ctx context.Context, tenantID string, eventTypes []string, since time.Time, afterEventID string, limit int) ([]WebhookEvent, error) {
 	if limit < 1 || limit > 100 {
 		return nil, fmt.Errorf("event polling limit must be between 1 and 100")
