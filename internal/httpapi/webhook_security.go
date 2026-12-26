@@ -231,7 +231,7 @@ type WebhookReplayGuard interface {
 
 // VerifyWebhookDelivery validates the timestamped HMAC and atomically claims the
 // event ID. Consumers should back WebhookReplayGuard with a durable TTL store.
-func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader string, now time.Time, replayGuard WebhookReplayGuard) error {
+func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader string, now time.Time, replayGuard WebhookReplayGuard, deliveryIDHeader ...string) error {
 	if replayGuard == nil {
 		return fmt.Errorf("a replay guard is required")
 	}
@@ -251,6 +251,18 @@ func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, ti
 	if !ok || eventType == "" || eventTypeHeader != eventType {
 		return ErrWebhookSignature
 	}
+	replayKey := eventID
+	eventDeliveryID, _ := event["delivery_id"].(string)
+	providedDeliveryID := ""
+	if len(deliveryIDHeader) > 0 {
+		providedDeliveryID = strings.TrimSpace(deliveryIDHeader[0])
+	}
+	if eventDeliveryID != "" || providedDeliveryID != "" {
+		if !isUUID(eventDeliveryID) || providedDeliveryID != eventDeliveryID {
+			return ErrWebhookSignature
+		}
+		replayKey = eventID + ":" + eventDeliveryID
+	}
 	expected, err := signWebhookEvent(event, secret, timestamp)
 	if err != nil {
 		return ErrWebhookSignature
@@ -267,7 +279,7 @@ func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, ti
 	if err != nil || len(providedBytes) != len(expectedBytes) || subtle.ConstantTimeCompare(providedBytes, expectedBytes) != 1 {
 		return ErrWebhookSignature
 	}
-	claimed, err := replayGuard.Claim(ctx, eventID, now.Add(webhookReplayWindow))
+	claimed, err := replayGuard.Claim(ctx, replayKey, now.Add(webhookReplayWindow))
 	if err != nil {
 		return err
 	}
@@ -344,6 +356,48 @@ type WebhookSender interface {
 	Send(context.Context, string, string, string, map[string]any) (int, error)
 }
 
+type WebhookSendError struct {
+	Code       string
+	StatusCode int
+	Retryable  bool
+	RetryAfter time.Duration
+}
+
+func (e *WebhookSendError) Error() string {
+	if e == nil || e.Code == "" {
+		return "WEBHOOK_DELIVERY_FAILED"
+	}
+	return e.Code
+}
+
+func parseWebhookRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds <= 0 {
+			return 0
+		}
+		delay := time.Duration(seconds) * time.Second
+		if delay > maxWebhookDeliveryBackoff {
+			return maxWebhookDeliveryBackoff
+		}
+		return delay
+	}
+	if parsed, err := http.ParseTime(value); err == nil {
+		delay := parsed.Sub(now)
+		if delay < 0 {
+			return 0
+		}
+		if delay > maxWebhookDeliveryBackoff {
+			return maxWebhookDeliveryBackoff
+		}
+		return delay
+	}
+	return 0
+}
+
 type PinnedWebhookSender struct {
 	Resolver WebhookIPResolver
 	Timeout  time.Duration
@@ -364,11 +418,11 @@ func newWebhookHTTPClient(transport *http.Transport, timeout time.Duration) *htt
 func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secret string, event map[string]any) (int, error) {
 	parsed, addresses, err := validateWebhookDestination(ctx, destination, s.Resolver)
 	if err != nil {
-		return 0, err
+		return 0, &WebhookSendError{Code: "WEBHOOK_DESTINATION_REJECTED"}
 	}
 	body, err := canonicalWebhookBytes(event)
 	if err != nil {
-		return 0, err
+		return 0, &WebhookSendError{Code: "WEBHOOK_EVENT_INVALID"}
 	}
 	now := time.Now
 	if s.Now != nil {
@@ -377,7 +431,7 @@ func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secre
 	timestamp := now().UTC().Unix()
 	signature, err := signWebhookEvent(event, secret, timestamp)
 	if err != nil {
-		return 0, err
+		return 0, &WebhookSendError{Code: "WEBHOOK_SIGNATURE_FAILED"}
 	}
 
 	dialer := &net.Dialer{Timeout: 3 * time.Second, KeepAlive: 15 * time.Second}
@@ -409,30 +463,47 @@ func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secre
 	client := newWebhookHTTPClient(transport, s.Timeout)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, parsed.String(), bytes.NewReader(body))
 	if err != nil {
-		return 0, fmt.Errorf("webhook request could not be created")
+		return 0, &WebhookSendError{Code: "WEBHOOK_REQUEST_INVALID"}
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("User-Agent", "VoxPipe-Webhooks/1.0")
 	request.Header.Set("X-VoxPipe-Timestamp", fmt.Sprintf("%d", timestamp))
 	request.Header.Set("X-VoxPipe-Signature", signature)
 	request.Header.Set("X-VoxPipe-Key-Id", keyID)
-	if eventID, ok := event["event_id"].(string); ok {
+	if eventID, ok := event["event_id"].(string); ok && isUUID(eventID) {
 		request.Header.Set("X-VoxPipe-Event-Id", eventID)
 	}
-	if eventType, ok := event["event_type"].(string); ok {
+	if eventType, ok := event["event_type"].(string); ok && eventType != "" {
 		request.Header.Set("X-VoxPipe-Event-Type", eventType)
+	}
+	if deliveryID, ok := event["delivery_id"].(string); ok {
+		if !isUUID(deliveryID) {
+			return 0, &WebhookSendError{Code: "WEBHOOK_EVENT_INVALID"}
+		}
+		request.Header.Set("X-VoxPipe-Delivery-Id", deliveryID)
+		request.Header.Set("Idempotency-Key", deliveryID)
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return 0, fmt.Errorf("webhook destination could not be reached securely")
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		return 0, &WebhookSendError{Code: "WEBHOOK_NETWORK_ERROR", Retryable: true}
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 	if response.StatusCode >= 300 && response.StatusCode < 400 {
-		return response.StatusCode, fmt.Errorf("webhook redirects are not permitted")
+		return response.StatusCode, &WebhookSendError{Code: "WEBHOOK_REDIRECT_BLOCKED", StatusCode: response.StatusCode}
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return response.StatusCode, fmt.Errorf("webhook endpoint returned a non-success status")
+		retryable := response.StatusCode == http.StatusRequestTimeout ||
+			response.StatusCode == http.StatusTooEarly ||
+			response.StatusCode == http.StatusTooManyRequests ||
+			response.StatusCode >= 500
+		return response.StatusCode, &WebhookSendError{
+			Code: "WEBHOOK_REMOTE_REJECTED", StatusCode: response.StatusCode,
+			Retryable: retryable, RetryAfter: parseWebhookRetryAfter(response.Header.Get("Retry-After"), now()),
+		}
 	}
 	return response.StatusCode, nil
 }
