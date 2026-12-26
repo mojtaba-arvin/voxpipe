@@ -68,6 +68,11 @@ func main() {
 	}
 	api, err := httpapi.NewServer(store, auth, stager, maxUpload, time.Duration(sessionTTLSeconds)*time.Second, maxAttempts)
 	if err != nil { log.Fatalf("configure HTTP API: %v", err) }
+	if encodedWebhookKey := strings.TrimSpace(os.Getenv("VOXPIPE_WEBHOOK_ENCRYPTION_KEY")); encodedWebhookKey != "" {
+		vault, vaultErr := httpapi.NewWebhookSecretVaultFromBase64(encodedWebhookKey)
+		if vaultErr != nil { log.Fatalf("configure webhook secret vault: %v", vaultErr) }
+		if vaultErr := api.SetWebhookSecretVault(vault); vaultErr != nil { log.Fatalf("configure webhook secret vault: %v", vaultErr) }
+	}
 	var audioReader httpapi.AudioObjectReader
 	switch storageBackend {
 	case "local":
