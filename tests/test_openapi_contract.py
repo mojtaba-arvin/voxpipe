@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import yaml
@@ -11,6 +12,7 @@ from openapi_spec_validator import validate
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC_PATH = ROOT / "contracts" / "openapi" / "ingestion.v1.yaml"
+WEBHOOK_SPEC_PATH = ROOT / "contracts" / "openapi" / "webhooks.v1.yaml"
 ROUTES_PATH = ROOT / "internal" / "httpapi" / "server.go"
 
 
@@ -44,22 +46,28 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         with SPEC_PATH.open(encoding="utf-8") as stream:
             cls.spec = yaml.load(stream, Loader=UniqueKeyLoader)
+        with WEBHOOK_SPEC_PATH.open(encoding="utf-8") as stream:
+            cls.webhook_spec = yaml.load(stream, Loader=UniqueKeyLoader)
 
     def test_openapi_document_is_valid_and_all_references_resolve(self) -> None:
         validate(self.spec)
+
+    def test_webhook_openapi_document_is_valid_and_all_references_resolve(self) -> None:
+        validate(self.webhook_spec)
 
     def test_every_registered_http_route_is_documented_once(self) -> None:
         source = ROUTES_PATH.read_text(encoding="utf-8")
         registered = set(
             re.findall(r'mux\.HandleFunc\("(GET|POST|PUT|DELETE) ([^"]+)"', source)
         )
-        documented = {
+        documented = Counter(
             (method.upper(), path)
-            for path, path_item in self.spec["paths"].items()
+            for spec in (self.spec, self.webhook_spec)
+            for path, path_item in spec["paths"].items()
             for method in ("get", "post", "put", "delete")
             if method in path_item
-        }
-        self.assertEqual(documented, registered)
+        )
+        self.assertEqual(documented, Counter(registered))
 
     def test_operation_ids_are_unique_and_every_operation_has_one(self) -> None:
         operation_ids = [
