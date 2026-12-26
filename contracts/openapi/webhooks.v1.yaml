@@ -328,8 +328,29 @@ components:
         outcome: { type: string }
         session_id: { type: string, format: uuid }
         asset_id: { type: string, format: uuid }
-        metadata: { type: object }
-        data: { type: object }
+        metadata:
+          type: object
+          additionalProperties: false
+          properties:
+            from: { type: string, maxLength: 256 }
+            to: { type: string, maxLength: 256 }
+            prior_state: { type: string, maxLength: 256 }
+            retention_expires_at: { type: string, maxLength: 256 }
+            result_state: { type: string, maxLength: 256 }
+            actor_ref: { type: string, maxLength: 128 }
+            limit: { type: integer, minimum: 0 }
+            offset: { type: integer, minimum: 0 }
+            revision: { type: integer, minimum: 0 }
+            dry_run: { type: boolean }
+            force: { type: boolean }
+            subscription_id: { type: string, format: uuid }
+            key_id: { type: string, pattern: "^whk_[0-9a-f]{16}$" }
+        data:
+          type: object
+          additionalProperties: false
+          properties:
+            message: { type: string, maxLength: 160 }
+      additionalProperties: false
     WebhookPollingResponse:
       type: object
       required: [schema_version, events, next_cursor, has_more]
