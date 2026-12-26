@@ -303,12 +303,16 @@ class StreamingRuntimeTests(unittest.TestCase):
         self.assertEqual(result["processed_chunks"], 24)
         self.assertGreater(result["throughput_chunks_per_second"], 0)
         for key in ("p50", "p95", "p99"):
-            self.assertIsNotNone(result["queue_wait_ms"][key])
+            self.assertIsNotNone(result["ingress_queue_wait_ms"][key])
+            self.assertIsNotNone(result["egress_queue_wait_ms"][key])
             self.assertIsNotNone(result["processing_ms"][key])
             self.assertIsNotNone(result["end_to_end_ms"][key])
-        self.assertLessEqual(result["buffer_high_water"]["chunks"], 1)
-        self.assertLessEqual(result["buffer_high_water"]["bytes"], 4096)
-        self.assertLessEqual(result["buffer_high_water"]["duration_ms"], 1000)
+        self.assertEqual(result["processed_events"], 48)
+        self.assertLessEqual(result["buffer_high_water"]["ingress"]["chunks"], 1)
+        self.assertLessEqual(result["buffer_high_water"]["ingress"]["bytes"], 4096)
+        self.assertLessEqual(result["buffer_high_water"]["ingress"]["duration_ms"], 1000)
+        self.assertLessEqual(result["buffer_high_water"]["egress"]["events"], 256)
+        self.assertLessEqual(result["buffer_high_water"]["egress"]["bytes"], 4 * 1024 * 1024)
 
 
 if __name__ == "__main__":
