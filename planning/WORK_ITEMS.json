@@ -2360,7 +2360,7 @@
       "title": "chore(sdk): establish typed client generation and integration contract (issue #604)",
       "phase": 18,
       "priority": 93,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0089",
@@ -2376,7 +2376,11 @@
       "evidence": [
         "Public, non-confidential language-demand evidence: mojtaba-arvin/ghif has a maintained Go VoxPipe integration in internal/processing/voxpipe.go, voxpipe_result.go and voxpipe_erasure.go, with request/response tests for ingestion, status/result retrieval and erasure.",
         "Language decision: Go is the only initial generated SDK. VoxPipe's Python CLI is first-party rather than an independent SDK consumer; no public TypeScript/JavaScript integration evidence was found, so those SDKs are deferred.",
-        "Implementation in progress on feat/issue-615-sdk-conformance: pin OpenAPI client generation, define generated/manual boundaries, typed error/retry/idempotency/pagination policy and a shared request/response conformance suite."
+        "Implementation in progress on feat/issue-615-sdk-conformance: pin OpenAPI client generation, define generated/manual boundaries, typed error/retry/idempotency/pagination policy and a shared request/response conformance suite.",
+        "PR #658 delivers the pinned Go client generated from the versioned ingestion and webhook OpenAPI contracts; generated/manual boundaries, reproducible regeneration, drift checks, typed flat API errors, bearer auth, bounded timeout/retry, idempotent POST replay, and cursor pagination are documented in ADR-0052 and docs/architecture/sdk-conformance.md.",
+        "Shared conformance fixtures and generated-client tests cover bearer authentication, server-owned tenant identity, ingestion creation with stable Idempotency-Key across a transient 503 retry, flat typed errors and bounded Retry-After, webhook cursor polling, and transcript search. The consumer example covers ingestion, transcript result, extraction, evidence and search using local models/loopback services without hosted credentials or paid inference.",
+        "GitHub Actions evidence on implementation head 0500b23c80607441ea736b11c0d3b5e1a0e2661a: Validate run 51939004458 succeeded (Python/PostgreSQL job 160585335171; Go/PostgreSQL job 160585651877; workflow lint 160585335185; OpenTelemetry smoke 160585335965; Collector/Prometheus 160585336058; PostgreSQL backup/restore 160585336130).",
+        "Runtime integration run 51939004559 / job 160585103066 succeeded; dependency audit run 51939004450 succeeded (Python audit job 160585097211 and Go vulnerability audit job 160585097636); pinned SDK generation workflow run 51938962925 succeeded. The final ledger/roadmap-only commit is revalidated by PR checks before merge."
       ],
       "blocked_reason": null
     },
@@ -2619,7 +2623,7 @@
       "title": "chore(sdk): define demand-based typed client generation and conformance policy (issue #615)",
       "phase": 18,
       "priority": 104,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0089",
@@ -2636,7 +2640,11 @@
       "evidence": [
         "Public, non-confidential language-demand evidence: mojtaba-arvin/ghif has a maintained Go VoxPipe integration in internal/processing/voxpipe.go, voxpipe_result.go and voxpipe_erasure.go, with request/response tests for ingestion, status/result retrieval and erasure.",
         "Language decision: Go is the only initial generated SDK. VoxPipe's Python CLI is first-party rather than an independent SDK consumer; no public TypeScript/JavaScript integration evidence was found, so those SDKs are deferred.",
-        "Implementation in progress on feat/issue-615-sdk-conformance: pin OpenAPI client generation, define generated/manual boundaries, typed error/retry/idempotency/pagination policy and a shared request/response conformance suite."
+        "Implementation in progress on feat/issue-615-sdk-conformance: pin OpenAPI client generation, define generated/manual boundaries, typed error/retry/idempotency/pagination policy and a shared request/response conformance suite.",
+        "PR #658 delivers the pinned Go client generated from the versioned ingestion and webhook OpenAPI contracts; generated/manual boundaries, reproducible regeneration, drift checks, typed flat API errors, bearer auth, bounded timeout/retry, idempotent POST replay, and cursor pagination are documented in ADR-0052 and docs/architecture/sdk-conformance.md.",
+        "Shared conformance fixtures and generated-client tests cover bearer authentication, server-owned tenant identity, ingestion creation with stable Idempotency-Key across a transient 503 retry, flat typed errors and bounded Retry-After, webhook cursor polling, and transcript search. The consumer example covers ingestion, transcript result, extraction, evidence and search using local models/loopback services without hosted credentials or paid inference.",
+        "GitHub Actions evidence on implementation head 0500b23c80607441ea736b11c0d3b5e1a0e2661a: Validate run 51939004458 succeeded (Python/PostgreSQL job 160585335171; Go/PostgreSQL job 160585651877; workflow lint 160585335185; OpenTelemetry smoke 160585335965; Collector/Prometheus 160585336058; PostgreSQL backup/restore 160585336130).",
+        "Runtime integration run 51939004559 / job 160585103066 succeeded; dependency audit run 51939004450 succeeded (Python audit job 160585097211 and Go vulnerability audit job 160585097636); pinned SDK generation workflow run 51938962925 succeeded. The final ledger/roadmap-only commit is revalidated by PR checks before merge."
       ],
       "blocked_reason": null
     },

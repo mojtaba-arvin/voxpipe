@@ -85,7 +85,7 @@ The capability map above is the target product surface. This status matrix recor
 | Complete | General-purpose evidence resolution and bounded audio source navigation | Revision-bound evidence resolution is delivered in [PR #632](https://github.com/mojtaba-arvin/voxpipe/pull/632); bounded tenant-authorized audio excerpts are delivered in [PR #623](https://github.com/mojtaba-arvin/voxpipe/pull/623). Main Validate, Runtime Integration, S3-compatible storage integration and guided quickstart passed on `de72a844e9fca39f3690edfed0fda1bb7d050686`. |
 | Partial | Word timing, alignment and speaker attribution as inputs to conversation structure | Existing transcript and diarization contracts provide source signals; the overlap-aware queryable timeline and temporal annotations remain [M3, Issue #601](https://github.com/mojtaba-arvin/voxpipe/issues/601). |
 | Partial | Hybrid retrieval lifecycle and structured entity filtering | Lexical/semantic retrieval exists; entity filters deliberately fail closed and immutable index-generation activation/rollback are not yet implemented. Tracked by [M5, Issue #603](https://github.com/mojtaba-arvin/voxpipe/issues/603). |
-| Partial | Typed client and SDK ergonomics | OpenAPI, CLI and MCP exist; a demand-based generated-client strategy and shared conformance policy remain [M6, Issue #604](https://github.com/mojtaba-arvin/voxpipe/issues/604). |
+| Complete | Typed Go client and SDK ergonomics | Go SDK generated from versioned OpenAPI with shared conformance, transport, auth, error, retry/idempotency, pagination and local consumer examples; completed in [PR #658](https://github.com/mojtaba-arvin/voxpipe/pull/658). |
 | Partial | Multi-tenant capacity, fairness and overload qualification | Durable queue controls exist, but repository-owned mixed-tenant capacity/fairness evidence remains [M9, Issue #607](https://github.com/mojtaba-arvin/voxpipe/issues/607). Production capacity is a separate operator concern. |
 | Missing | Overlap-aware conversation timeline and source-linked pause/interruption/response-latency annotations | [M3, Issue #601](https://github.com/mojtaba-arvin/voxpipe/issues/601). |
 | Missing | Measurable fluency/pronunciation features with explicit uncertainty and abstention | [M4, Issue #602](https://github.com/mojtaba-arvin/voxpipe/issues/602); no universal proficiency score is planned. |
@@ -716,12 +716,14 @@ Exit:
 
 **Outcome:** typed, reliable clients for selected languages with conformance coverage.
 
+**Status:** Complete — [PR #658](https://github.com/mojtaba-arvin/voxpipe/pull/658); Go selected from public GHif integration evidence, OpenAPI generation pinned and reproducible, shared request/response conformance and local consumer workflow validated in CI. See [ADR-0052](../decisions/ADR-0052-sdk-strategy.md) for the repository-tied SemVer and compatibility policy.
+
 Deliverables:
 - prioritize client languages from demonstrated demand;
 - generate or contract-test typed SDKs from OpenAPI;
 - shared retry, idempotency, pagination and wait helpers;
 - examples for ingestion → transcript → extraction → evidence → search;
-- SDK release/version compatibility policy.
+- Repository-tied OpenAPI SemVer and SDK source-compatibility policy (ADR-0052; no independent SDK release train).
 
 Exit:
 - each SDK passes the same conformance suite;
