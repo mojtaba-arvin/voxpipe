@@ -2333,7 +2333,7 @@
       "title": "feat(retrieval): complete reproducible evidence-aware retrieval lifecycle (issue #603)",
       "phase": 17,
       "priority": 92,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0089",
@@ -2348,7 +2348,10 @@
         "Human-judged relevance data is optional/non-gating; technical benchmarks use reproducible authorized fixtures."
       ],
       "evidence": [
-        "PR #651 is implementing immutable index generations and activation/recovery semantics; issue #613 evidence-aware filters and issue #614 reproducible retrieval benchmarks remain."
+        "PR #651 merged as 770c24bb99199d79d2ae810c09e1eeabd578a4b0; PR #652 merged as 1564cedd5888b227b8626e3c1eee1df8c32ccc9f; PR #653 merged as 17480f839da61b2d777094176290ff60bf753aff. Tracking issues #612, #613 and #614 are closed.",
+        "Post-merge Validate repository run #51907782020 passed on exact protected-main SHA 17480f839da61b2d777094176290ff60bf753aff. All five required Ruleset checks passed: Python and PostgreSQL integration, Go API and PostgreSQL integration, OpenTelemetry runtime smoke, OpenTelemetry Collector and Prometheus integration, and PostgreSQL backup and restore rehearsal including encrypted pgBackRest PITR.",
+        "The retrieval implementation provides immutable index generations, atomic activation/recovery, tenant-scoped evidence-aware hybrid ranking, deterministic deletion/retention behavior, source transcript provenance and reproducible PostgreSQL benchmarks. Human-judged qrels are optional/non-gating; synthetic fixtures are not presented as real-world relevance evidence.",
+        "The superseded bookkeeping branch chore/close-m5-retrieval-issue-603 was preserved byte-for-byte on open replacement PR #655 and deleted through Gateway GH-005 request #16886. Gateway returned status ok, verified both changed-path blob SHAs on the replacement PR, and read the deleted ref back as HTTP 404."
       ],
       "blocked_reason": null
     },
@@ -2601,8 +2604,9 @@
       "evidence": [
         "PR #653 merged to main as 17480f839da61b2d777094176290ff60bf753aff from validated head b327b46e23bec6a0440f0e2af83559639d7f491d.",
         "The versioned synthetic manifest, strict schemas, deterministic local hash embeddings, disposable PostgreSQL hybrid benchmark, immutable-generation build/rebuild checks, entity-scoped evidence filters, p50/p95/p99 latency, sequential QPS, process RSS and stable result-set signatures are implemented.",
-        "CI run #51907065287 passed 962 Python tests, disposable PostgreSQL preparation, two complete benchmark runs and stable-signature comparison; the aggregate-only benchmark artifact was archived for 14 days. Go/PostgreSQL, OpenTelemetry, pgBackRest, workflow lint and repository checks also passed.",
-        "Synthetic fixtures verify technical top-1 conformance and active-generation provenance only. Recall@K, MRR and nDCG remain explicitly not reported without silver or human-judged qrels; sequential QPS is not production capacity evidence. Issue #614 closed and its feature branch was automatically deleted on merge; branch absence was verified."
+        "CI run #51907065287 passed 963 Python tests, disposable PostgreSQL preparation, two complete benchmark runs and stable-signature comparison; the aggregate-only benchmark artifact #17895094725 was uploaded with 14-day retention. Go/PostgreSQL, OpenTelemetry, pgBackRest, workflow lint and repository checks also passed.",
+        "Post-merge Validate repository run #51907782020 passed on exact main SHA 17480f839da61b2d777094176290ff60bf753aff, including all five required Ruleset checks and the encrypted pgBackRest PITR rehearsal.",
+        "Synthetic fixtures verify technical top-1 conformance and active-generation provenance only. Recall@K, MRR and nDCG remain explicitly not reported without silver or human-judged qrels; sequential QPS is not production capacity evidence. Issue #614 closed and its feature branch was automatically deleted on merge."
       ],
       "blocked_reason": null
     },
