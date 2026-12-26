@@ -2,10 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -345,6 +347,19 @@ func webhookDeliveryRetryDelay(attempt int, retryAfter time.Duration) time.Durat
 	if delay > maxWebhookDeliveryBackoff {
 		delay = maxWebhookDeliveryBackoff
 	}
+	// Apply bounded ±20% cryptographic jitter so a tenant-wide failure does
+	// not synchronize every delivery retry into the same burst.
+	jitterWindow := int64(delay / 5)
+	if jitterWindow > 0 {
+		span := big.NewInt(jitterWindow*2 + 1)
+		if offset, err := rand.Int(rand.Reader, span); err == nil {
+			delay += time.Duration(offset.Int64()-jitterWindow)
+		}
+	}
+	if delay < 0 {
+		delay = 0
+	}
+	// Retry-After is a lower bound: never retry earlier than the receiver asks.
 	if retryAfter > delay {
 		delay = retryAfter
 	}
