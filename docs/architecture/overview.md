@@ -77,7 +77,7 @@ Real-time media gateways, dedicated vector databases, and sandboxed execution re
 ## Required architecture artifacts
 
 - ADRs for consequential technology and boundary decisions.
-- Versioned schemas and compatibility tests.
+- Versioned schemas and compatibility tests, including the shared SDK conformance contract (SDK conformance).
 - Reproducible benchmarks for performance claims.
 - Threat model and data lifecycle documentation.
 - Operational runbooks for recovery, deletion, and rollback.
