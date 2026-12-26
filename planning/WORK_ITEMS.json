@@ -2586,7 +2586,7 @@
       "title": "test(retrieval): add reproducible latency and ranking conformance benchmarks (issue #614)",
       "phase": 17,
       "priority": 103,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0101",
         "VP-0102"
@@ -2599,9 +2599,10 @@
         "No human assessor or private relevance dataset is required for repository software completion."
       ],
       "evidence": [
-        "Started feat/issue-614-retrieval-benchmark-harness from main 1564cedd5888b227b8626e3c1eee1df8c32ccc9f after VP-0101 and VP-0102 completed.",
-        "Added a versioned synthetic workload manifest and schemas, deterministic local hash embeddings, a disposable-PostgreSQL hybrid retrieval benchmark covering initial/rebuild generations, entity filters, p50/p95/p99 latency, sequential QPS, process RSS and exact ranking/generation conformance. Quality metrics remain explicitly unreported without silver or human-judged qrels.",
-        "Added repeat-run stable-signature comparison, aggregate-only artifact archiving, documentation, Makefile target and CI path classification. Full validation and live PostgreSQL benchmark execution are pending."
+        "PR #653 merged to main as 17480f839da61b2d777094176290ff60bf753aff from validated head b327b46e23bec6a0440f0e2af83559639d7f491d.",
+        "The versioned synthetic manifest, strict schemas, deterministic local hash embeddings, disposable PostgreSQL hybrid benchmark, immutable-generation build/rebuild checks, entity-scoped evidence filters, p50/p95/p99 latency, sequential QPS, process RSS and stable result-set signatures are implemented.",
+        "CI run #51907065287 passed 962 Python tests, disposable PostgreSQL preparation, two complete benchmark runs and stable-signature comparison; the aggregate-only benchmark artifact was archived for 14 days. Go/PostgreSQL, OpenTelemetry, pgBackRest, workflow lint and repository checks also passed.",
+        "Synthetic fixtures verify technical top-1 conformance and active-generation provenance only. Recall@K, MRR and nDCG remain explicitly not reported without silver or human-judged qrels; sequential QPS is not production capacity evidence. Issue #614 closed and its feature branch was automatically deleted on merge; branch absence was verified."
       ],
       "blocked_reason": null
     },
