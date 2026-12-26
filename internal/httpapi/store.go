@@ -772,7 +772,7 @@ func (s *PostgresStore) GetOperationalSummary(ctx context.Context, tenantID stri
 			count(*) FILTER (WHERE state='pending'),
 			count(*) FILTER (WHERE state='leased'),
 			count(*) FILTER (WHERE state='dead_letter'),
-			COALESCE((SELECT count(*) FROM webhook_delivery_attempts a WHERE a.tenant_id=webhook_deliveries.tenant_id AND a.attempt_number>1),0),
+			COALESCE((SELECT count(*) FROM webhook_delivery_attempts a WHERE a.tenant_id=$1::uuid AND a.attempt_number>1),0),
 			COALESCE(max(extract(epoch FROM (now()-created_at))) FILTER (WHERE state='pending'),0)
 		FROM webhook_deliveries
 		WHERE tenant_id=$1::uuid
