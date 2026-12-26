@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 import re
 from threading import RLock
-from typing import Protocol
+from types import MappingProxyType
+from typing import Mapping, Protocol
 from uuid import UUID, uuid4
 
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
@@ -124,7 +125,7 @@ class StreamEvent:
     event_sequence: int
     event_type: str
     protocol_version: str
-    payload: dict
+    payload: Mapping[str, object]
 
     def to_dict(self) -> dict:
         return {
@@ -362,7 +363,7 @@ class StreamingSession:
             event_sequence=self.event_sequence,
             event_type=event_type,
             protocol_version=PROTOCOL_VERSION,
-            payload=payload,
+            payload=MappingProxyType(dict(payload)),
         )
         self._events.append(event)
         return event
@@ -472,6 +473,11 @@ class StreamingSessionRegistry:
         with self._lock:
             for session in self._sessions.values():
                 if session.state in {SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED}:
+                    if session._resources:
+                        try:
+                            session.release_resources()
+                        except StreamingResourceReleaseError as exc:
+                            failures.append(exc)
                     continue
                 if now_ms >= session.expires_at_ms:
                     try:
