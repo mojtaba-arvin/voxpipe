@@ -137,6 +137,9 @@ def reciprocal_rank_fusion(
             existing = candidates.get(key)
             if existing is not None and existing != candidate:
                 raise ValueError("retrieval backends disagree on immutable candidate provenance")
+            if (existing is not None and existing.generation_id is not None
+                    and candidate.generation_id is not None and existing.generation_id != candidate.generation_id):
+                raise ValueError("retrieval backends disagree on active generation provenance")
             if existing is not None and existing.generation_id is None and candidate.generation_id is not None:
                 candidates[key] = candidate
             else:
