@@ -223,12 +223,13 @@ def _build_fixture(admin_dsn: str, manifest: dict, tenant_id: str, namespace) ->
                    VALUES (%s,%s,%s,1,%s,%s,'synthetic-benchmark','fixture','1.0.0',%s,%s)""",
                 (transcript_id, tenant_id, asset_id, language, transcript_text, audio_sha256, now),
             )
-            connection.executemany(
-                """INSERT INTO transcript_segments(tenant_id,transcript_id,revision,segment_id,
-                       start_ms,end_ms,text,confidence,speaker_id)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                segment_rows,
-            )
+            with connection.cursor() as cursor:
+                cursor.executemany(
+                    """INSERT INTO transcript_segments(tenant_id,transcript_id,revision,segment_id,
+                           start_ms,end_ms,text,confidence,speaker_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    segment_rows,
+                )
             result = {
                 "schema_version": "1.0.0",
                 "document_id": document_id,
