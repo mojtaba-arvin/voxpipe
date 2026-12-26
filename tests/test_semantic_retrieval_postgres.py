@@ -164,7 +164,7 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
                     ] + [
                         (tenant, partial_transcript, partial_segments[0][0], partial_segments[0][1])
                     ]
-                    connection.executemany(
+                    connection.cursor().executemany(
                         """INSERT INTO transcript_segment_embeddings(
                                tenant_id,transcript_id,revision,segment_id,embedding_model,embedding_version,
                                embedding,source_text_sha256)
