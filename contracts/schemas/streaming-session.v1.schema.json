@@ -44,7 +44,8 @@
       "required": [
         "max_chunk_bytes",
         "max_chunk_duration_ms",
-        "max_session_duration_ms"
+        "max_session_duration_ms",
+        "max_concurrent_sessions"
       ],
       "properties": {
         "max_chunk_bytes": {
@@ -61,6 +62,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 3600000
+        },
+        "max_concurrent_sessions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
         }
       }
     }
