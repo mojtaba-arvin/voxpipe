@@ -148,10 +148,6 @@ class HybridRetrievalTests(unittest.TestCase):
         self.assertEqual(filters.entity_filter.entity_ids, (SEGMENT_A,))
 
     def test_lexical_only_fallback_keeps_generation_provenance_and_evidence(self):
-        indexed = SearchCandidate(
-            TRANSCRIPT, 1, ASSET, SEGMENT_A, 0, 1000, "جلسه بودجه", "fa-IR",
-            generation_id=GENERATION,
-        )
         class Lexical:
             def search_transcript_segments(self, tenant_id, query, **kwargs):
                 self.call = (tenant_id, query, kwargs)
