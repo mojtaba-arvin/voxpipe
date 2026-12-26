@@ -69,7 +69,21 @@ class CapacityBenchmarkManifestTests(unittest.TestCase):
 class CapacityBenchmarkPostgresIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        import psycopg
         from voxpipe.ingestion import apply_migrations
+
+        with psycopg.connect(ADMIN_DSN, autocommit=True) as connection:
+            role = connection.execute(
+                "SELECT 1 FROM pg_roles WHERE rolname='voxpipe_app'"
+            ).fetchone()
+            if role is None:
+                connection.execute(
+                    "CREATE ROLE voxpipe_app LOGIN PASSWORD 'voxpipe_app' NOSUPERUSER NOBYPASSRLS"
+                )
+            else:
+                connection.execute(
+                    "ALTER ROLE voxpipe_app WITH LOGIN PASSWORD 'voxpipe_app' NOSUPERUSER NOBYPASSRLS"
+                )
         apply_migrations(ADMIN_DSN)
 
     def test_mixed_tenant_capacity_completes_with_fair_claims_and_aggregate_metrics(self):
