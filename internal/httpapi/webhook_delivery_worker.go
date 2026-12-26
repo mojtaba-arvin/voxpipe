@@ -17,7 +17,7 @@ type WebhookDeliveryWorkerConfig struct {
 }
 
 type WebhookDeliveryWorker struct {
-	store         WebhookDeliveryStore
+	store         WebhookDeliveryWorkerStore
 	vault         *WebhookSecretVault
 	sender        WebhookSender
 	workerID      string
@@ -26,7 +26,7 @@ type WebhookDeliveryWorker struct {
 	retentionDays int
 }
 
-func NewWebhookDeliveryWorker(store WebhookDeliveryStore, vault *WebhookSecretVault, sender WebhookSender, config WebhookDeliveryWorkerConfig) (*WebhookDeliveryWorker, error) {
+func NewWebhookDeliveryWorker(store WebhookDeliveryWorkerStore, vault *WebhookSecretVault, sender WebhookSender, config WebhookDeliveryWorkerConfig) (*WebhookDeliveryWorker, error) {
 	if store == nil || vault == nil || sender == nil {
 		return nil, fmt.Errorf("webhook delivery worker dependencies are required")
 	}
