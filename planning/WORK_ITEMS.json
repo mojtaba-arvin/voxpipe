@@ -2389,7 +2389,7 @@
       "title": "feat(events): deliver secure asynchronous event notifications (issue #605)",
       "phase": 19,
       "priority": 94,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0034"
@@ -2403,7 +2403,9 @@
         "Polling remains available when webhook delivery is unavailable."
       ],
       "evidence": [
-        "PR #646 merged HMAC signing, replay-window verification and HTTPS destination validation; issue #616 subscription lifecycle/test/polling APIs and issue #617 durable delivery retries remain."
+        "PR #656 merged and verified the signed tenant-scoped webhook subscription lifecycle, HMAC verification, replay protection, callback URL validation, and polling fallback (Issue #616).",
+        "PR #659 merged durable tenant-scoped webhook outbox delivery, lease/fencing, bounded jittered retries, dead-letter/replay, retention, attempt history, metrics, and the dedicated worker image (Issue #617).",
+        "PR #659 merge SHA c7cb539c8f619fc79646d34d02d9642063dd3c9c; PR-head validation run 51963719955 and runtime integration run 51963719961 passed; post-merge main validation run 51964375357 and runtime integration run 51964375345 passed."
       ],
       "blocked_reason": null
     },
