@@ -70,7 +70,7 @@ func canonicalWebhookJSON(event map[string]any) ([]byte, error) {
     if err := encoder.Encode(event); err != nil {
         return nil, err
     }
-    return bytes.TrimSuffix(buffer.Bytes(), []byte("\\n")), nil
+    return bytes.TrimSuffix(buffer.Bytes(), []byte("\n")), nil
 }
 
 func verifyVoxPipeDelivery(
