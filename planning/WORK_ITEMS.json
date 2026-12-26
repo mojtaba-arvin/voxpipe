@@ -2438,7 +2438,7 @@
       "title": "test(runtime): qualify multi-tenant capacity, fairness and recovery behavior (issue #607)",
       "phase": 21,
       "priority": 96,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0088",
         "VP-0092",
@@ -2454,7 +2454,7 @@
         "Operator/deployment evidence is explicitly non-blocking for software completion unless a deployment owner and target are approved."
       ],
       "evidence": [
-        "M9 implementation issue #620 is active in PR #666: versioned synthetic ingestion/transcription/extraction/retrieval workloads, multi-tenant round-robin claims, noisy-neighbor fairness, and a real tenant active-workflow cap (default 1,000) enforced with a transaction advisory lock and retryable WORKFLOW_CAPACITY_EXCEEDED response. Bounded manifest/result schemas and aggregate CI artifact are included; production capacity/operator evidence remains explicitly separate."
+        "M9 completed by PR #666, merged to main as 4b8619cbb9241d6f2ecc7a002cb8e172e89961d5. Post-merge Validate #51999094713, Runtime Integration #51999094712, OCI security #51999094732 and encrypted pgBackRest PITR/Silo verification passed. Main artifact #17932091131 was downloaded/read back: 1,440/1,440 complete, 0 failures, Jain fairness 1.0, 360 completions per stage, exact main commit and redacted DSN. No production capacity claim is made."
       ],
       "blocked_reason": null
     },
@@ -2760,7 +2760,7 @@
       "title": "test(runtime): add multi-tenant capacity and fairness benchmarks (issue #620)",
       "phase": 21,
       "priority": 109,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "VP-0092",
         "VP-0094",
@@ -2776,7 +2776,7 @@
         "No private user data or raw audio/transcripts are embedded in benchmark artifacts."
       ],
       "evidence": [
-        "Implementation is under review in PR #666: bounded synthetic multi-tenant workloads for ingestion, transcription, extraction and retrieval; round-robin tenant claims measured only while all tenant queues remain backlogged; noisy-neighbor fairness; a configurable active-workflow cap; queue/simulated-provider/end-to-end percentiles; aggregate result schema; and CI artifact upload. No production capacity or real-provider latency claim is made."
+        "PR #666 merged to main as 4b8619cbb9241d6f2ecc7a002cb8e172e89961d5. Exact-head and post-merge Validate/Runtime passed; OCI security and encrypted pgBackRest PITR/Silo verification passed. Artifact #17932091131 was downloaded and parsed: 1,440/1,440 complete, failure_rate 0, Jain fairness 1.0, 360 per stage, throughput 39.465 workflows/s, peak RSS 52,531,200 bytes, metadata count 1,440, DSN redacted. Synthetic stage delays are not provider latency and CI results do not authorize a production capacity claim."
       ],
       "blocked_reason": null
     },
