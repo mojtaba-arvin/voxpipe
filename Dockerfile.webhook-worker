@@ -9,7 +9,7 @@ RUN GOGC=off GOMAXPROCS=1 CGO_ENABLED=0 go build -p 1 -trimpath -ldflags="-s -w"
 FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
-    && printf '%s\\n' \
+    && printf '%s\n' \
        'Types: deb' \
        'URIs: https://snapshot.debian.org/archive/debian/20261203T000000Z/' \
        'Suites: bookworm bookworm-updates' \
