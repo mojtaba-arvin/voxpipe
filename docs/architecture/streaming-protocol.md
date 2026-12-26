@@ -14,7 +14,7 @@ The authenticated caller supplies the tenant identity to `StreamingSessionRegist
 
 ## Chunk ordering and replay
 
-Each chunk envelope carries protocol version, session ID, chunk UUID, zero-based sequence, source start time, duration, byte length, SHA-256 digest and content type. The next accepted sequence is exact and monotonic.
+Each chunk envelope carries protocol version, session ID, chunk UUID, zero-based sequence, source start time, duration, byte length, SHA-256 digest and content type. The next accepted sequence is exact and monotonic. The transport adapter must verify the received byte length and SHA-256 digest against the envelope before passing the envelope to the state machine; the metadata-only state machine does not claim to hash audio bytes it never receives.
 
 A duplicate is idempotent only when the complete envelope matches the previously accepted envelope. Reusing a chunk UUID at another sequence, reusing a sequence with changed metadata or digest, out-of-order sequences, timestamp regressions, overlap, foreign-session chunks and oversized chunks are rejected.
 
