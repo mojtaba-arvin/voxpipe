@@ -28,6 +28,7 @@ func TestSharedConformanceManifestCoversClientInvariants(t *testing.T) {
 		"retry.unsafe_post": false,
 		"error.typed": false,
 		"pagination.cursor": false,
+		"search.transcript_segments": false,
 		"workflow.ingestion_transcript_extraction_evidence_search": false,
 	}
 	for _, testCase := range manifest.Cases {

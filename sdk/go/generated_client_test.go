@@ -22,6 +22,14 @@ func TestGeneratedClientsUseSharedAuthenticatedTransport(t *testing.T) {
 			_, _ = w.Write([]byte(`{"status":"ok"}`))
 		case "/v1/webhook-subscriptions":
 			_, _ = w.Write([]byte(`{"subscriptions":[]}`))
+		case "/v1/transcripts/search":
+			if got := r.URL.Query().Get("q"); got != "example query" {
+				t.Errorf("search query = %q", got)
+			}
+			if got := r.URL.Query().Get("limit"); got != "20" {
+				t.Errorf("search limit = %q", got)
+			}
+			_, _ = w.Write([]byte(`{"items":[],"limit":20,"offset":0}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -54,5 +62,16 @@ func TestGeneratedClientsUseSharedAuthenticatedTransport(t *testing.T) {
 	}
 	if subscriptions.StatusCode() != http.StatusOK || subscriptions.JSON200 == nil || len(subscriptions.JSON200.Subscriptions) != 0 {
 		t.Fatalf("unexpected webhook response: %#v", subscriptions)
+	}
+
+	limit := 20
+	search, err := ingestionClient.SearchTranscriptSegmentsWithResponse(context.Background(), &ingestiongen.SearchTranscriptSegmentsParams{
+		Q: "example query", Limit: &limit,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if search.StatusCode() != http.StatusOK || search.JSON200 == nil || search.JSON200.Limit != 20 {
+		t.Fatalf("unexpected transcript search response: %#v", search)
 	}
 }

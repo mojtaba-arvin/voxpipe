@@ -5,13 +5,59 @@
     "contracts/openapi/webhooks.v1.yaml"
   ],
   "cases": [
-    {"id":"auth.bearer.required","method":"GET","path":"/v1/ingestions/{session_id}","expect":"authorization_header_from_token_source"},
-    {"id":"tenant.identity.server_owned","method":"POST","path":"/v1/ingestions","expect":"no_caller_supplied_tenant_id"},
-    {"id":"idempotency.create_ingestion","method":"POST","path":"/v1/ingestions","expect":"stable_idempotency_key_across_retries"},
-    {"id":"retry.transient","method":"GET","path":"/v1/ingestions/{session_id}","expect":"bounded_retry_for_408_425_429_5xx"},
-    {"id":"retry.unsafe_post","method":"POST","path":"/v1/transcripts/{transcript_id}/extractions","expect":"no_retry_without_idempotency_key"},
-    {"id":"error.typed","method":"GET","path":"/v1/ingestions/{session_id}","expect":"status_code_error_code_message_request_id"},
-    {"id":"pagination.cursor","method":"GET","path":"/v1/webhook-subscriptions/{subscription_id}/events","expect":"preserve_cursor_and_reject_repeated_cursor"},
-    {"id":"workflow.ingestion_transcript_extraction_evidence_search","method":"POST","path":"/v1/ingestions","expect":"local_test_consumer_workflow_documented"}
+    {
+      "id": "auth.bearer.required",
+      "method": "GET",
+      "path": "/v1/ingestions/{session_id}",
+      "expect": "authorization_header_from_token_source"
+    },
+    {
+      "id": "tenant.identity.server_owned",
+      "method": "POST",
+      "path": "/v1/ingestions",
+      "expect": "no_caller_supplied_tenant_id"
+    },
+    {
+      "id": "idempotency.create_ingestion",
+      "method": "POST",
+      "path": "/v1/ingestions",
+      "expect": "stable_idempotency_key_across_retries"
+    },
+    {
+      "id": "retry.transient",
+      "method": "GET",
+      "path": "/v1/ingestions/{session_id}",
+      "expect": "bounded_retry_for_408_425_429_5xx"
+    },
+    {
+      "id": "retry.unsafe_post",
+      "method": "POST",
+      "path": "/v1/transcripts/{transcript_id}/extractions",
+      "expect": "no_retry_without_idempotency_key"
+    },
+    {
+      "id": "error.typed",
+      "method": "GET",
+      "path": "/v1/ingestions/{session_id}",
+      "expect": "status_code_error_code_message_request_id"
+    },
+    {
+      "id": "pagination.cursor",
+      "method": "GET",
+      "path": "/v1/webhook-subscriptions/{subscription_id}/events",
+      "expect": "preserve_cursor_and_reject_repeated_cursor"
+    },
+    {
+      "id": "workflow.ingestion_transcript_extraction_evidence_search",
+      "method": "POST",
+      "path": "/v1/ingestions",
+      "expect": "local_test_consumer_workflow_documented"
+    },
+    {
+      "id": "search.transcript_segments",
+      "method": "GET",
+      "path": "/v1/transcripts/search",
+      "expect": "generated_client_encodes_query_and_parses_revision_scoped_response"
+    }
   ]
 }
