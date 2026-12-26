@@ -1526,6 +1526,7 @@ components:
           const: '1.0.0'
         entity_ids:
           type: array
+          minItems: 1
           maxItems: 50
           uniqueItems: true
           items:
@@ -1534,6 +1535,7 @@ components:
           description: Structured extraction claim_id values.
         entity_types:
           type: array
+          minItems: 1
           maxItems: 20
           uniqueItems: true
           items:
@@ -1542,6 +1544,7 @@ components:
             maxLength: 256
         names:
           type: array
+          minItems: 1
           maxItems: 20
           uniqueItems: true
           items:
@@ -1550,6 +1553,7 @@ components:
             maxLength: 256
         aliases:
           type: array
+          minItems: 1
           maxItems: 20
           uniqueItems: true
           items:
