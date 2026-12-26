@@ -38,7 +38,63 @@ CREATE TABLE streaming_chunks (
     start_ms BIGINT NOT NULL CHECK (start_ms >= 0),
     duration_ms INTEGER NOT NULL CHECK (duration_ms BETWEEN 1 AND 1000),
     byte_length INTEGER NOT NULL CHECK (byte_length BETWEEN 1 AND 1048576),
-    payload_sha256 TEXT NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}$'),
+    payload_sha256 TEXT NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64} TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, session_id, chunk_sequence),
+    UNIQUE (tenant_id, session_id, chunk_id),
+    FOREIGN KEY (tenant_id, session_id)
+        REFERENCES streaming_sessions (tenant_id, session_id) ON DELETE CASCADE
+);
+
+CREATE TABLE streaming_events (
+    tenant_id UUID NOT NULL,
+    session_id UUID NOT NULL,
+    event_sequence INTEGER NOT NULL CHECK (event_sequence >= 1),
+    event_id TEXT NOT NULL CHECK (length(event_id) BETWEEN 1 AND 80),
+    event_type TEXT NOT NULL CHECK (event_type IN (
+        'transcript.partial', 'transcript.final',
+        'session.cancelled', 'session.completed', 'session.expired', 'session.failed'
+    )),
+    protocol_version TEXT NOT NULL CHECK (protocol_version = '1.0.0'),
+    payload JSONB NOT NULL CHECK (jsonb_typeof(payload) = 'object'),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, session_id, event_sequence),
+    UNIQUE (tenant_id, session_id, event_id),
+    FOREIGN KEY (tenant_id, session_id)
+        REFERENCES streaming_sessions (tenant_id, session_id) ON DELETE CASCADE
+);
+
+CREATE INDEX streaming_events_tenant_replay
+    ON streaming_events (tenant_id, session_id, event_sequence);
+
+ALTER TABLE streaming_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE streaming_sessions FORCE ROW LEVEL SECURITY;
+CREATE POLICY streaming_sessions_tenant_isolation ON streaming_sessions
+    USING (tenant_id = nullif(current_setting('voxpipe.tenant_id', true), '')::uuid)
+    WITH CHECK (tenant_id = nullif(current_setting('voxpipe.tenant_id', true), '')::uuid);
+
+ALTER TABLE streaming_chunks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE streaming_chunks FORCE ROW LEVEL SECURITY;
+CREATE POLICY streaming_chunks_tenant_isolation ON streaming_chunks
+    USING (tenant_id = nullif(current_setting('voxpipe.tenant_id', true), '')::uuid)
+    WITH CHECK (tenant_id = nullif(current_setting('voxpipe.tenant_id', true), '')::uuid);
+
+ALTER TABLE streaming_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE streaming_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY streaming_events_tenant_isolation ON streaming_events
+    USING (tenant_id = nullif(current_setting('voxpipe.tenant_id', true), '')::uuid)
+    WITH CHECK (tenant_id = nullif(current_setting('voxpipe.tenant_id', true), '')::uuid);
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'voxpipe_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON streaming_sessions TO voxpipe_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON streaming_chunks TO voxpipe_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON streaming_events TO voxpipe_app;
+    END IF;
+END;
+$$;
+),
+    content_type TEXT NOT NULL CHECK (content_type IN ('audio/pcm', 'audio/wav')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, session_id, chunk_sequence),
     UNIQUE (tenant_id, session_id, chunk_id),
