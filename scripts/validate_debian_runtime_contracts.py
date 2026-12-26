@@ -12,6 +12,7 @@ DOCKERFILES = tuple(
     for name in (
         "Dockerfile.api",
         "Dockerfile.worker",
+        "Dockerfile.webhook-worker",
         "Dockerfile.workflow-worker",
         "Dockerfile.postgres",
     )
@@ -30,6 +31,11 @@ VERSION_FLOORS = {
         "1:2.38.1-5+deb12u4",
         "1.14.10-1~deb12u2",
         "4.5.0-6+deb12u5",
+        "1:4.13.1+dfsg1-0+deb12u1",
+    ),
+    "Dockerfile.webhook-worker": (
+        "2.36-9+deb12u15",
+        "1:2.38.1-5+deb12u4",
         "1:4.13.1+dfsg1-0+deb12u1",
     ),
     "Dockerfile.workflow-worker": (
@@ -68,7 +74,7 @@ def main() -> int:
         for floor in VERSION_FLOORS[name]:
             assert floor in content, f"{name}: required Debian security floor {floor!r} is missing"
 
-    bookworm_images = ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.workflow-worker")
+    bookworm_images = ("Dockerfile.api", "Dockerfile.worker", "Dockerfile.webhook-worker", "Dockerfile.workflow-worker")
     assert snapshots[bookworm_images[0]] == snapshots[bookworm_images[1]] == snapshots[bookworm_images[2]], (
         "API, worker and workflow-worker images must use the same immutable Bookworm snapshot timestamps"
     )
