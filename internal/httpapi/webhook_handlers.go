@@ -39,6 +39,22 @@ func (s *Server) webhookStore(w http.ResponseWriter) (WebhookStore, bool) {
 	return store, true
 }
 
+func writeWebhookStoreError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Webhook subscription was not found")
+	case errors.Is(err, ErrConflict):
+		writeError(w, http.StatusConflict, "STATE_CONFLICT", "Webhook subscription changed or is not in the required state")
+	case errors.Is(err, ErrQuotaExceeded):
+		writeError(w, http.StatusTooManyRequests, "WEBHOOK_SUBSCRIPTION_LIMIT", "Tenant webhook subscription limit has been reached")
+	case errors.Is(err, ErrRateLimited):
+		w.Header().Set("Retry-After", "60")
+		writeError(w, http.StatusTooManyRequests, "WEBHOOK_RATE_LIMITED", "Tenant webhook request rate limit is exceeded")
+	default:
+		writeStoreError(w, err)
+	}
+}
+
 func (s *Server) requireWebhookVault(w http.ResponseWriter) bool {
 	if s.webhookVault == nil {
 		writeError(w, http.StatusServiceUnavailable, "WEBHOOKS_UNAVAILABLE", "Webhook secret encryption is not configured")
@@ -134,7 +150,7 @@ func (s *Server) createWebhookSubscription(w http.ResponseWriter, r *http.Reques
 	}
 	existing, err := store.ListWebhookSubscriptions(r.Context(), principal.TenantID)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	if len(existing) >= maxWebhookSubscriptionsPerTenant {
@@ -166,7 +182,7 @@ func (s *Server) createWebhookSubscription(w http.ResponseWriter, r *http.Reques
 		KeyID: keyID, SecretCiphertext: ciphertext, SecretNonce: nonce,
 	}
 	if err := store.CreateWebhookSubscription(r.Context(), principal.TenantID, subscription); err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	now := s.clock().UTC()
@@ -189,7 +205,7 @@ func (s *Server) listWebhookSubscriptions(w http.ResponseWriter, r *http.Request
 	}
 	values, err := store.ListWebhookSubscriptions(r.Context(), principal.TenantID)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	subscriptions := make([]map[string]any, 0, len(values))
@@ -214,7 +230,7 @@ func (s *Server) getWebhookSubscription(w http.ResponseWriter, r *http.Request) 
 	}
 	value, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"subscription": webhookSubscriptionView(value)})
@@ -253,17 +269,17 @@ func (s *Server) updateWebhookSubscription(w http.ResponseWriter, r *http.Reques
 	}
 	value, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	value.EndpointURL, value.EventTypes, value.Enabled = endpoint, eventTypes, *request.Enabled
 	if err := store.UpdateWebhookSubscription(r.Context(), principal.TenantID, value); err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	updated, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"subscription": webhookSubscriptionView(updated)})
@@ -287,7 +303,7 @@ func (s *Server) rotateWebhookSubscriptionSecret(w http.ResponseWriter, r *http.
 	}
 	current, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	keyID, err := newWebhookKeyID()
@@ -308,7 +324,7 @@ func (s *Server) rotateWebhookSubscriptionSecret(w http.ResponseWriter, r *http.
 	previousValidUntil := s.clock().UTC().Add(webhookRotationOverlap)
 	rotated, err := store.RotateWebhookSubscriptionSecret(r.Context(), principal.TenantID, id, keyID, ciphertext, nonce, previousValidUntil)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -334,7 +350,7 @@ func (s *Server) deleteWebhookSubscription(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := store.DeleteWebhookSubscription(r.Context(), principal.TenantID, id); err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -355,7 +371,7 @@ func (s *Server) listWebhookSubscriptionEvents(w http.ResponseWriter, r *http.Re
 	}
 	subscription, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	if !subscription.Enabled {
@@ -378,7 +394,7 @@ func (s *Server) listWebhookSubscriptionEvents(w http.ResponseWriter, r *http.Re
 	}
 	events, err := store.ListTenantEvents(r.Context(), principal.TenantID, subscription.EventTypes, since, afterEventID, limit)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	nextCursor := r.URL.Query().Get("cursor")
@@ -419,7 +435,7 @@ func (s *Server) testWebhookSubscription(w http.ResponseWriter, r *http.Request)
 	}
 	subscription, err := store.GetWebhookSubscription(r.Context(), principal.TenantID, id)
 	if err != nil {
-		writeStoreError(w, err)
+		writeWebhookStoreError(w, err)
 		return
 	}
 	if !subscription.Enabled {
@@ -446,7 +462,7 @@ func (s *Server) testWebhookSubscription(w http.ResponseWriter, r *http.Request)
 	}
 	if err := s.store.RecordAuditEvent(r.Context(), principal.TenantID, "", "", "webhook.subscription.test_requested", "accepted", "", map[string]any{
 		"subscription_id": id, "result_state": "requested",
-	}); err != nil { writeStoreError(w, err); return }
+	}); err != nil { writeWebhookStoreError(w, err); return }
 	sender := s.webhookSender
 	if sender == nil { sender = PinnedWebhookSender{Resolver: s.webhookResolver} }
 	status, err := sender.Send(r.Context(), subscription.EndpointURL, subscription.KeyID, secret, event)
@@ -459,7 +475,7 @@ func (s *Server) testWebhookSubscription(w http.ResponseWriter, r *http.Request)
 	}
 	if err := s.store.RecordAuditEvent(r.Context(), principal.TenantID, "", "", "webhook.subscription.tested", "succeeded", "", map[string]any{
 		"subscription_id": id, "result_state": "succeeded",
-	}); err != nil { writeStoreError(w, err); return }
+	}); err != nil { writeWebhookStoreError(w, err); return }
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"subscription_id": id,
