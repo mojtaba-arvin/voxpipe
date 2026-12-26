@@ -1557,10 +1557,14 @@ func TestPostgresWebhookDeliveryOutboxRetryDeadLetterReplayAndTenantIsolation(t 
 	otherTenant, _ := newUUID()
 	subscriptionID, _ := newUUID()
 	workerID, _ := newUUID()
+	vault, err := NewWebhookSecretVault([]byte("0123456789abcdef0123456789abcdef"))
+	if err != nil { t.Fatal(err) }
+	ciphertext, nonce, err := vault.Encrypt("integration-webhook-secret")
+	if err != nil { t.Fatal(err) }
 	deliverySecret := WebhookSubscription{
 		ID: subscriptionID, EndpointURL: "https://hooks.example.com/events",
 		EventTypes: []string{"ingestion.created"}, Enabled: true,
-		KeyID: "whk_0123456789abcdef", SecretCiphertext: []byte{1,2,3}, SecretNonce: []byte{4,5,6},
+		KeyID: "whk_0123456789abcdef", SecretCiphertext: ciphertext, SecretNonce: nonce,
 	}
 	if err := store.CreateWebhookSubscription(ctx, tenantID, deliverySecret); err != nil {
 		t.Fatalf("create tenant webhook subscription: %v", err)
