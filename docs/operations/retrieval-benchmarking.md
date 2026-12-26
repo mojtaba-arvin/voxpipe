@@ -86,7 +86,7 @@ they are expected to vary between repeated runs.
   PostgreSQL server/container memory.
 - `ranking_conformance` verifies that each synthetic query returns its declared
   expected segment at rank one and carries the currently active generation ID.
-  This is a deterministic contract check, not a relevance-quality score.
+  This is a deterministic contract check, not a relevance-quality score. The per-query hash is computed from the sorted returned synthetic labels so database tie-ordering does not destabilize repeat runs; the expected top-1 match is still checked independently.
 
 ## Quality and evidence boundary
 
