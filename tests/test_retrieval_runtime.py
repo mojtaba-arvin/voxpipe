@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from scripts.run_retrieval_service import RetrievalHandler, _validate_index, _validate_search, build_runtime
 from voxpipe.retrieval.hybrid import SearchCandidate, SearchHit
-from voxpipe.retrieval.runtime import LocalHybridRetrievalRuntime, RetrievalIndexNotReady
+from voxpipe.retrieval.runtime import LocalHybridRetrievalRuntime, RetrievalIndexNotReady, RetrievalNotConfigured
 
 TENANT = "11111111-1111-4111-8111-111111111111"
 TRANSCRIPT = "22222222-2222-4222-8222-222222222222"
@@ -90,10 +90,16 @@ class RetrievalServiceTests(unittest.TestCase):
         request = _validate_search({
             "tenant_id": TENANT, "query": " جلسه فروش ", "limit": 10,
             "asset_id": ASSET, "language": "fa",
+            "entity_filter": {"schema_version": "1.0.0", "entity_types": ["topic"]},
         })
         self.assertEqual(request["tenant_id"], TENANT)
         self.assertEqual(request["query"], "جلسه فروش")
         self.assertEqual(request["limit"], 10)
+        self.assertEqual(request["entity_filter"]["entity_types"], ["topic"])
+        with self.assertRaises(ValueError):
+            _validate_search({"tenant_id": TENANT, "query": "meeting", "entity_filter": {"schema_version": "9.0.0", "entity_types": ["topic"]}})
+        with self.assertRaises(ValueError):
+            _validate_search({"tenant_id": TENANT, "query": "meeting", "entity_filter": {"schema_version": "1.0.0", "raw": "not-supported"}})
         with self.assertRaises(ValueError):
             _validate_search({"tenant_id": "not-a-uuid", "query": "meeting"})
         with self.assertRaises(ValueError):
@@ -109,6 +115,7 @@ class RetrievalServiceTests(unittest.TestCase):
 
     def test_indexing_uses_authenticated_tenant_and_is_safe_to_retry(self):
         runtime = LocalHybridRetrievalRuntime.__new__(LocalHybridRetrievalRuntime)
+        runtime.semantic_enabled = True
         runtime.model = "local-e5"
         runtime.model_version = "sha256:model-revision"
         runtime.query_prefix = "query: "
@@ -139,6 +146,7 @@ class RetrievalServiceTests(unittest.TestCase):
         )
         hit = SearchHit(candidate, 0.031, 1, 2)
         runtime = LocalHybridRetrievalRuntime.__new__(LocalHybridRetrievalRuntime)
+        runtime.semantic_enabled = True
         runtime.model = "local-e5"
         runtime.model_version = "sha256:model-revision"
         from threading import RLock
@@ -150,6 +158,7 @@ class RetrievalServiceTests(unittest.TestCase):
         self.assertEqual(runtime.hybrid.call[1].tenant_id, TENANT)
         self.assertEqual(runtime.hybrid.call[1].language, "fa")
         self.assertEqual(result["model_version"], "sha256:model-revision")
+        self.assertEqual(result["retrieval_mode"], "hybrid")
         self.assertEqual(result["items"][0]["segment_id"], SEGMENT)
         self.assertEqual(result["items"][0]["generation_id"], GENERATION)
         self.assertEqual(result["generations"], [GENERATION])
@@ -164,6 +173,44 @@ class RetrievalServiceTests(unittest.TestCase):
         }
         with patch.dict(os.environ, values):
             self.assertIsNone(build_runtime())
+
+    def test_lexical_only_runtime_returns_active_generation_results_without_model(self):
+        candidate = SearchCandidate(
+            transcript_id=TRANSCRIPT, revision=2, asset_id=ASSET, segment_id=SEGMENT,
+            start_ms=100, end_ms=900, text="جلسه فروش فردا", language="fa",
+            generation_id=GENERATION,
+        )
+        runtime = LocalHybridRetrievalRuntime.__new__(LocalHybridRetrievalRuntime)
+        runtime.semantic_enabled = False
+        runtime.model = "postgresql-fts"
+        runtime.model_version = "1.0.0"
+        runtime.hybrid = FakeHybrid(SearchHit(candidate, 0.02, 1, None))
+        result = runtime.search(TENANT, {"query": "جلسه", "entity_filter": {
+            "schema_version": "1.0.0", "entity_types": ["topic"],
+        }})
+        self.assertEqual(result["retrieval_mode"], "lexical")
+        self.assertEqual(result["model"], "postgresql-fts")
+        self.assertEqual(result["items"][0]["generation_id"], GENERATION)
+        self.assertIsNone(result["items"][0]["semantic_rank"])
+        self.assertEqual(runtime.hybrid.call[1].entity_filter.entity_types, ("topic",))
+
+    def test_lexical_only_runtime_refuses_to_create_semantic_indexes(self):
+        runtime = LocalHybridRetrievalRuntime.__new__(LocalHybridRetrievalRuntime)
+        runtime.semantic_enabled = False
+        with self.assertRaises(RetrievalNotConfigured):
+            runtime.index_transcript(TENANT, TRANSCRIPT)
+
+    def test_build_runtime_enables_lexical_mode_when_database_and_internal_auth_are_configured(self):
+        values = {
+            "VOXPIPE_EMBEDDING_MODEL": "",
+            "VOXPIPE_EMBEDDING_MODEL_VERSION": "",
+            "VOXPIPE_RETRIEVAL_DATABASE_DSN": "postgresql://localhost/voxpipe",
+            "VOXPIPE_RETRIEVAL_INTERNAL_TOKEN": "s" * 32,
+        }
+        with patch.dict(os.environ, values, clear=True):
+            with patch("scripts.run_retrieval_service.LocalHybridRetrievalRuntime") as factory:
+                self.assertIsNotNone(build_runtime())
+                factory.assert_called_once_with(database_dsn=values["VOXPIPE_RETRIEVAL_DATABASE_DSN"])
 
     def test_internal_service_requires_shared_secret_and_fails_closed_without_model(self):
         previous_runtime = RetrievalHandler.runtime
@@ -207,6 +254,7 @@ class RetrievalServiceTests(unittest.TestCase):
 
     def test_search_fails_closed_when_no_matching_model_version_is_indexed(self):
         runtime = LocalHybridRetrievalRuntime.__new__(LocalHybridRetrievalRuntime)
+        runtime.semantic_enabled = True
         runtime.model = "local-e5"
         runtime.model_version = "sha256:model-revision"
         runtime.semantic = FakeSemantic(available=False)
