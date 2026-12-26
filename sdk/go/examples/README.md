@@ -50,6 +50,6 @@ The generated client owns request/response models and URL encoding; the shared t
 4. revision-bound evidence excerpt resolution;
 5. transcript segment search pinned to the same transcript revision.
 
-Follow [contracts/examples/consumer-api.md](../../../contracts/examples/consumer-api.md) for the complete runnable HTTP sequence, including required local scopes, environment variables, and payloads. Use the local Compose/test configuration and a deterministic fake provider; no paid ASR/LLM credentials or production secrets are required.
+Follow [contracts/examples/consumer-api.md](../../../contracts/examples/consumer-api.md) for the complete runnable HTTP sequence, including required local scopes, environment variables, and payloads. Use the opt-in local speech Compose profile with its pre-provisioned model and a trusted loopback OpenAI-compatible extraction endpoint. No hosted ASR/LLM credentials or paid inference are required. Deterministic in-memory fake adapters are used by automated tests, not by a running API process; see [local speech workflow](../../../docs/operations/local-speech-workflow.md) and [structured intelligence](../../../docs/architecture/structured-intelligence.md).
 
 Use `APIErrorFromResponse` to map a generated response's error body to a typed `*voxpipe.APIError`. Use `WalkCursorPages` for cursor-paginated endpoints; it rejects cursor loops and unbounded traversal.
