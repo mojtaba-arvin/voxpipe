@@ -43,6 +43,8 @@ Each outbound request carries:
 - `X-VoxPipe-Key-Id`: subscription key identifier.
 - `X-VoxPipe-Event-Id`: the body event UUID.
 - `X-VoxPipe-Event-Type`: the body event type.
+- `X-VoxPipe-Delivery-Id`: the body delivery UUID.
+- `Idempotency-Key`: the same stable delivery UUID, unchanged across retry attempts and replay cycles.
 
 The signed message is the ASCII timestamp, a literal period, then the canonical body bytes:
 
@@ -50,7 +52,7 @@ The signed message is the ASCII timestamp, a literal period, then the canonical 
 <unix-timestamp>.<canonical-json>
 ```
 
-Canonical JSON is UTF-8 compact JSON with object keys sorted lexicographically at every level, standard JSON escaping, HTML escaping disabled, and no trailing newline. The implementation uses Go's `encoding/json` encoder with `SetEscapeHTML(false)`; the event schema deliberately limits metadata to bounded scalar values. The HMAC key is the subscription secret. Consumers must compare the signature in constant time and also compare the event ID/type headers with the body.
+Canonical JSON is UTF-8 compact JSON with object keys sorted lexicographically at every level, standard JSON escaping, HTML escaping disabled, and no trailing newline. The implementation uses Go's `encoding/json` encoder with `SetEscapeHTML(false)`; the event schema deliberately limits metadata to bounded scalar values. The HMAC key is the subscription secret. Consumers must compare the signature in constant time and also compare the event ID/type headers with the body. When `delivery_id` is present, compare it with `X-VoxPipe-Delivery-Id` and `Idempotency-Key`; atomically deduplicate by the pair `event_id` + `delivery_id` (and retain the delivery idempotency key for the receiver's side-effect boundary).
 
 A fixed test vector (not a production secret) is used by the repository's signature tests:
 
@@ -65,7 +67,7 @@ signature: v1=c7d8eea7b3ad7e48759fb591559b6ab186529cf951c3fc5d0ad4eb0ffa13f99e
 
 The current envelope is `schema_version: 1.0.0`. Within major version 1, existing field names, types and meanings remain stable. New optional fields and new event types are additive; consumers should ignore unknown optional fields and must not assume that an event type they did not subscribe to will be delivered. A subscription receives only its explicitly selected event types. Removing/renaming a field, changing a field type or changing event semantics requires a new major schema version and a new versioned contract file; no breaking change is silently introduced within 1.x.
 
-The timestamp must be within ±5 minutes of the receiver's clock. Consumers must also atomically claim each event ID in a durable TTL store (for example Redis `SET key value NX EX`) and retain claims for at least the replay window. A duplicate event ID is rejected even when its timestamp is still fresh. Timestamp verification alone is not replay protection.
+The timestamp must be within ±5 minutes of the receiver's clock. Consumers must atomically claim each delivery identity in a durable TTL store (for example Redis `SET key value NX EX`) and retain claims for at least the replay window. For legacy events without `delivery_id`, use `event_id`; for outbound deliveries, use `event_id:delivery_id`. Retries preserve both IDs, allowing the receiver to recognize duplicate callbacks. Timestamp verification alone is not replay protection.
 
 ### Consumer verification example
 
@@ -118,7 +120,12 @@ func verifyVoxPipeDelivery(
     if subtle.ConstantTimeCompare(expected, []byte(signatureHeader)) != 1 {
         return errors.New("invalid webhook signature")
     }
-    claimed, err := replay.Claim(ctx, eventID, now.Add(5*time.Minute))
+    deliveryID, _ := event["delivery_id"].(string)
+    replayKey := eventID
+    if deliveryID != "" {
+        replayKey = eventID + ":" + deliveryID
+    }
+    claimed, err := replay.Claim(ctx, replayKey, now.Add(5*time.Minute))
     if err != nil {
         return err
     }
@@ -145,9 +152,23 @@ Creation/update and every send enforce the same destination policy:
 
 The test endpoint returns only the subscription ID, synthetic event ID, accepted status and destination HTTP status. It never returns the event body, decrypted secret or remote response body. Test delivery failures are reported with a generic error; destination response bodies are discarded.
 
-## Polling and delivery boundary
+## Durable delivery lifecycle
 
-Polling is a fallback over the tenant's sanitized audit-event stream and respects the subscription's event-type filter. Consumers should persist the opaque cursor and deduplicate by `event_id`. Polling is not the durable outbound delivery queue: retry attempts, per-delivery IDs, backoff, dead-letter state and fan-out are the separate Issue #617 workstream.
+Audit-event insertion and matching subscription fan-out write the delivery outbox in the same PostgreSQL transaction. The outbox stores tenant, event and subscription identifiers; the worker reloads sanitized event data and the encrypted subscription secret under forced tenant RLS. A bounded lease plus `FOR UPDATE SKIP LOCKED` permits multiple workers without duplicate concurrent claims. A worker that loses its lease cannot complete the attempt. Delivery is at-least-once: a process crash after a receiver accepts a callback but before the completion transaction commits can cause a retry, so receivers must deduplicate using the stable event/delivery identity.
+
+Retryable network errors, HTTP 408, 425, 429 and 5xx responses use capped exponential backoff with bounded jitter and honor a capped `Retry-After` lower bound. Permanent destination/4xx failures and exhausted retry budgets enter a recoverable `dead_letter` state with sanitized reason codes. Attempt history is immutable across retry and replay cycles. Replay is tenant-authorized, only accepts dead-letter deliveries on enabled subscriptions, starts a new audited cycle and retains the stable delivery ID.
+
+Authenticated endpoints expose delivery history and replay:
+
+- `GET /v1/webhook-subscriptions/{subscription_id}/deliveries` (`webhook:read`)
+- `GET /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}` (`webhook:read`)
+- `POST /v1/webhook-subscriptions/{subscription_id}/deliveries/{delivery_id}/replay` (`webhook:write`)
+
+Operational summary metrics include pending depth, oldest pending age, active leases, retry count and terminal dead-letter count. These are aggregate-only and tenant-scoped.
+
+## Polling fallback
+
+Polling remains available over the tenant's sanitized audit-event stream and respects the subscription's event-type filter. Consumers should persist the opaque cursor and deduplicate by `event_id`. Polling is a separate fallback; it does not replace the durable outbound delivery queue.
 
 ## Contract files
 
