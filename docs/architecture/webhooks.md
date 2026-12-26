@@ -52,14 +52,71 @@ The signed message is the ASCII timestamp, a literal period, then the canonical 
 
 Canonical JSON is UTF-8 compact JSON with object keys sorted lexicographically at every level, standard JSON escaping, HTML escaping disabled, and no trailing newline. The implementation uses Go's `encoding/json` encoder with `SetEscapeHTML(false)`; the event schema deliberately limits metadata to bounded scalar values. The HMAC key is the subscription secret. Consumers must compare the signature in constant time and also compare the event ID/type headers with the body.
 
-The timestamp must be within ±5 minutes of the receiver's clock. `httpapi.VerifyWebhookDelivery` verifies the HMAC, timestamp and header/body binding, then requires a `WebhookReplayGuard` to atomically claim the event ID. Back that interface with a durable TTL store (for example Redis `SET key value NX EX`) and retain claims for at least the replay window. A duplicate event ID is rejected even when its timestamp is still fresh. Timestamp verification alone is not replay protection.
+The timestamp must be within ±5 minutes of the receiver's clock. Consumers must also atomically claim each event ID in a durable TTL store (for example Redis `SET key value NX EX`) and retain claims for at least the replay window. A duplicate event ID is rejected even when its timestamp is still fresh. Timestamp verification alone is not replay protection.
 
-### Consumer verification outline
+### Consumer verification example
 
-1. Read the raw JSON body once and decode it into the event map without changing its values.
-2. Select the current or still-valid previous secret using `X-VoxPipe-Key-Id`.
-3. Call `VerifyWebhookDelivery(ctx, event, secret, timestamp, signature, eventID, eventType, time.Now(), replayGuard)`.
-4. Return a 2xx response only after the replay guard has durably claimed the event ID and the application has accepted the event.
+Select the current or still-valid previous secret using `X-VoxPipe-Key-Id`, then verify the exact canonical body and atomically claim the event ID. The following Go example shows the wire contract; `ReplayGuard.Claim` must be implemented with a durable atomic insert/SET-NX operation.
+
+```go
+type ReplayGuard interface {
+    Claim(ctx context.Context, eventID string, expiresAt time.Time) (bool, error)
+}
+
+func canonicalWebhookJSON(event map[string]any) ([]byte, error) {
+    var buffer bytes.Buffer
+    encoder := json.NewEncoder(&buffer)
+    encoder.SetEscapeHTML(false)
+    if err := encoder.Encode(event); err != nil {
+        return nil, err
+    }
+    return bytes.TrimSuffix(buffer.Bytes(), []byte("\\n")), nil
+}
+
+func verifyVoxPipeDelivery(
+    ctx context.Context,
+    event map[string]any,
+    secret []byte,
+    timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader string,
+    now time.Time,
+    replay ReplayGuard,
+) error {
+    timestamp, err := strconv.ParseInt(timestampHeader, 10, 64)
+    if err != nil {
+        return errors.New("invalid webhook timestamp")
+    }
+    sentAt := time.Unix(timestamp, 0)
+    if sentAt.Before(now.Add(-5*time.Minute)) || sentAt.After(now.Add(5*time.Minute)) {
+        return errors.New("stale or future webhook timestamp")
+    }
+    eventID, _ := event["event_id"].(string)
+    eventType, _ := event["event_type"].(string)
+    if eventID == "" || eventID != eventIDHeader || eventType == "" || eventType != eventTypeHeader {
+        return errors.New("webhook headers do not match the body")
+    }
+    canonical, err := canonicalWebhookJSON(event)
+    if err != nil {
+        return err
+    }
+    mac := hmac.New(sha256.New, secret)
+    _, _ = mac.Write([]byte(timestampHeader + "."))
+    _, _ = mac.Write(canonical)
+    expected := []byte("v1=" + hex.EncodeToString(mac.Sum(nil)))
+    if subtle.ConstantTimeCompare(expected, []byte(signatureHeader)) != 1 {
+        return errors.New("invalid webhook signature")
+    }
+    claimed, err := replay.Claim(ctx, eventID, now.Add(5*time.Minute))
+    if err != nil {
+        return err
+    }
+    if !claimed {
+        return errors.New("webhook event replay")
+    }
+    return nil
+}
+```
+
+The example requires the standard-library packages `bytes`, `context`, `crypto/hmac`, `crypto/sha256`, `crypto/subtle`, `encoding/hex`, `encoding/json`, `errors`, `strconv` and `time`. Decode JSON with `json.Decoder.UseNumber()` when preserving integer values matters. Return a 2xx response only after the replay guard has durably claimed the event ID and the application has accepted the event.
 
 A new secret is returned only by create/rotate. The previous key ID and secret remain valid for five minutes after rotation; new sends use the new key ID. Consumers should remove the previous key after `previous_key_valid_until`.
 
