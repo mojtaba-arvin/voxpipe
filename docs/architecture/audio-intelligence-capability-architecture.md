@@ -450,20 +450,24 @@ Do not expose infrastructure hostnames, secret names, internal queues or other t
 
 ### 10.3 SDKs and generated clients
 
-Prioritize typed clients based on demonstrated consumer language needs. Initial target candidates are Go, Python and TypeScript; implementation order must be justified by real integration demand and maintenance capacity.
+SDK language selection is evidence-based, not a parity checklist. The initial supported generated client is **Go**: the public GHif consumer has a maintained Go integration for ingestion creation/status/result retrieval and erasure, with request/response tests. The evidence is in mojtaba-arvin/ghif/internal/processing/voxpipe.go, voxpipe_result.go, voxpipe_erasure.go and their tests.
+
+The existing Python CLI is a first-party operator surface, not evidence of demand for a separately maintained Python SDK. No public TypeScript/JavaScript consumer integration was found. Python SDK and TypeScript SDK generation are therefore deferred until independent public consumer evidence justifies their maintenance cost. Do not add speculative SDKs.
+
+The Go SDK is generated from the versioned Consumer API and webhook OpenAPI documents using pinned oapi-codegen v2.9.0. Generated files live under sdk/go/generated/ and must never be edited manually. Handwritten code is limited to the public client facade, authentication/token sourcing, timeouts, retry/idempotency policy, typed error mapping, pagination helpers and examples. Regeneration is reproducible with make sdk-go-generate; CI runs the read-only drift check make sdk-go-check-generated.
 
 SDK requirements:
 
-- OpenAPI-derived types and generated or contract-tested clients;
-- authentication injection and least-privilege scope documentation;
-- bounded retry and timeout defaults;
-- idempotency helpers;
-- pagination and durable-workflow wait helpers;
-- typed errors and cancellation semantics;
-- no hidden provider/model selection;
-- compatibility tests against a local test server and published OpenAPI.
+- OpenAPI-derived request/response types and generated HTTP clients;
+- authentication injection; tenant identity is derived from the verified bearer token and is never caller-supplied;
+- bounded timeout and retry defaults that follow server status/Retry-After semantics;
+- retries for safe reads and explicitly idempotent writes only; no blind retries of side-effecting POSTs;
+- typed API errors, cancellation and stable pagination semantics;
+- no hidden provider/model selection and no raw payload/secret logging;
+- a language-neutral request/response conformance manifest consumed by every supported SDK;
+- local/test end-to-end examples for ingestion, transcript, extraction, evidence and search.
 
-Do not hand-maintain divergent request/response models in each SDK.
+The Go package is source-distributed in this repository at github.com/mojtaba-arvin/voxpipe/sdk/go; this decision does not publish an independent package or change ADR-0048 distribution channels.
 
 ### 10.4 CLI and MCP
 
