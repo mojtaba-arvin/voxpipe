@@ -189,12 +189,12 @@ class PgvectorGenerationIntegrationTests(unittest.TestCase):
                         """SELECT count(*) FROM retrieval_index_generations
                            WHERE tenant_id=%s AND transcript_id=%s""",
                         (tenant, partial_transcript),
-                    ).fetchone()[0]
+                    ).fetchone()["count"]
                     copied_vectors = connection.execute(
                         """SELECT count(*) FROM retrieval_index_generation_segments
                            WHERE tenant_id=%s AND generation_id=%s""",
                         (tenant, complete["generation_id"]),
-                    ).fetchone()[0]
+                    ).fetchone()["count"]
                 self.assertEqual(complete["state"], "active")
                 self.assertEqual(complete["expected_segment_count"], 2)
                 self.assertEqual(complete["embedding_provider"], "local-sentence-transformers")
