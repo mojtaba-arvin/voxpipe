@@ -60,6 +60,12 @@ class CIPathClassificationTests(unittest.TestCase):
         self.assertTrue(runtime["s3"])
         self.assertTrue(runtime["images"])
 
+    def test_webhook_worker_image_selects_quickstart_and_image_validation(self):
+        runtime = classify_runtime_paths(["Dockerfile.webhook-worker"])
+        self.assertTrue(runtime["quickstart"])
+        self.assertFalse(runtime["s3"])
+        self.assertTrue(runtime["images"])
+
     def test_s3_storage_change_selects_s3_integration(self):
         runtime = classify_runtime_paths(["src/voxpipe/storage/s3.py"])
         self.assertTrue(runtime["quickstart"])
