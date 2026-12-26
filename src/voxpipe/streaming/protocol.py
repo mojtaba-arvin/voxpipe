@@ -367,8 +367,9 @@ class StreamingSession:
         self.release_resources()
         return event
 
-    def events_after(self, event_sequence: int) -> tuple[StreamEvent, ...]:
+    def events_after(self, cursor: int | ResumeCursor) -> tuple[StreamEvent, ...]:
         """Replay the immutable in-memory event suffix after an acknowledged cursor."""
+        event_sequence = cursor.last_event_sequence if isinstance(cursor, ResumeCursor) else cursor
         with self._lock:
             if (isinstance(event_sequence, bool) or not isinstance(event_sequence, int)
                     or event_sequence < 0 or event_sequence > self.event_sequence):
@@ -521,8 +522,10 @@ class StreamingSessionRegistry:
     ) -> None:
         self.get_session(tenant_id, session_id).register_resource(resource, now_ms=now_ms)
 
-    def events_after(self, tenant_id: str, session_id: str, event_sequence: int) -> tuple[StreamEvent, ...]:
-        return self.get_session(tenant_id, session_id).events_after(event_sequence)
+    def events_after(
+        self, tenant_id: str, session_id: str, cursor: int | ResumeCursor,
+    ) -> tuple[StreamEvent, ...]:
+        return self.get_session(tenant_id, session_id).events_after(cursor)
 
     def expire_due(self, *, now_ms: int) -> tuple[StreamEvent, ...]:
         StreamingSession._validate_now(now_ms)
