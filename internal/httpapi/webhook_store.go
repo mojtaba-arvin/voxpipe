@@ -10,6 +10,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const (
+	webhookEventSchemaVersion = "1.0.0"
+	maxWebhookSubscriptionsPerTenant = 20
+)
+
 type WebhookSubscription struct {
 	ID                       string
 	EndpointURL              string
