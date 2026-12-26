@@ -285,8 +285,6 @@ class PostgresStreamingSessionStore:
                     raise StreamingSessionNotFound("streaming session was not found for this tenant")
                 if str(row["owner_instance_id"]) != self.instance_id:
                     raise StreamingProtocolError("streaming session belongs to another runtime instance")
-                if row["state"] in _TERMINAL_STATES and event.event_type not in _TERMINAL_EVENTS:
-                    raise StreamingProtocolError("no transcript events may follow a terminal session event")
                 existing = connection.execute(
                     """
                     SELECT event_id, event_type, payload
@@ -303,6 +301,8 @@ class PostgresStreamingSessionStore:
                     ):
                         return "duplicate"
                     raise StreamingProtocolError("event sequence was already used by a different event")
+                if row["state"] in _TERMINAL_STATES and event.event_type not in _TERMINAL_EVENTS:
+                    raise StreamingProtocolError("no transcript events may follow a terminal session event")
                 if event.event_sequence != row["last_event_sequence"] + 1:
                     raise StreamingProtocolError("event sequence is out of order")
                 if event.event_sequence > row["limits"]["max_events_per_session"]:
