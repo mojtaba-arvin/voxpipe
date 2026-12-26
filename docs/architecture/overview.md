@@ -81,3 +81,4 @@ Real-time media gateways, dedicated vector databases, and sandboxed execution re
 - Reproducible benchmarks for performance claims.
 - Threat model and data lifecycle documentation.
 - Operational runbooks for recovery, deletion, and rollback.
+- Tenant-scoped event subscriptions, polling, delivery testing and webhook security ([webhooks.md](webhooks.md)).

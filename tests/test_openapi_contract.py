@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import yaml
@@ -11,6 +12,7 @@ from openapi_spec_validator import validate
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC_PATH = ROOT / "contracts" / "openapi" / "ingestion.v1.yaml"
+WEBHOOK_SPEC_PATH = ROOT / "contracts" / "openapi" / "webhooks.v1.yaml"
 ROUTES_PATH = ROOT / "internal" / "httpapi" / "server.go"
 
 
@@ -44,32 +46,56 @@ class OpenAPIConsumerContractTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         with SPEC_PATH.open(encoding="utf-8") as stream:
             cls.spec = yaml.load(stream, Loader=UniqueKeyLoader)
+        with WEBHOOK_SPEC_PATH.open(encoding="utf-8") as stream:
+            cls.webhook_spec = yaml.load(stream, Loader=UniqueKeyLoader)
 
     def test_openapi_document_is_valid_and_all_references_resolve(self) -> None:
         validate(self.spec)
+
+    def test_webhook_openapi_document_is_valid_and_all_references_resolve(self) -> None:
+        validate(self.webhook_spec)
 
     def test_every_registered_http_route_is_documented_once(self) -> None:
         source = ROUTES_PATH.read_text(encoding="utf-8")
         registered = set(
             re.findall(r'mux\.HandleFunc\("(GET|POST|PUT|DELETE) ([^"]+)"', source)
         )
-        documented = {
+        documented = Counter(
             (method.upper(), path)
-            for path, path_item in self.spec["paths"].items()
+            for spec in (self.spec, self.webhook_spec)
+            for path, path_item in spec["paths"].items()
             for method in ("get", "post", "put", "delete")
             if method in path_item
-        }
-        self.assertEqual(documented, registered)
+        )
+        self.assertEqual(documented, Counter(registered))
 
     def test_operation_ids_are_unique_and_every_operation_has_one(self) -> None:
         operation_ids = [
             operation["operationId"]
-            for path_item in self.spec["paths"].values()
+            for spec in (self.spec, self.webhook_spec)
+            for path_item in spec["paths"].values()
             for method, operation in path_item.items()
             if method in {"get", "post", "put", "delete"}
         ]
         self.assertEqual(len(operation_ids), len(set(operation_ids)))
         self.assertTrue(operation_ids)
+
+    def test_webhook_operations_declare_their_required_scopes(self) -> None:
+        expected_scopes = {
+            ("/v1/webhook-subscriptions", "get"): "webhook:read",
+            ("/v1/webhook-subscriptions", "post"): "webhook:write",
+            ("/v1/webhook-subscriptions/{subscription_id}", "get"): "webhook:read",
+            ("/v1/webhook-subscriptions/{subscription_id}", "put"): "webhook:write",
+            ("/v1/webhook-subscriptions/{subscription_id}", "delete"): "webhook:write",
+            ("/v1/webhook-subscriptions/{subscription_id}/rotate-secret", "post"): "webhook:write",
+            ("/v1/webhook-subscriptions/{subscription_id}/events", "get"): "webhook:read",
+            ("/v1/webhook-subscriptions/{subscription_id}/test", "post"): "webhook:write",
+        }
+        for (path, method), scope in expected_scopes.items():
+            self.assertEqual(
+                self.webhook_spec["paths"][path][method]["x-required-scope"],
+                scope,
+            )
 
     def test_consumer_contract_version_and_authentication_boundaries(self) -> None:
         self.assertEqual(self.spec["openapi"], "3.1.0")

@@ -1,26 +1,156 @@
-# Signed Webhook Security Contract
+# Tenant-scoped webhooks
 
-## Signature format
+VoxPipe exposes tenant-scoped webhook subscription management, safe polling fallback and a synthetic delivery-test endpoint. Durable event fan-out, delivery queues, retry scheduling and delivery IDs are tracked separately in Issue #617; this API does not claim that those delivery-worker capabilities are complete.
 
-The canonical event body is UTF-8 JSON with sorted object keys, compact separators, Unicode preserved, and non-finite numbers rejected. The signature is HMAC-SHA256 over the ASCII Unix timestamp, a literal period, and those canonical bytes:
+## Configuration
 
-- Timestamp header: Unix seconds.
-- Signature header: v1=<lowercase hex digest>.
-- Verification: constant-time comparison and a default five-minute replay window.
-- Key rotation: each subscription stores a key identifier and one active secret; rotation creates a new key ID, permits a bounded overlap window for the previous key, then retires it. Secret material is returned only at creation/rotation and never on read or in logs.
+Set `VOXPIPE_WEBHOOK_ENCRYPTION_KEY` in the API process secret store to the Base64 encoding of exactly 32 random bytes:
 
-Event IDs and delivery IDs are distinct. Consumers should deduplicate by delivery ID and event ID; timestamp verification alone is not a deduplication mechanism.
+```sh
+openssl rand -base64 32
+```
 
-## Destination policy
+The service uses AES-256-GCM to encrypt subscription secrets before persistence. Without this setting, webhook reads remain available but create, rotate and delivery-test operations fail closed. Never commit the key or place it in logs. Rotating this master encryption key requires decrypting and re-encrypting every current and previous subscription secret as a controlled migration; replacing the environment value alone makes stored secrets unreadable.
 
-Subscription creation and every delivery must validate the destination. Only HTTPS on port 443 is accepted. Reject userinfo, fragments, local/reserved hostnames, metadata names, IP literals that are not globally routable, and any DNS answer that is private, loopback, link-local, multicast, reserved or unspecified. Mixed public/private DNS answers are rejected.
+## API and scopes
 
-Validation alone does not prevent DNS rebinding. The delivery transport must pin a validated address for the connection, retain the original hostname for TLS SNI and certificate verification, and disable redirects. Re-resolve and revalidate before each delivery attempt; never follow a redirect to a new host.
+- `POST /v1/webhook-subscriptions` — `webhook:write`; creates a subscription and returns its secret exactly once.
+- `GET /v1/webhook-subscriptions` and `GET /v1/webhook-subscriptions/{subscription_id}` — `webhook:read`; return public metadata only.
+- `PUT /v1/webhook-subscriptions/{subscription_id}` — `webhook:write`; replaces the endpoint, event filters and enabled state.
+- `POST /v1/webhook-subscriptions/{subscription_id}/rotate-secret` — `webhook:write`; returns a new secret once and retains the previous key for a five-minute overlap.
+- `DELETE /v1/webhook-subscriptions/{subscription_id}` — `webhook:write`; soft-deletes the subscription.
+- `GET /v1/webhook-subscriptions/{subscription_id}/events` — `webhook:read`; polling fallback over tenant-scoped, allowlisted audit events.
+- `POST /v1/webhook-subscriptions/{subscription_id}/test` — `webhook:write`; sends a synthetic `webhook.test` event without customer data.
 
-## Tenant and event boundaries
+Tenant identity is always derived from the verified bearer principal. No request accepts a tenant ID. PostgreSQL row-level security is enabled and forced for `webhook_subscriptions`; every store operation opens a tenant-scoped transaction. A tenant can have at most 20 active subscriptions, each with 1–10 unique allowlisted event types.
 
-Subscription CRUD, delivery test, and polling fallback are tenant-scoped using the authenticated principal, never a caller-supplied tenant ID. Event type filters are allowlisted and versioned. Secret values, raw audio, transcript content, internal storage paths, and provider credentials must not appear in routine event payloads or operational logs.
+Supported subscription event types are:
 
-## Implementation boundary
+- `asset.erasure_requested`, `asset.erasure_completed`, `asset.retention_deleted`
+- `conversation.timeline.read`, `conversation.timing_annotations.read`
+- `evidence.excerpt.prepared`, `evidence.excerpt.streamed`, `evidence.resolve`
+- `ingestion.cancelled`, `ingestion.created`, `ingestion.queued`, `ingestion.state_transition`
+- `speech.assessment.read`, `structured_extraction.read`, `structured_extraction.request`, `transcript.result.read`
 
-The current change provides pure signature and destination-validation primitives with synthetic tests. Subscription persistence, authenticated CRUD, delivery test endpoint, event filtering, audit records, and a redirect-disabled pinned-IP delivery client remain required before Issue #616 can close.
+The synthetic `webhook.test` type is not subscribable. Polling returns a versioned envelope with an opaque cursor over `(occurred_at,event_id)`; the initial page starts 24 hours back, cursors older than 90 days are rejected, and page size is bounded to 1–100. The event metadata is re-sanitized before response. Transcript text, audio bytes, storage paths, credentials and provider secrets are not part of this event contract.
+
+## Signature and canonicalization
+
+Each outbound request carries:
+
+- `X-VoxPipe-Timestamp`: Unix seconds.
+- `X-VoxPipe-Signature`: `v1=<lowercase hex HMAC-SHA256>`.
+- `X-VoxPipe-Key-Id`: subscription key identifier.
+- `X-VoxPipe-Event-Id`: the body event UUID.
+- `X-VoxPipe-Event-Type`: the body event type.
+
+The signed message is the ASCII timestamp, a literal period, then the canonical body bytes:
+
+```text
+<unix-timestamp>.<canonical-json>
+```
+
+Canonical JSON is UTF-8 compact JSON with object keys sorted lexicographically at every level, standard JSON escaping, HTML escaping disabled, and no trailing newline. The implementation uses Go's `encoding/json` encoder with `SetEscapeHTML(false)`; the event schema deliberately limits metadata to bounded scalar values. The HMAC key is the subscription secret. Consumers must compare the signature in constant time and also compare the event ID/type headers with the body.
+
+A fixed test vector (not a production secret) is used by the repository's signature tests:
+
+```text
+secret:    0123456789abcdef0123456789abcdef
+timestamp: 1800000000
+body:      {"event_id":"11111111-1111-4111-8111-111111111111","event_type":"ingestion.created","occurred_at":"2026-12-26T10:00:00Z","schema_version":"1.0.0"}
+signature: v1=c7d8eea7b3ad7e48759fb591559b6ab186529cf951c3fc5d0ad4eb0ffa13f99e
+```
+
+## Schema compatibility
+
+The current envelope is `schema_version: 1.0.0`. Within major version 1, existing field names, types and meanings remain stable. New optional fields and new event types are additive; consumers should ignore unknown optional fields and must not assume that an event type they did not subscribe to will be delivered. A subscription receives only its explicitly selected event types. Removing/renaming a field, changing a field type or changing event semantics requires a new major schema version and a new versioned contract file; no breaking change is silently introduced within 1.x.
+
+The timestamp must be within ±5 minutes of the receiver's clock. Consumers must also atomically claim each event ID in a durable TTL store (for example Redis `SET key value NX EX`) and retain claims for at least the replay window. A duplicate event ID is rejected even when its timestamp is still fresh. Timestamp verification alone is not replay protection.
+
+### Consumer verification example
+
+Select the current or still-valid previous secret using `X-VoxPipe-Key-Id`, then verify the exact canonical body and atomically claim the event ID. The following Go example shows the wire contract; `ReplayGuard.Claim` must be implemented with a durable atomic insert/SET-NX operation.
+
+```go
+type ReplayGuard interface {
+    Claim(ctx context.Context, eventID string, expiresAt time.Time) (bool, error)
+}
+
+func canonicalWebhookJSON(event map[string]any) ([]byte, error) {
+    var buffer bytes.Buffer
+    encoder := json.NewEncoder(&buffer)
+    encoder.SetEscapeHTML(false)
+    if err := encoder.Encode(event); err != nil {
+        return nil, err
+    }
+    return bytes.TrimSuffix(buffer.Bytes(), []byte("\n")), nil
+}
+
+func verifyVoxPipeDelivery(
+    ctx context.Context,
+    event map[string]any,
+    secret []byte,
+    timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader string,
+    now time.Time,
+    replay ReplayGuard,
+) error {
+    timestamp, err := strconv.ParseInt(timestampHeader, 10, 64)
+    if err != nil {
+        return errors.New("invalid webhook timestamp")
+    }
+    sentAt := time.Unix(timestamp, 0)
+    if sentAt.Before(now.Add(-5*time.Minute)) || sentAt.After(now.Add(5*time.Minute)) {
+        return errors.New("stale or future webhook timestamp")
+    }
+    eventID, _ := event["event_id"].(string)
+    eventType, _ := event["event_type"].(string)
+    if eventID == "" || eventID != eventIDHeader || eventType == "" || eventType != eventTypeHeader {
+        return errors.New("webhook headers do not match the body")
+    }
+    canonical, err := canonicalWebhookJSON(event)
+    if err != nil {
+        return err
+    }
+    mac := hmac.New(sha256.New, secret)
+    _, _ = mac.Write([]byte(timestampHeader + "."))
+    _, _ = mac.Write(canonical)
+    expected := []byte("v1=" + hex.EncodeToString(mac.Sum(nil)))
+    if subtle.ConstantTimeCompare(expected, []byte(signatureHeader)) != 1 {
+        return errors.New("invalid webhook signature")
+    }
+    claimed, err := replay.Claim(ctx, eventID, now.Add(5*time.Minute))
+    if err != nil {
+        return err
+    }
+    if !claimed {
+        return errors.New("webhook event replay")
+    }
+    return nil
+}
+```
+
+The example requires the standard-library packages `bytes`, `context`, `crypto/hmac`, `crypto/sha256`, `crypto/subtle`, `encoding/hex`, `encoding/json`, `errors`, `strconv` and `time`. Decode JSON with `json.Decoder.UseNumber()` when preserving integer values matters. Return a 2xx response only after the replay guard has durably claimed the event ID and the application has accepted the event.
+
+A new secret is returned only by create/rotate. The previous key ID and secret remain valid for five minutes after rotation; new sends use the new key ID. Consumers should remove the previous key after `previous_key_valid_until`.
+
+## Destination security
+
+Creation/update and every send enforce the same destination policy:
+
+- HTTPS only, port 443 only, no userinfo and no fragment.
+- Reject local/reserved hostnames, metadata names, private, loopback, link-local, multicast, unspecified, documentation, benchmarking, shared-address and other special-use IP ranges.
+- Resolve the hostname before each delivery. Reject the entire answer set if any address is not globally routable.
+- Pin one of the validated IPs in the HTTP transport while preserving the original hostname for TLS SNI and certificate verification.
+- Disable proxy use and redirects. A 3xx response is treated as a failed delivery; the client never follows a redirect to another host.
+
+The test endpoint returns only the subscription ID, synthetic event ID, accepted status and destination HTTP status. It never returns the event body, decrypted secret or remote response body. Test delivery failures are reported with a generic error; destination response bodies are discarded.
+
+## Polling and delivery boundary
+
+Polling is a fallback over the tenant's sanitized audit-event stream and respects the subscription's event-type filter. Consumers should persist the opaque cursor and deduplicate by `event_id`. Polling is not the durable outbound delivery queue: retry attempts, per-delivery IDs, backoff, dead-letter state and fan-out are the separate Issue #617 workstream.
+
+## Contract files
+
+- `contracts/openapi/webhooks.v1.yaml` — OpenAPI 3.1 subscription, polling and test endpoints.
+- `contracts/schemas/webhook-event.v1.schema.json` — versioned event envelope.
+- `contracts/examples/webhook-event.valid.json` — canonical polling-event fixture.

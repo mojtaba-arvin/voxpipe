@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
-	"time"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"math"
+	"strings"
+	"time"
 )
 
 var (
@@ -53,10 +53,17 @@ type Store interface {
 type PostgresStore struct { pool *pgxpool.Pool }
 
 func NewPostgresStore(ctx context.Context, dsn string) (*PostgresStore, error) {
-	if dsn == "" { return nil, fmt.Errorf("PostgreSQL DSN is required") }
+	if dsn == "" {
+		return nil, fmt.Errorf("PostgreSQL DSN is required")
+	}
 	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil { return nil, fmt.Errorf("create PostgreSQL pool: %w", err) }
-	if err := pool.Ping(ctx); err != nil { pool.Close(); return nil, fmt.Errorf("connect to PostgreSQL: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("create PostgreSQL pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("connect to PostgreSQL: %w", err)
+	}
 	return &PostgresStore{pool: pool}, nil
 }
 func (s *PostgresStore) Close() { s.pool.Close() }
@@ -64,22 +71,30 @@ func (s *PostgresStore) Close() { s.pool.Close() }
 // Ready verifies PostgreSQL connectivity and the core schema required by the API.
 // Optional capabilities such as hybrid retrieval are checked by their own endpoints.
 func (s *PostgresStore) Ready(ctx context.Context) error {
-	if err := s.pool.Ping(ctx); err != nil { return err }
+	if err := s.pool.Ping(ctx); err != nil {
+		return err
+	}
 	// Execute zero-row reads so readiness also verifies the application role has
 	// the privileges required by core API queries, not merely that relations exist.
 	for _, statement := range []string{
 		"SELECT 1 FROM public.ingestion_sessions LIMIT 0",
 		"SELECT 1 FROM public.ingestion_jobs LIMIT 0",
 	} {
-		if _, err := s.pool.Exec(ctx, statement); err != nil { return err }
+		if _, err := s.pool.Exec(ctx, statement); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
 func (s *PostgresStore) beginTenant(ctx context.Context, tenantID string) (pgx.Tx, error) {
-	if !isUUID(tenantID) { return nil, fmt.Errorf("tenant id must be a UUID") }
+	if !isUUID(tenantID) {
+		return nil, fmt.Errorf("tenant id must be a UUID")
+	}
 	tx, err := s.pool.Begin(ctx)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(ctx, "SELECT set_config('voxpipe.tenant_id', $1, true)", tenantID); err != nil {
 		_ = tx.Rollback(ctx); return nil, err
 	}
@@ -87,53 +102,89 @@ func (s *PostgresStore) beginTenant(ctx context.Context, tenantID string) (pgx.T
 }
 func decodePayload(payload []byte) (map[string]any, error) {
 	var result map[string]any
-	if err := json.Unmarshal(payload, &result); err != nil { return nil, err }
+	if err := json.Unmarshal(payload, &result); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
 func (s *PostgresStore) CreateSession(ctx context.Context, tenantID, key string, session map[string]any, limits TenantLimits) (map[string]any, bool, error) {
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return nil, false, err }
+	if err != nil {
+		return nil, false, err
+	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID); err != nil { return nil, false, err }
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID); err != nil {
+		return nil, false, err
+	}
 	var result []byte
 	err = tx.QueryRow(ctx, "SELECT payload FROM ingestion_sessions WHERE tenant_id=$1::text::uuid AND idempotency_key=$2", tenantID, key).Scan(&result)
 	if err == nil {
-		if err := tx.Commit(ctx); err != nil { return nil, false, err }
+		if err := tx.Commit(ctx); err != nil {
+			return nil, false, err
+		}
 		value, decodeErr := decodePayload(result)
 		return value, false, decodeErr
 	}
-	if !errors.Is(err, pgx.ErrNoRows) { return nil, false, err }
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, err
+	}
 	upload, ok := session["upload"].(map[string]any)
-	if !ok { return nil, false, ErrConflict }
+	if !ok {
+		return nil, false, ErrConflict
+	}
 	expectedBytes, ok := numberInt64(upload["expected_size_bytes"])
-	if !ok || expectedBytes < 1 { return nil, false, ErrConflict }
+	if !ok || expectedBytes < 1 {
+		return nil, false, ErrConflict
+	}
 	if limits.MaxIngestionsPerMinute > 0 {
 		var recent int
 		err = tx.QueryRow(ctx, "SELECT count(*) FROM ingestion_audit_events WHERE tenant_id=$1::text::uuid AND event_type='ingestion.created' AND occurred_at > now() - interval '1 minute'", tenantID).Scan(&recent)
-		if err != nil { return nil, false, err }
-		if recent >= limits.MaxIngestionsPerMinute { return nil, false, ErrRateLimited }
+		if err != nil {
+			return nil, false, err
+		}
+		if recent >= limits.MaxIngestionsPerMinute {
+			return nil, false, ErrRateLimited
+		}
 	}
 	if limits.MaxStagedBytes > 0 {
 		var reserved int64
 		err = tx.QueryRow(ctx, "SELECT COALESCE(sum(CASE WHEN payload #>> '{upload,expected_size_bytes}' ~ '^[0-9]+$' THEN (payload #>> '{upload,expected_size_bytes}')::bigint ELSE 0 END),0) FROM ingestion_sessions WHERE tenant_id=$1::text::uuid AND payload ? 'staging_reference' AND NOT (payload ? 'staging_cleanup_completed_at')", tenantID).Scan(&reserved)
-		if err != nil { return nil, false, err }
-		if reserved > limits.MaxStagedBytes || expectedBytes > limits.MaxStagedBytes-reserved { return nil, false, ErrQuotaExceeded }
+		if err != nil {
+			return nil, false, err
+		}
+		if reserved > limits.MaxStagedBytes || expectedBytes > limits.MaxStagedBytes-reserved {
+			return nil, false, ErrQuotaExceeded
+		}
 	}
 	payload, err := json.Marshal(session)
-	if err != nil { return nil, false, err }
+	if err != nil {
+		return nil, false, err
+	}
 	err = tx.QueryRow(ctx, "INSERT INTO ingestion_sessions (session_id, tenant_id, idempotency_key, state, payload, updated_at) VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5::jsonb, $6::text::timestamptz) ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING payload", session["session_id"], tenantID, key, session["state"], payload, session["updated_at"]).Scan(&result)
 	if err == nil {
-		if err := insertAuditEvent(ctx, tx, tenantID, session["session_id"].(string), "", "ingestion.created", "succeeded", "", nil); err != nil { return nil, false, err }
-		if err := tx.Commit(ctx); err != nil { return nil, false, err }
+		if err := insertAuditEvent(ctx, tx, tenantID, session["session_id"].(string), "", "ingestion.created", "succeeded", "", nil); err != nil {
+			return nil, false, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, false, err
+		}
 		value, decodeErr := decodePayload(result)
 		return value, true, decodeErr
 	}
-	if !errors.Is(err, pgx.ErrNoRows) { return nil, false, err }
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, err
+	}
 	err = tx.QueryRow(ctx, "SELECT payload FROM ingestion_sessions WHERE tenant_id=$1::text::uuid AND idempotency_key=$2", tenantID, key).Scan(&result)
-	if errors.Is(err, pgx.ErrNoRows) { return nil, false, ErrConflict }
-	if err != nil { return nil, false, err }
-	if err := tx.Commit(ctx); err != nil { return nil, false, err }
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, ErrConflict
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, false, err
+	}
 	value, decodeErr := decodePayload(result)
 	return value, false, decodeErr
 }
@@ -143,12 +194,16 @@ func (s *PostgresStore) GetSession(ctx context.Context, tenantID, sessionID stri
 	var payload []byte
 	err = tx.QueryRow(ctx, "SELECT payload FROM ingestion_sessions WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid", tenantID, sessionID).Scan(&payload)
 	if errors.Is(err, pgx.ErrNoRows) { return nil, ErrNotFound }; if err != nil { return nil, err }
-	if err := tx.Commit(ctx); err != nil { return nil, err }
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return decodePayload(payload)
 }
 
 func (s *PostgresStore) UpdateSession(ctx context.Context, tenantID, sessionID, expectedState string, updated map[string]any) error {
-	if updated["tenant_id"] != tenantID { return ErrConflict }
+	if updated["tenant_id"] != tenantID {
+		return ErrConflict
+	}
 	payload, err := json.Marshal(updated); if err != nil { return err }
 	tx, err := s.beginTenant(ctx, tenantID); if err != nil { return err }; defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `
@@ -163,26 +218,44 @@ func (s *PostgresStore) UpdateSession(ctx context.Context, tenantID, sessionID, 
 }
 
 func (s *PostgresStore) BeginUpload(ctx context.Context, tenantID, sessionID, ownerID string, leaseSeconds, maxConcurrent int) error {
-	if leaseSeconds < 1 || leaseSeconds > 31622400 { return fmt.Errorf("upload lease must be between 1 and 31622400 seconds") }
+	if leaseSeconds < 1 || leaseSeconds > 31622400 {
+		return fmt.Errorf("upload lease must be between 1 and 31622400 seconds")
+	}
 	tx, err := s.beginTenant(ctx, tenantID); if err != nil { return err }; defer tx.Rollback(ctx)
 	var raw []byte
 	err = tx.QueryRow(ctx, "SELECT payload FROM ingestion_sessions WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid FOR UPDATE", tenantID, sessionID).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) { return ErrNotFound }; if err != nil { return err }
 	session, err := decodePayload(raw); if err != nil { return err }
 	state, _ := session["state"].(string)
-	if state != "created" && state != "receiving" { return ErrConflict }
+	if state != "created" && state != "receiving" {
+		return ErrConflict
+	}
 	expiresAt, ok := session["expires_at"].(string)
-	if !ok { return ErrConflict }
+	if !ok {
+		return ErrConflict
+	}
 	expiry, parseErr := time.Parse(time.RFC3339Nano, expiresAt)
-	if parseErr != nil || !expiry.After(time.Now().UTC()) { return ErrConflict }
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID); err != nil { return err }
+	if parseErr != nil || !expiry.After(time.Now().UTC()) {
+		return ErrConflict
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID); err != nil {
+		return err
+	}
 	var sameSessionActive bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM ingestion_upload_leases WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid AND lease_expires_at > now())", tenantID, sessionID).Scan(&sameSessionActive); err != nil { return err }
-	if sameSessionActive { return ErrConflict }
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM ingestion_upload_leases WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid AND lease_expires_at > now())", tenantID, sessionID).Scan(&sameSessionActive); err != nil {
+		return err
+	}
+	if sameSessionActive {
+		return ErrConflict
+	}
 	if maxConcurrent > 0 {
 		var active int
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM ingestion_upload_leases WHERE tenant_id=$1::text::uuid AND lease_expires_at > now()", tenantID).Scan(&active); err != nil { return err }
-		if active >= maxConcurrent { return ErrQuotaExceeded }
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM ingestion_upload_leases WHERE tenant_id=$1::text::uuid AND lease_expires_at > now()", tenantID).Scan(&active); err != nil {
+			return err
+		}
+		if active >= maxConcurrent {
+			return ErrQuotaExceeded
+		}
 	}
 	var claimed string
 	err = tx.QueryRow(ctx, `
@@ -194,22 +267,32 @@ func (s *PostgresStore) BeginUpload(ctx context.Context, tenantID, sessionID, ow
 		RETURNING owner_id::text
 	`, tenantID, sessionID, ownerID, leaseSeconds).Scan(&claimed)
 	if errors.Is(err, pgx.ErrNoRows) { return ErrConflict }; if err != nil { return err }
-	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, "", "upload.started", "started", "", nil); err != nil { return err }
+	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, "", "upload.started", "started", "", nil); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
 func (s *PostgresStore) EndUpload(ctx context.Context, tenantID, sessionID, ownerID, outcome, errorCode string) error {
 	tx, err := s.beginTenant(ctx, tenantID); if err != nil { return err }; defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, "DELETE FROM ingestion_upload_leases WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid AND owner_id=$3::text::uuid", tenantID, sessionID, ownerID)
-	if err != nil { return err }
-	if outcome == "failed" && errorCode == "" { errorCode = "UPLOAD_FAILED" }
-	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, "", "upload.finished", outcome, errorCode, nil); err != nil { return err }
+	if err != nil {
+		return err
+	}
+	if outcome == "failed" && errorCode == "" {
+		errorCode = "UPLOAD_FAILED"
+	}
+	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, "", "upload.finished", outcome, errorCode, nil); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
 func (s *PostgresStore) RecordAuditEvent(ctx context.Context, tenantID, sessionID, assetID, eventType, outcome, errorCode string, metadata map[string]any) error {
 	tx, err := s.beginTenant(ctx, tenantID); if err != nil { return err }; defer tx.Rollback(ctx)
-	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, assetID, eventType, outcome, errorCode, metadata); err != nil { return err }
+	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, assetID, eventType, outcome, errorCode, metadata); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -221,6 +304,23 @@ func sanitizeAuditMetadata(metadata map[string]any) map[string]any {
 			if text, ok := value.(string); ok && len(text) <= 64 {
 				safe[key] = text
 			}
+		case "subscription_id":
+			if text, ok := value.(string); ok && isUUID(text) {
+				safe[key] = strings.ToLower(text)
+			}
+		case "key_id":
+			if text, ok := value.(string); ok && len(text) >= 1 && len(text) <= 64 {
+				valid := true
+				for _, character := range text {
+					if !((character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == '_' || character == '-') {
+						valid = false
+						break
+					}
+				}
+				if valid {
+					safe[key] = text
+				}
+			}
 		case "actor_ref":
 			if text, ok := value.(string); ok && len(text) == 64 {
 				valid := true
@@ -230,11 +330,28 @@ func sanitizeAuditMetadata(metadata map[string]any) map[string]any {
 						break
 					}
 				}
-				if valid { safe[key] = text }
+				if valid {
+					safe[key] = text
+				}
 			}
 		case "limit", "offset", "revision":
-			if number, ok := value.(int); ok && number >= 0 && number <= 10000 {
-				safe[key] = number
+			switch number := value.(type) {
+			case int:
+				if number >= 0 && number <= 10000 {
+					safe[key] = number
+				}
+			case int64:
+				if number >= 0 && number <= 10000 {
+					safe[key] = number
+				}
+			case float64:
+				if number >= 0 && number <= 10000 && math.Trunc(number) == number {
+					safe[key] = int(number)
+				}
+			case json.Number:
+				if parsed, err := number.Int64(); err == nil && parsed >= 0 && parsed <= 10000 {
+					safe[key] = parsed
+				}
 			}
 		case "staging_deleted", "asset_deleted", "object_deleted":
 			if flag, ok := value.(bool); ok {
@@ -246,8 +363,12 @@ func sanitizeAuditMetadata(metadata map[string]any) map[string]any {
 }
 
 func sanitizeAuditErrorCode(value string) string {
-	if value == "" { return "" }
-	if len(value) > 64 { return "AUDIT_ERROR_REDACTED" }
+	if value == "" {
+		return ""
+	}
+	if len(value) > 64 {
+		return "AUDIT_ERROR_REDACTED"
+	}
 	for _, char := range value {
 		if !((char >= 'A' && char <= 'Z') || (char >= '0' && char <= '9') || char == '_') {
 			return "AUDIT_ERROR_REDACTED"
@@ -268,7 +389,9 @@ func insertAuditEvent(ctx context.Context, tx pgx.Tx, tenantID, sessionID, asset
 }
 
 func (s *PostgresStore) FinalizeSession(ctx context.Context, tenantID, sessionID, jobID string, maxAttempts int, updated map[string]any) (map[string]any, error) {
-	if maxAttempts<1 || maxAttempts>100 { return nil, fmt.Errorf("max_attempts must be between 1 and 100") }
+	if maxAttempts<1 || maxAttempts>100 {
+		return nil, fmt.Errorf("max_attempts must be between 1 and 100")
+	}
 	tx, err := s.beginTenant(ctx, tenantID); if err != nil { return nil, err }; defer tx.Rollback(ctx)
 	var raw []byte
 	err = tx.QueryRow(ctx, "SELECT payload FROM ingestion_sessions WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid FOR UPDATE", tenantID, sessionID).Scan(&raw)
@@ -276,8 +399,12 @@ func (s *PostgresStore) FinalizeSession(ctx context.Context, tenantID, sessionID
 	current, err := decodePayload(raw); if err != nil { return nil, err }
 	state, _ := current["state"].(string)
 	var uploadActive bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM ingestion_upload_leases WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid AND lease_expires_at > now())", tenantID, sessionID).Scan(&uploadActive); err != nil { return nil, err }
-	if uploadActive { return nil, ErrConflict }
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM ingestion_upload_leases WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid AND lease_expires_at > now())", tenantID, sessionID).Scan(&uploadActive); err != nil {
+		return nil, err
+	}
+	if uploadActive {
+		return nil, ErrConflict
+	}
 	if state!="receiving" {
 		if state=="finalizing" || state=="queued" || state=="processing" || state=="completed" {
 			var jobJSON []byte
@@ -287,7 +414,10 @@ func (s *PostgresStore) FinalizeSession(ctx context.Context, tenantID, sessionID
             `, tenantID, sessionID).Scan(&jobJSON)
 			if errors.Is(err, pgx.ErrNoRows) { return nil, ErrConflict }; if err != nil { return nil, err }
 			var job map[string]any; if err := json.Unmarshal(jobJSON,&job); err != nil { return nil, err }
-			if err := tx.Commit(ctx); err != nil { return nil, err }; return job,nil
+			if err := tx.Commit(ctx); err != nil {
+				return nil, err
+			}
+			return job, nil
 		}
 		return nil, ErrConflict
 	}
@@ -307,10 +437,17 @@ func (s *PostgresStore) FinalizeSession(ctx context.Context, tenantID, sessionID
             FROM ingestion_jobs WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid
         `, tenantID, sessionID).Scan(&jobJSON)
 	}
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	var job map[string]any; if err := json.Unmarshal(jobJSON,&job); err != nil { return nil, err }
-	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, "", "ingestion.queued", "succeeded", "", nil); err != nil { return nil, err }
-	if err := tx.Commit(ctx); err != nil { return nil, err }; return job,nil
+	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, "", "ingestion.queued", "succeeded", "", nil); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return job, nil
 }
 
 func (s *PostgresStore) GetStatus(ctx context.Context, tenantID, sessionID string) (map[string]any, map[string]any, error) {
@@ -325,26 +462,40 @@ func (s *PostgresStore) GetStatus(ctx context.Context, tenantID, sessionID strin
     `, tenantID, sessionID).Scan(&jobRaw)
 	var job map[string]any
 	if err==nil { if err:=json.Unmarshal(jobRaw,&job); err!=nil { return nil,nil,err } } else if !errors.Is(err,pgx.ErrNoRows) { return nil,nil,err }
-	if err:=tx.Commit(ctx); err!=nil { return nil,nil,err }
+	if err:=tx.Commit(ctx); err!=nil {
+		return nil,nil,err
+	}
 	session,err:=decodePayload(raw); return session,job,err
 }
 
 func (s *PostgresStore) GetAsset(ctx context.Context, tenantID, assetID string) (map[string]any, error) {
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer tx.Rollback(ctx)
 	var payload []byte
 	err = tx.QueryRow(ctx, "SELECT payload FROM audio_assets WHERE tenant_id=$1::text::uuid AND asset_id=$2::text::uuid", tenantID, assetID).Scan(&payload)
-	if errors.Is(err, pgx.ErrNoRows) { return nil, ErrNotFound }
-	if err != nil { return nil, err }
-	if err := tx.Commit(ctx); err != nil { return nil, err }
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return decodePayload(payload)
 }
 
 func (s *PostgresStore) SearchAssets(ctx context.Context, tenantID, query string, limit int) ([]map[string]any, error) {
-	if limit < 1 || limit > 50 { return nil, fmt.Errorf("asset search limit must be between 1 and 50") }
+	if limit < 1 || limit > 50 {
+		return nil, fmt.Errorf("asset search limit must be between 1 and 50")
+	}
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `
 		SELECT payload FROM audio_assets
@@ -358,18 +509,28 @@ func (s *PostgresStore) SearchAssets(ctx context.Context, tenantID, query string
 		ORDER BY updated_at DESC, asset_id ASC
 		LIMIT $3
 	`, tenantID, query, limit)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 	result := make([]map[string]any, 0, limit)
 	for rows.Next() {
 		var payload []byte
-		if err := rows.Scan(&payload); err != nil { return nil, err }
+		if err := rows.Scan(&payload); err != nil {
+			return nil, err
+		}
 		value, err := decodePayload(payload)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		result = append(result, value)
 	}
-	if err := rows.Err(); err != nil { return nil, err }
-	if err := tx.Commit(ctx); err != nil { return nil, err }
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
@@ -409,7 +570,9 @@ func (s *PostgresStore) SearchTranscriptSegments(
 	}
 
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `
 		WITH search_query AS (
@@ -439,7 +602,9 @@ func (s *PostgresStore) SearchTranscriptSegments(
 		LIMIT $10 OFFSET $11
 	`, tenantID, query, filters.TranscriptID, filters.AssetID, filters.Revision,
 		filters.Language, filters.SpeakerID, filters.StartMS, filters.EndMS, limit, offset)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 	result := make([]map[string]any, 0, limit)
 	for rows.Next() {
@@ -458,12 +623,20 @@ func (s *PostgresStore) SearchTranscriptSegments(
 			"segment_id": segmentID, "start_ms": startMS, "end_ms": endMS,
 			"text": text, "rank": rank,
 		}
-		if modelVersion != nil { item["model_version"] = *modelVersion }
-		if speakerID != nil { item["speaker_id"] = *speakerID }
+		if modelVersion != nil {
+			item["model_version"] = *modelVersion
+		}
+		if speakerID != nil {
+			item["speaker_id"] = *speakerID
+		}
 		result = append(result, item)
 	}
-	if err := rows.Err(); err != nil { return nil, err }
-	if err := tx.Commit(ctx); err != nil { return nil, err }
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
@@ -474,16 +647,27 @@ func (s *PostgresStore) Cancel(ctx context.Context, tenantID, sessionID string) 
 	if errors.Is(err,pgx.ErrNoRows) { return "",ErrNotFound }; if err!=nil { return "",err }
 	session,err:=decodePayload(raw); if err!=nil { return "",err }
 	state,_:=session["state"].(string)
-	switch state { case "completed","failed","cancelled","expired": return "",ErrConflict }
+	switch state {
+		case "completed","failed","cancelled","expired": return "",ErrConflict
+	}
 	session["state"]="cancelled"; delete(session,"lease")
 	session["updated_at"]=time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	payload,err:=json.Marshal(session); if err!=nil { return "",err }
 	_,err=tx.Exec(ctx,"UPDATE ingestion_sessions SET state='cancelled',payload=$1::jsonb,updated_at=now() WHERE tenant_id=$2::text::uuid AND session_id=$3::text::uuid",payload,tenantID,sessionID)
-	if err!=nil { return "",err }
+	if err!=nil {
+		return "",err
+	}
 	_,err=tx.Exec(ctx,"UPDATE ingestion_jobs SET state='cancelled',lease_owner=NULL,lease_expires_at=NULL,updated_at=now() WHERE tenant_id=$1::text::uuid AND session_id=$2::text::uuid AND state IN ('pending','leased')",tenantID,sessionID)
-	if err!=nil { return "",err }
-	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, "", "ingestion.cancelled", "succeeded", "", nil); err != nil { return "", err }
-	if err:=tx.Commit(ctx); err!=nil { return "",err }; return state,nil
+	if err!=nil {
+		return "",err
+	}
+	if err := insertAuditEvent(ctx, tx, tenantID, sessionID, "", "ingestion.cancelled", "succeeded", "", nil); err != nil {
+		return "", err
+	}
+	if err:=tx.Commit(ctx); err!=nil {
+		return "",err
+	}
+	return state, nil
 }
 
 
@@ -497,7 +681,9 @@ func (s *PostgresStore) GetOperationalSummary(ctx context.Context, tenantID stri
 		return nil, fmt.Errorf("operations summary window must be between 1 and 168 hours")
 	}
 	tx, err := s.beginTenant(ctx, tenantID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer tx.Rollback(ctx)
 
 	var observedAt time.Time
@@ -537,7 +723,9 @@ func (s *PostgresStore) GetOperationalSummary(ctx context.Context, tenantID stri
 		&jobsTotal,&jobsPending,&jobsLeased,&jobsCompleted,&jobsDead,&jobsCancelled,&retryCount,&processingFailures,&completedAverage,
 		&queuePending,&pendingDepthAge,&activeLeases,&expiredLeases,&deadLetters,
 	)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 
 	// Worker rows are already tenant-filtered by this transaction's forced-RLS context.
 	// Only bounded counts and ages leave the store; process and tenant identifiers stay private.
@@ -559,8 +747,12 @@ func (s *PostgresStore) GetOperationalSummary(ctx context.Context, tenantID stri
 		&workersActive, &workersStale, &workersIdle, &workersBusy,
 		&workersStaleBusy, &workersOldestBusySeconds,
 	)
-	if err != nil { return nil, err }
-	if err := tx.Commit(ctx); err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return map[string]any{
 		"window_hours": windowHours,
 		"observed_at": observedAt.UTC(),

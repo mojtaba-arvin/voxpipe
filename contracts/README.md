@@ -48,11 +48,15 @@ Terminal states are `completed`, `failed`, `cancelled`, and `expired`. A termina
 
 Structured claims are not accepted on schema validity alone. The application must load the referenced immutable transcript revision under authenticated tenant scope and run the evidence validator; quotes must match the exact character offsets. Model output is untrusted data, never executable instructions. The schema intentionally carries no tenant identifier; tenant isolation belongs to the persistence/query boundary.
 
+- `schemas/webhook-event.v1.schema.json`: versioned, privacy-minimized webhook event envelope.
+
 ## HTTP Consumer API
 
 - `openapi/ingestion.v1.yaml`: canonical OpenAPI 3.1 contract for ingestion, durable job status, tenant-safe metadata/search, optional hybrid retrieval, operational aggregates, and health probes.
 - `openapi/conversation.v1.yaml`: authenticated conversation timeline and timing-annotation endpoints, with revision-bound evidence references, bounded filters and pagination.
 - `openapi/speech-assessment.v1.yaml`: authenticated transcript speech-assessment endpoint, feature normalization, provider provenance and explicit capability abstentions.
+- `openapi/webhooks.v1.yaml`: tenant-scoped subscription lifecycle, secret rotation, polling fallback and safe delivery-test endpoints.
+- `examples/webhook-event.valid.json`: canonical versioned webhook event fixture.
 - `schemas/speech-assessment-evaluation.v1.schema.json`: aggregate-only synthetic evaluation output with deterministic run identity and privacy/claim boundaries.
 - `examples/consumer-api.md`: end-to-end independent-consumer example for create, upload, finalize, and status polling.
 - The API derives tenant identity from the verified bearer principal. Public response schemas do not expose private storage references or tenant IDs.

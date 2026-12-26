@@ -2651,7 +2651,10 @@
         "Event schema versions and backward compatibility are explicit."
       ],
       "evidence": [
-        "PR #646 merged at dd2b3d185cd424a9b49dc01475e8d8edf3628877 with HMAC signature canonicalization, replay-window verification and HTTPS destination validation; tenant-scoped subscription CRUD, event-type filters, audit events, polling/test endpoint and pinned-IP outbound delivery remain."
+        "PR #646 merged as dd2b3d185cd424a9b49dc01475e8d8edf3628877 with HMAC signature canonicalization, replay-window verification and HTTPS destination validation.",
+        "PR #656 implements tenant-scoped subscription create/read/update/disable/soft-delete, forced-RLS PostgreSQL persistence, encrypted one-time secrets and five-minute key rotation, allowlisted event filters, sanitized audit polling with stable cursors, synthetic delivery tests, and HTTPS delivery pinned to validated public IPs with redirects and proxies disabled.",
+        "Versioned OpenAPI and JSON Schema contracts plus the architecture guide document canonical signing, consumer verification, replay protection, destination policy, secret handling, polling cursors and compatibility boundaries. Durable fan-out/retry queues remain Issue #617 and are not claimed complete.",
+        "Regression coverage includes tenant isolation and RLS, secret redaction, signature vectors, replay/stale timestamps, DNS/private-address rejection, redirects, subscription lifecycle and synthetic delivery. Exact-head CI is pending final validation."
       ],
       "blocked_reason": null
     },

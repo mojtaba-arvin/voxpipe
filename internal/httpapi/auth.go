@@ -12,7 +12,11 @@ import (
 
 var ErrUnauthenticated = errors.New("unauthenticated")
 
-const scopeEvidenceExcerptRead = "evidence:excerpt:read"
+const (
+	scopeEvidenceExcerptRead = "evidence:excerpt:read"
+	scopeWebhookRead = "webhook:read"
+	scopeWebhookWrite = "webhook:write"
+)
 
 type Principal struct {
 	TenantID string
@@ -72,7 +76,9 @@ func NewStaticTokenAuthenticator(entries []string) (*StaticTokenAuthenticator, e
 				if scope == scopeOperationsAdmin && !hasActorGrant {
 					return nil, fmt.Errorf("operations:admin requires a stable static operator grant identifier")
 				}
-				if scope != "ingestion:read" && scope != "ingestion:write" && scope != "transcript:read" && scope != "transcript:index" && scope != "transcript:result:read" && scope != "transcript:extract" && scope != "structured:read" && scope != "operations:read" && scope != "operations:admin" && scope != "ingestion:erase" && scope != scopeEvidenceExcerptRead { return nil, fmt.Errorf("unsupported token scope") }
+				if scope != "ingestion:read" && scope != "ingestion:write" && scope != "transcript:read" && scope != "transcript:index" && scope != "transcript:result:read" && scope != "transcript:extract" && scope != "structured:read" && scope != "operations:read" && scope != "operations:admin" && scope != "ingestion:erase" && scope != scopeEvidenceExcerptRead && scope != scopeWebhookRead && scope != scopeWebhookWrite {
+					return nil, fmt.Errorf("unsupported token scope")
+				}
 				scopes[scope] = struct{}{}
 			}
 		}
@@ -81,7 +87,9 @@ func NewStaticTokenAuthenticator(entries []string) (*StaticTokenAuthenticator, e
 		}
 		var digest [sha256.Size]byte
 		copy(digest[:], rawDigest)
-		if _, exists := seen[digest]; exists { return nil, fmt.Errorf("duplicate token digest grant") }
+		if _, exists := seen[digest]; exists {
+			return nil, fmt.Errorf("duplicate token digest grant")
+		}
 		seen[digest] = struct{}{}
 		actorRef := ""
 		if hasActorGrant {

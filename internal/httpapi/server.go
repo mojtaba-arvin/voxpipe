@@ -47,6 +47,9 @@ type Server struct {
 	uploadMaxDuration time.Duration
 	clock        func() time.Time
 	retrieval    HybridRetrievalClient
+	webhookVault *WebhookSecretVault
+	webhookSender WebhookSender
+	webhookResolver WebhookIPResolver
 
 	evidenceExcerptReader    AudioObjectReader
 	evidenceExcerptProcessor AudioExcerptProcessor
@@ -81,11 +84,21 @@ func NewServer(store Store, auth Authenticator, stager Stager, maxUpload int64, 
 	if maxUpload < 1 || sessionTTL <= 0 || sessionTTL > 365*24*time.Hour || maxAttempts < 1 || maxAttempts > 100 {
 		return nil, fmt.Errorf("invalid upload or session limits")
 	}
+	resolver := systemWebhookResolver{}
 	return &Server{
 		store: store, auth: auth, stager: stager, maxUpload: maxUpload,
 		sessionTTL: sessionTTL, maxAttempts: maxAttempts, clock: time.Now,
 		tenantLimits: TenantLimits{MaxConcurrentUploads: 3, MaxStagedBytes: 2 << 30, MaxIngestionsPerMinute: 60},
+		webhookResolver: resolver, webhookSender: PinnedWebhookSender{Resolver: resolver},
 	}, nil
+}
+
+func (s *Server) SetWebhookSecretVault(vault *WebhookSecretVault) error {
+	if vault == nil {
+		return fmt.Errorf("webhook secret vault is required")
+	}
+	s.webhookVault = vault
+	return nil
 }
 
 func (s *Server) SetHybridRetrievalClient(client HybridRetrievalClient) {
@@ -110,7 +123,9 @@ func (s *Server) SetUploadTimeouts(idleTimeout, maxDuration time.Duration) error
 }
 
 func (s *Server) SetRetentionDays(days int) error {
-	if days < 0 || days > 36500 { return fmt.Errorf("retention days must be between 0 and 36500") }
+	if days < 0 || days > 36500 {
+		return fmt.Errorf("retention days must be between 0 and 36500")
+	}
 	s.retentionDays = days
 	return nil
 }
@@ -145,12 +160,22 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/transcripts/{transcript_id}/extractions", s.createStructuredExtraction)
 	mux.HandleFunc("GET /v1/extractions/{extraction_id}", s.getStructuredExtraction)
 	mux.HandleFunc("GET /v1/operations/ingestion/summary", s.getOperationalSummary)
+	mux.HandleFunc("POST /v1/webhook-subscriptions", s.createWebhookSubscription)
+	mux.HandleFunc("GET /v1/webhook-subscriptions", s.listWebhookSubscriptions)
+	mux.HandleFunc("GET /v1/webhook-subscriptions/{subscription_id}", s.getWebhookSubscription)
+	mux.HandleFunc("PUT /v1/webhook-subscriptions/{subscription_id}", s.updateWebhookSubscription)
+	mux.HandleFunc("POST /v1/webhook-subscriptions/{subscription_id}/rotate-secret", s.rotateWebhookSubscriptionSecret)
+	mux.HandleFunc("DELETE /v1/webhook-subscriptions/{subscription_id}", s.deleteWebhookSubscription)
+	mux.HandleFunc("GET /v1/webhook-subscriptions/{subscription_id}/events", s.listWebhookSubscriptionEvents)
+	mux.HandleFunc("POST /v1/webhook-subscriptions/{subscription_id}/test", s.testWebhookSubscription)
 	return mux
 }
 
 func (s *Server) createIngestion(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeIngestionWrite)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	key := r.Header.Get("Idempotency-Key")
 	if !idempotencyPattern.MatchString(key) {
 		writeError(w, http.StatusBadRequest, "INVALID_IDEMPOTENCY_KEY", "A valid Idempotency-Key header is required")
@@ -182,11 +207,20 @@ func (s *Server) createIngestion(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sessionID, err := newUUID()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create session"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create session")
+		return
+	}
 	assetID, err := newUUID()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create session"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create session")
+		return
+	}
 	reference, err := s.stager.Reference(principal.TenantID, sessionID)
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to prepare upload"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to prepare upload")
+		return
+	}
 	now := s.clock().UTC()
 	timestamp := now.Format(time.RFC3339Nano)
 	upload := map[string]any{
@@ -194,7 +228,9 @@ func (s *Server) createIngestion(w http.ResponseWriter, r *http.Request) {
 		"received_size_bytes": int64(0),
 		"expected_sha256": strings.ToLower(request.ExpectedSHA256),
 	}
-	if request.ContentTypeHint != "" { upload["content_type_hint"] = request.ContentTypeHint }
+	if request.ContentTypeHint != "" {
+		upload["content_type_hint"] = request.ContentTypeHint
+	}
 	session := map[string]any{
 		"schema_version": "1.0.0",
 		"session_id": sessionID,
@@ -217,7 +253,10 @@ func (s *Server) createIngestion(w http.ResponseWriter, r *http.Request) {
 	}
 
 	saved, created, err := s.store.CreateSession(r.Context(), principal.TenantID, key, session, s.tenantLimits)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	savedUpload, _ := saved["upload"].(map[string]any)
 	if !sameCreateRequest(saved, savedUpload, request, s.stager.Backend()) {
 		writeError(w, http.StatusConflict, "IDEMPOTENCY_CONFLICT", "Idempotency key was already used for a different request")
@@ -228,7 +267,9 @@ func (s *Server) createIngestion(w http.ResponseWriter, r *http.Request) {
 	size, _ := numberInt64(savedUpload["expected_size_bytes"])
 	checksum, _ := savedUpload["expected_sha256"].(string)
 	status := http.StatusCreated
-	if !created { status = http.StatusOK }
+	if !created {
+		status = http.StatusOK
+	}
 	writeJSON(w, status, map[string]any{
 		"session_id": id,
 		"state": state,
@@ -240,9 +281,14 @@ func (s *Server) createIngestion(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) uploadContent(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeIngestionWrite)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	sessionID := r.PathValue("session_id")
-	if !isUUID(sessionID) { writeError(w, http.StatusNotFound, "NOT_FOUND", "Ingestion session was not found"); return }
+	if !isUUID(sessionID) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Ingestion session was not found")
+		return
+	}
 	if mediaType := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("Content-Type"), ";")[0])); mediaType != "application/octet-stream" {
 		writeError(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_CONTENT_TYPE", "Use application/octet-stream for media bytes")
 		return
@@ -270,7 +316,10 @@ func (s *Server) uploadContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ownerID, err := newUUID()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to reserve upload lease"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to reserve upload lease")
+		return
+	}
 	if err := s.store.BeginUpload(r.Context(), principal.TenantID, sessionID, ownerID, min(31622400, max(1, int((s.sessionTTL + time.Hour).Seconds()))), s.tenantLimits.MaxConcurrentUploads); err != nil {
 		writeStoreError(w, err)
 		return
@@ -317,10 +366,16 @@ func (s *Server) uploadContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "UPLOAD_CONFLICT", "A different upload is already staged for this session")
 		return
 	}
-	if err != nil { writeError(w, http.StatusInternalServerError, "STAGING_FAILED", "Unable to stage upload"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "STAGING_FAILED", "Unable to stage upload")
+		return
+	}
 
 	updated, err := cloneJSONMap(session)
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to update session"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to update session")
+		return
+	}
 	updatedUpload, _ := updated["upload"].(map[string]any)
 	updatedUpload["received_size_bytes"] = written
 	updated["state"] = "receiving"
@@ -351,11 +406,19 @@ func (s *Server) uploadContent(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) finalizeIngestion(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeIngestionWrite)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	sessionID := r.PathValue("session_id")
-	if !isUUID(sessionID) { writeError(w, http.StatusNotFound, "NOT_FOUND", "Ingestion session was not found"); return }
+	if !isUUID(sessionID) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Ingestion session was not found")
+		return
+	}
 	session, err := s.store.GetSession(r.Context(), principal.TenantID, sessionID)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	stagingBackend, _ := session["staging_backend"].(string)
 	if stagingBackend == "" {
 		stagingBackend = "local"
@@ -386,13 +449,22 @@ func (s *Server) finalizeIngestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, err := cloneJSONMap(session)
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to finalize session"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to finalize session")
+		return
+	}
 	updated["state"] = "finalizing"
 	updated["updated_at"] = s.clock().UTC().Format(time.RFC3339Nano)
 	jobID, err := newUUID()
-	if err != nil { writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create job"); return }
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to create job")
+		return
+	}
 	job, err := s.store.FinalizeSession(r.Context(), principal.TenantID, sessionID, jobID, s.maxAttempts, updated)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"session_id": sessionID,
 		"job_id": job["job_id"],
@@ -402,20 +474,34 @@ func (s *Server) finalizeIngestion(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getIngestion(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeIngestionRead)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	sessionID := r.PathValue("session_id")
-	if !isUUID(sessionID) { writeError(w, http.StatusNotFound, "NOT_FOUND", "Ingestion session was not found"); return }
+	if !isUUID(sessionID) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Ingestion session was not found")
+		return
+	}
 	session, job, err := s.store.GetStatus(r.Context(), principal.TenantID, sessionID)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	response := map[string]any{
 		"session_id": sessionID,
 		"state": session["state"],
 		"created_at": session["created_at"],
 		"updated_at": session["updated_at"],
 	}
-	if job != nil { response["job"] = job }
-	if assetID, exists := session["asset_id"]; exists && session["state"] == "completed" { response["asset_id"] = assetID }
-	if failure, exists := session["failure"]; exists { response["failure"] = failure }
+	if job != nil {
+		response["job"] = job
+	}
+	if assetID, exists := session["asset_id"]; exists && session["state"] == "completed" {
+		response["asset_id"] = assetID
+	}
+	if failure, exists := session["failure"]; exists {
+		response["failure"] = failure
+	}
 	writeJSON(w, http.StatusOK, response)
 }
 
@@ -459,11 +545,19 @@ func (s *Server) cancelIngestion(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getAsset(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeIngestionRead)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	assetID := r.PathValue("asset_id")
-	if !isUUID(assetID) { writeError(w, http.StatusNotFound, "NOT_FOUND", "Asset was not found"); return }
+	if !isUUID(assetID) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Asset was not found")
+		return
+	}
 	asset, err := s.store.GetAsset(r.Context(), principal.TenantID, assetID)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, publicAsset(asset))
 }
 
@@ -505,7 +599,9 @@ func normalizePersianSearchQuery(query string) string {
 
 func (s *Server) searchTranscripts(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeTranscriptRead)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	queryValues := r.URL.Query()
 	allowed := map[string]bool{
 		"q": true, "limit": true, "offset": true, "transcript_id": true,
@@ -536,37 +632,58 @@ func (s *Server) searchTranscripts(w http.ResponseWriter, r *http.Request) {
 	filters := TranscriptSearchFilters{}
 	if values, exists := queryValues["transcript_id"]; exists {
 		value := values[0]
-		if !isUUID(value) { writeError(w, http.StatusBadRequest, "INVALID_TRANSCRIPT_ID", "transcript_id must be a UUID"); return }
+		if !isUUID(value) {
+			writeError(w, http.StatusBadRequest, "INVALID_TRANSCRIPT_ID", "transcript_id must be a UUID")
+			return
+		}
 		filters.TranscriptID = &value
 	}
 	if values, exists := queryValues["asset_id"]; exists {
 		value := values[0]
-		if !isUUID(value) { writeError(w, http.StatusBadRequest, "INVALID_ASSET_ID", "asset_id must be a UUID"); return }
+		if !isUUID(value) {
+			writeError(w, http.StatusBadRequest, "INVALID_ASSET_ID", "asset_id must be a UUID")
+			return
+		}
 		filters.AssetID = &value
 	}
 	if values, exists := queryValues["speaker_id"]; exists {
 		value := values[0]
-		if !isUUID(value) { writeError(w, http.StatusBadRequest, "INVALID_SPEAKER_ID", "speaker_id must be a UUID"); return }
+		if !isUUID(value) {
+			writeError(w, http.StatusBadRequest, "INVALID_SPEAKER_ID", "speaker_id must be a UUID")
+			return
+		}
 		filters.SpeakerID = &value
 	}
 	if values, exists := queryValues["revision"]; exists {
 		parsed, parseErr := strconv.Atoi(values[0])
-		if parseErr != nil || parsed < 1 { writeError(w, http.StatusBadRequest, "INVALID_REVISION", "revision must be a positive integer"); return }
+		if parseErr != nil || parsed < 1 {
+			writeError(w, http.StatusBadRequest, "INVALID_REVISION", "revision must be a positive integer")
+			return
+		}
 		filters.Revision = &parsed
 	}
 	if values, exists := queryValues["language"]; exists {
 		value := values[0]
-		if !languagePattern.MatchString(value) { writeError(w, http.StatusBadRequest, "INVALID_LANGUAGE", "language filter is invalid"); return }
+		if !languagePattern.MatchString(value) {
+			writeError(w, http.StatusBadRequest, "INVALID_LANGUAGE", "language filter is invalid")
+			return
+		}
 		filters.Language = &value
 	}
 	if values, exists := queryValues["start_ms"]; exists {
 		parsed, parseErr := strconv.ParseInt(values[0], 10, 64)
-		if parseErr != nil || parsed < 0 { writeError(w, http.StatusBadRequest, "INVALID_START_MS", "start_ms must be a non-negative integer"); return }
+		if parseErr != nil || parsed < 0 {
+			writeError(w, http.StatusBadRequest, "INVALID_START_MS", "start_ms must be a non-negative integer")
+			return
+		}
 		filters.StartMS = &parsed
 	}
 	if values, exists := queryValues["end_ms"]; exists {
 		parsed, parseErr := strconv.ParseInt(values[0], 10, 64)
-		if parseErr != nil || parsed < 1 { writeError(w, http.StatusBadRequest, "INVALID_END_MS", "end_ms must be a positive integer"); return }
+		if parseErr != nil || parsed < 1 {
+			writeError(w, http.StatusBadRequest, "INVALID_END_MS", "end_ms must be a positive integer")
+			return
+		}
 		filters.EndMS = &parsed
 	}
 	if filters.StartMS != nil && filters.EndMS != nil && *filters.EndMS <= *filters.StartMS {
@@ -574,18 +691,29 @@ func (s *Server) searchTranscripts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.store.SearchTranscriptSegments(r.Context(), principal.TenantID, query, filters, limit, offset)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	result := make([]map[string]any, 0, len(items))
-	for _, item := range items { result = append(result, publicTranscriptSearchResult(item)) }
+	for _, item := range items {
+		result = append(result, publicTranscriptSearchResult(item))
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": result, "limit": limit, "offset": offset})
 }
 
 func parseBoundedQueryInt(values map[string][]string, key string, fallback, minimum, maximum int) (int, error) {
 	rawValues, exists := values[key]
-	if !exists { return fallback, nil }
-	if len(rawValues) != 1 || rawValues[0] == "" { return 0, fmt.Errorf("query parameter is empty or repeated") }
+	if !exists {
+		return fallback, nil
+	}
+	if len(rawValues) != 1 || rawValues[0] == "" {
+		return 0, fmt.Errorf("query parameter is empty or repeated")
+	}
 	value, err := strconv.Atoi(rawValues[0])
-	if err != nil || value < minimum || value > maximum { return 0, fmt.Errorf("query parameter is outside its allowed bounds") }
+	if err != nil || value < minimum || value > maximum {
+		return 0, fmt.Errorf("query parameter is outside its allowed bounds")
+	}
 	return value, nil
 }
 
@@ -597,7 +725,9 @@ func publicTranscriptSearchResult(item map[string]any) map[string]any {
 		"transcript_id", "revision", "asset_id", "language", "provider", "model",
 		"model_version", "segment_id", "start_ms", "end_ms", "text", "speaker_id", "rank",
 	} {
-		if value, exists := item[key]; exists { result[key] = value }
+		if value, exists := item[key]; exists {
+			result[key] = value
+		}
 	}
 	transcriptID, _ := item["transcript_id"].(string)
 	segmentID, _ := item["segment_id"].(string)
@@ -610,7 +740,9 @@ func publicTranscriptSearchResult(item map[string]any) map[string]any {
 
 func (s *Server) searchAssets(w http.ResponseWriter, r *http.Request) {
 	principal, ok := s.principal(w, r, scopeIngestionRead)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	if len(query) < 2 || len(query) > 128 {
 		writeError(w, http.StatusBadRequest, "INVALID_SEARCH_QUERY", "q must contain between 2 and 128 characters")
@@ -626,9 +758,14 @@ func (s *Server) searchAssets(w http.ResponseWriter, r *http.Request) {
 		limit = value
 	}
 	assets, err := s.store.SearchAssets(r.Context(), principal.TenantID, query, limit)
-	if err != nil { writeStoreError(w, err); return }
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	result := make([]map[string]any, 0, len(assets))
-	for _, asset := range assets { result = append(result, publicAsset(asset)) }
+	for _, asset := range assets {
+		result = append(result, publicAsset(asset))
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": result, "limit": limit})
 }
 
@@ -636,12 +773,16 @@ func (s *Server) searchAssets(w http.ResponseWriter, r *http.Request) {
 func publicAsset(asset map[string]any) map[string]any {
 	result := map[string]any{}
 	for _, key := range []string{"asset_id", "media", "integrity", "state", "created_at", "updated_at", "retention_policy_id", "retention_expires_at"} {
-		if value, exists := asset[key]; exists { result[key] = value }
+		if value, exists := asset[key]; exists {
+			result[key] = value
+		}
 	}
 	if source, ok := asset["source"].(map[string]any); ok {
 		publicSource := map[string]any{}
 		for _, key := range []string{"kind", "recorded_at"} {
-			if value, exists := source[key]; exists { publicSource[key] = value }
+			if value, exists := source[key]; exists {
+				publicSource[key] = value
+			}
 		}
 		result["source"] = publicSource
 	}
@@ -672,18 +813,28 @@ func validSource(source SourceMetadata) bool {
 	default:
 		return false
 	}
-	if len(source.ExternalReference) > 2048 || len(source.DeclaredBy) > 256 { return false }
+	if len(source.ExternalReference) > 2048 || len(source.DeclaredBy) > 256 {
+		return false
+	}
 	if source.RecordedAt != "" {
-		if _, err := time.Parse(time.RFC3339, source.RecordedAt); err != nil { return false }
+		if _, err := time.Parse(time.RFC3339, source.RecordedAt); err != nil {
+			return false
+		}
 	}
 	return true
 }
 
 func sourceMap(source SourceMetadata) map[string]any {
 	result := map[string]any{"kind": source.Kind}
-	if source.ExternalReference != "" { result["external_reference"] = source.ExternalReference }
-	if source.RecordedAt != "" { result["recorded_at"] = source.RecordedAt }
-	if source.DeclaredBy != "" { result["declared_by"] = source.DeclaredBy }
+	if source.ExternalReference != "" {
+		result["external_reference"] = source.ExternalReference
+	}
+	if source.RecordedAt != "" {
+		result["recorded_at"] = source.RecordedAt
+	}
+	if source.DeclaredBy != "" {
+		result["declared_by"] = source.DeclaredBy
+	}
 	return result
 }
 
@@ -718,7 +869,9 @@ func numberInt64(value any) (int64, bool) {
 	case int: return int64(number), true
 	case int64: return number, true
 	case float64:
-		if math.IsNaN(number) || math.IsInf(number, 0) || math.Trunc(number) != number { return 0, false }
+		if math.IsNaN(number) || math.IsInf(number, 0) || math.Trunc(number) != number {
+			return 0, false
+		}
 		return int64(number), true
 	case json.Number:
 		result, err := number.Int64(); return result, err == nil
@@ -734,7 +887,9 @@ func cloneJSONMap(value map[string]any) (map[string]any, error) {
 
 func ensureJSONEOF(decoder *json.Decoder) error {
 	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF { return fmt.Errorf("trailing JSON value") }
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return fmt.Errorf("trailing JSON value")
+	}
 	return nil
 }
 
