@@ -5,10 +5,10 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/subtle"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
@@ -38,37 +38,55 @@ func NewWebhookSecretVault(key []byte) (*WebhookSecretVault, error) {
 		return nil, fmt.Errorf("webhook encryption key must be exactly 32 bytes")
 	}
 	block, err := aes.NewCipher(key)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	aead, err := cipher.NewGCM(block)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return &WebhookSecretVault{aead: aead}, nil
 }
 
 func NewWebhookSecretVaultFromBase64(value string) (*WebhookSecretVault, error) {
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(value))
-	if err != nil { return nil, fmt.Errorf("webhook encryption key must be base64 encoded") }
+	if err != nil {
+		return nil, fmt.Errorf("webhook encryption key must be base64 encoded")
+	}
 	return NewWebhookSecretVault(key)
 }
 
 func (v *WebhookSecretVault) Encrypt(secret string) (ciphertext, nonce []byte, err error) {
-	if v == nil || v.aead == nil { return nil, nil, fmt.Errorf("webhook secret vault is not configured") }
+	if v == nil || v.aead == nil {
+		return nil, nil, fmt.Errorf("webhook secret vault is not configured")
+	}
 	nonce = make([]byte, v.aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil { return nil, nil, err }
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, nil, err
+	}
 	ciphertext = v.aead.Seal(nil, nonce, []byte(secret), []byte("voxpipe-webhook-secret-v1"))
 	return ciphertext, nonce, nil
 }
 
 func (v *WebhookSecretVault) Decrypt(ciphertext, nonce []byte) (string, error) {
-	if v == nil || v.aead == nil { return "", fmt.Errorf("webhook secret vault is not configured") }
-	if len(nonce) != v.aead.NonceSize() { return "", fmt.Errorf("webhook secret nonce is invalid") }
+	if v == nil || v.aead == nil {
+		return "", fmt.Errorf("webhook secret vault is not configured")
+	}
+	if len(nonce) != v.aead.NonceSize() {
+		return "", fmt.Errorf("webhook secret nonce is invalid")
+	}
 	plain, err := v.aead.Open(nil, nonce, ciphertext, []byte("voxpipe-webhook-secret-v1"))
-	if err != nil { return "", fmt.Errorf("webhook secret cannot be decrypted") }
+	if err != nil {
+		return "", fmt.Errorf("webhook secret cannot be decrypted")
+	}
 	return string(plain), nil
 }
 
 func newWebhookSecret() (string, error) {
 	value := make([]byte, 32)
-	if _, err := rand.Read(value); err != nil { return "", err }
+	if _, err := rand.Read(value); err != nil {
+		return "", err
+	}
 	return base64.RawURLEncoding.EncodeToString(value), nil
 }
 
@@ -76,18 +94,28 @@ func canonicalWebhookBytes(event map[string]any) ([]byte, error) {
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(event); err != nil { return nil, fmt.Errorf("event must contain finite JSON values") }
+	if err := encoder.Encode(event); err != nil {
+		return nil, fmt.Errorf("event must contain finite JSON values")
+	}
 	return bytes.TrimSuffix(buffer.Bytes(), []byte("\n")), nil
 }
 
 func signWebhookEvent(event map[string]any, secret string, timestamp int64) (string, error) {
-	if len(secret) < 32 { return "", fmt.Errorf("webhook secret is invalid") }
-	if timestamp < 0 { return "", fmt.Errorf("webhook timestamp is invalid") }
+	if len(secret) < 32 {
+		return "", fmt.Errorf("webhook secret is invalid")
+	}
+	if timestamp < 0 {
+		return "", fmt.Errorf("webhook timestamp is invalid")
+	}
 	body, err := canonicalWebhookBytes(event)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	message := append([]byte(fmt.Sprintf("%d.", timestamp)), body...)
 	mac := hmac.New(sha256.New, []byte(secret))
-	if _, err := mac.Write(message); err != nil { return "", err }
+	if _, err := mac.Write(message); err != nil {
+		return "", err
+	}
 	return "v1=" + fmt.Sprintf("%x", mac.Sum(nil)), nil
 }
 
@@ -126,7 +154,9 @@ var webhookNonPublicPrefixes = []netip.Prefix{
 
 func isPublicWebhookIP(raw string) bool {
 	parsed, err := netip.ParseAddr(strings.Split(raw, "%")[0])
-	if err != nil { return false }
+	if err != nil {
+		return false
+	}
 	parsed = parsed.Unmap()
 	if !parsed.IsGlobalUnicast() || parsed.IsPrivate() || parsed.IsLoopback() ||
 		parsed.IsLinkLocalUnicast() || parsed.IsLinkLocalMulticast() ||
@@ -134,7 +164,9 @@ func isPublicWebhookIP(raw string) bool {
 		return false
 	}
 	for _, prefix := range webhookNonPublicPrefixes {
-		if prefix.Contains(parsed) { return false }
+		if prefix.Contains(parsed) {
+			return false
+		}
 	}
 	return true
 }
@@ -163,15 +195,23 @@ func allowedWebhookEventTypes() []string {
 }
 
 func normalizeWebhookEventTypes(values []string) ([]string, error) {
-	if len(values) < 1 || len(values) > 10 { return nil, fmt.Errorf("between 1 and 10 event types are required") }
+	if len(values) < 1 || len(values) > 10 {
+		return nil, fmt.Errorf("between 1 and 10 event types are required")
+	}
 	allowed := make(map[string]struct{}, len(webhookEventTypes))
 	for _, value := range webhookEventTypes { allowed[value] = struct{}{} }
 	seen := make(map[string]struct{}, len(values))
 	result := make([]string, 0, len(values))
 	for _, value := range values {
-		if value == "" || strings.TrimSpace(value) != value { return nil, fmt.Errorf("event type is invalid") }
-		if _, ok := allowed[value]; !ok { return nil, fmt.Errorf("event type is not supported") }
-		if _, duplicate := seen[value]; duplicate { return nil, fmt.Errorf("event types must be unique") }
+		if value == "" || strings.TrimSpace(value) != value {
+			return nil, fmt.Errorf("event type is invalid")
+		}
+		if _, ok := allowed[value]; !ok {
+			return nil, fmt.Errorf("event type is not supported")
+		}
+		if _, duplicate := seen[value]; duplicate {
+			return nil, fmt.Errorf("event types must be unique")
+		}
 		seen[value] = struct{}{}
 		result = append(result, value)
 	}
@@ -192,30 +232,48 @@ type WebhookReplayGuard interface {
 // VerifyWebhookDelivery validates the timestamped HMAC and atomically claims the
 // event ID. Consumers should back WebhookReplayGuard with a durable TTL store.
 func VerifyWebhookDelivery(ctx context.Context, event map[string]any, secret, timestampHeader, signatureHeader, eventIDHeader, eventTypeHeader string, now time.Time, replayGuard WebhookReplayGuard) error {
-	if replayGuard == nil { return fmt.Errorf("a replay guard is required") }
+	if replayGuard == nil {
+		return fmt.Errorf("a replay guard is required")
+	}
 	timestamp, err := strconv.ParseInt(strings.TrimSpace(timestampHeader), 10, 64)
-	if err != nil || timestamp < 0 { return ErrWebhookTimestamp }
+	if err != nil || timestamp < 0 {
+		return ErrWebhookTimestamp
+	}
 	sentAt := time.Unix(timestamp, 0)
 	if sentAt.Before(now.Add(-webhookReplayWindow)) || sentAt.After(now.Add(webhookReplayWindow)) {
 		return ErrWebhookTimestamp
 	}
 	eventID, ok := event["event_id"].(string)
-	if !ok || !isUUID(eventID) || eventIDHeader != eventID { return ErrWebhookSignature }
+	if !ok || !isUUID(eventID) || eventIDHeader != eventID {
+		return ErrWebhookSignature
+	}
 	eventType, ok := event["event_type"].(string)
-	if !ok || eventType == "" || eventTypeHeader != eventType { return ErrWebhookSignature }
+	if !ok || eventType == "" || eventTypeHeader != eventType {
+		return ErrWebhookSignature
+	}
 	expected, err := signWebhookEvent(event, secret, timestamp)
-	if err != nil { return ErrWebhookSignature }
+	if err != nil {
+		return ErrWebhookSignature
+	}
 	provided := strings.TrimSpace(signatureHeader)
-	if !strings.HasPrefix(provided, "v1=") { return ErrWebhookSignature }
+	if !strings.HasPrefix(provided, "v1=") {
+		return ErrWebhookSignature
+	}
 	providedBytes, err := hex.DecodeString(strings.TrimPrefix(provided, "v1="))
-	if err != nil { return ErrWebhookSignature }
+	if err != nil {
+		return ErrWebhookSignature
+	}
 	expectedBytes, err := hex.DecodeString(strings.TrimPrefix(expected, "v1="))
 	if err != nil || len(providedBytes) != len(expectedBytes) || subtle.ConstantTimeCompare(providedBytes, expectedBytes) != 1 {
 		return ErrWebhookSignature
 	}
 	claimed, err := replayGuard.Claim(ctx, eventID, now.Add(webhookReplayWindow))
-	if err != nil { return err }
-	if !claimed { return ErrWebhookReplay }
+	if err != nil {
+		return err
+	}
+	if !claimed {
+		return ErrWebhookReplay
+	}
 	return nil
 }
 
@@ -231,7 +289,9 @@ func validateWebhookDestination(ctx context.Context, destination string, resolve
 	}
 	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
 	for _, r := range host {
-		if r > 127 { return nil, nil, fmt.Errorf("internationalized destination hostnames are not supported") }
+		if r > 127 {
+			return nil, nil, fmt.Errorf("internationalized destination hostnames are not supported")
+		}
 	}
 	if host == "" || host == "localhost" || host == "metadata.google.internal" ||
 		strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") ||
@@ -268,11 +328,15 @@ func validateWebhookDestination(ctx context.Context, destination string, resolve
 			result = append(result, value)
 		}
 	}
-	if len(result) == 0 { return nil, nil, fmt.Errorf("destination has no public address") }
+	if len(result) == 0 {
+		return nil, nil, fmt.Errorf("destination has no public address")
+	}
 	sort.Strings(result)
 	port := parsed.Port()
 	if strings.Contains(host, ":") { parsed.Host = "[" + host + "]" } else { parsed.Host = host }
-	if port != "" { parsed.Host = net.JoinHostPort(host, "443") }
+	if port != "" {
+		parsed.Host = net.JoinHostPort(host, "443")
+	}
 	return parsed, result, nil
 }
 
@@ -287,7 +351,9 @@ type PinnedWebhookSender struct {
 }
 
 func newWebhookHTTPClient(transport *http.Transport, timeout time.Duration) *http.Client {
-	if timeout <= 0 || timeout > 30*time.Second { timeout = 10 * time.Second }
+	if timeout <= 0 || timeout > 30*time.Second {
+		timeout = 10 * time.Second
+	}
 	return &http.Client{
 		Transport: transport,
 		Timeout: timeout,
@@ -297,14 +363,22 @@ func newWebhookHTTPClient(transport *http.Transport, timeout time.Duration) *htt
 
 func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secret string, event map[string]any) (int, error) {
 	parsed, addresses, err := validateWebhookDestination(ctx, destination, s.Resolver)
-	if err != nil { return 0, err }
+	if err != nil {
+		return 0, err
+	}
 	body, err := canonicalWebhookBytes(event)
-	if err != nil { return 0, err }
+	if err != nil {
+		return 0, err
+	}
 	now := time.Now
-	if s.Now != nil { now = s.Now }
+	if s.Now != nil {
+		now = s.Now
+	}
 	timestamp := now().UTC().Unix()
 	signature, err := signWebhookEvent(event, secret, timestamp)
-	if err != nil { return 0, err }
+	if err != nil {
+		return 0, err
+	}
 
 	dialer := &net.Dialer{Timeout: 3 * time.Second, KeepAlive: 15 * time.Second}
 	transport := &http.Transport{
@@ -320,26 +394,38 @@ func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secre
 			var lastErr error
 			for _, ip := range addresses {
 				connection, dialErr := dialer.DialContext(dialCtx, network, net.JoinHostPort(ip, "443"))
-				if dialErr == nil { return connection, nil }
+				if dialErr == nil {
+					return connection, nil
+				}
 				lastErr = dialErr
 			}
-			if lastErr == nil { lastErr = errors.New("no validated destination address") }
+			if lastErr == nil {
+				lastErr = errors.New("no validated destination address")
+			}
 			return nil, lastErr
 		},
 	}
 	defer transport.CloseIdleConnections()
 	client := newWebhookHTTPClient(transport, s.Timeout)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, parsed.String(), bytes.NewReader(body))
-	if err != nil { return 0, fmt.Errorf("webhook request could not be created") }
+	if err != nil {
+		return 0, fmt.Errorf("webhook request could not be created")
+	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("User-Agent", "VoxPipe-Webhooks/1.0")
 	request.Header.Set("X-VoxPipe-Timestamp", fmt.Sprintf("%d", timestamp))
 	request.Header.Set("X-VoxPipe-Signature", signature)
 	request.Header.Set("X-VoxPipe-Key-Id", keyID)
-	if eventID, ok := event["event_id"].(string); ok { request.Header.Set("X-VoxPipe-Event-Id", eventID) }
-	if eventType, ok := event["event_type"].(string); ok { request.Header.Set("X-VoxPipe-Event-Type", eventType) }
+	if eventID, ok := event["event_id"].(string); ok {
+		request.Header.Set("X-VoxPipe-Event-Id", eventID)
+	}
+	if eventType, ok := event["event_type"].(string); ok {
+		request.Header.Set("X-VoxPipe-Event-Type", eventType)
+	}
 	response, err := client.Do(request)
-	if err != nil { return 0, fmt.Errorf("webhook destination could not be reached securely") }
+	if err != nil {
+		return 0, fmt.Errorf("webhook destination could not be reached securely")
+	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 	if response.StatusCode >= 300 && response.StatusCode < 400 {
