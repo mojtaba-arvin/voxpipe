@@ -599,6 +599,12 @@ func (s *Server) listWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	state := r.URL.Query().Get("state")
+	switch state {
+	case "", "pending", "leased", "succeeded", "dead_letter", "cancelled":
+	default:
+		writeError(w, http.StatusBadRequest, "INVALID_DELIVERY_STATE", "state is not a supported delivery state")
+		return
+	}
 	values, err := store.ListWebhookDeliveries(r.Context(), principal.TenantID, subscriptionID, state, cursor, limit)
 	if err != nil {
 		writeWebhookStoreError(w, err)
