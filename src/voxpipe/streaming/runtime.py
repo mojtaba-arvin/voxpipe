@@ -151,7 +151,7 @@ class BoundedChunkBuffer:
             raise StreamingProtocolError("chunk payload digest does not match its envelope")
         return data
 
-    def reserve(
+    def _reserve(
         self,
         envelope: ChunkEnvelope,
         payload: bytes | bytearray | memoryview,
@@ -198,7 +198,10 @@ class BoundedChunkBuffer:
                 raise StreamingBufferClosedError("streaming buffer closed before chunk commit")
             # The payload is attached by reserve_payload below; a reservation
             # stores the immutable item so commit never needs to copy audio.
-            item = self._reservation_items.pop(reservation_id)
+            item = self._reservation_items.pop(reservation_id, None)
+            if item is None:
+                self._release_counters(*reserved)
+                raise StreamingProtocolError("buffer reservation has no payload")
             self._pending.append(item)
             self._condition.notify()
 
@@ -222,7 +225,7 @@ class BoundedChunkBuffer:
     ) -> BufferReservation:
         """Reserve capacity and retain the payload until the reservation is committed."""
         data = self._payload_bytes(envelope, payload)
-        reservation = self.reserve(envelope, data)
+        reservation = self._reserve(envelope, data)
         with self._condition:
             if reservation._reservation_id not in self._reserved:
                 raise StreamingBufferClosedError("buffer reservation is no longer available")
