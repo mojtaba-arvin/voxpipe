@@ -9,7 +9,6 @@ from scripts.benchmark_streaming import build_parser, run_benchmark
 from voxpipe.streaming import (
     ChunkEnvelope,
     StreamingBackpressureError,
-    StreamingBufferClosedError,
     StreamingLimits,
     StreamingProtocolError,
     StreamingRuntime,
@@ -157,7 +156,7 @@ class StreamingRuntimeTests(unittest.TestCase):
         self.assertTrue(
             self.runtime.buffer_snapshot(self.tenant_id, self.session.session_id)["closed"]
         )
-        with self.assertRaises(StreamingBufferClosedError):
+        with self.assertRaises(StreamingProtocolError):
             self.runtime.submit_chunk(
                 self.tenant_id, self.chunk(0), b"data", now_ms=self.now_ms + 2,
             )
