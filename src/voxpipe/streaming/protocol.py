@@ -16,6 +16,7 @@ MAX_CHUNK_DURATION_MS = 1_000
 MAX_SESSION_DURATION_MS = 3_600_000
 MAX_CONCURRENT_SESSIONS = 100
 PROTOCOL_VERSION = "1.0.0"
+SUPPORTED_PROTOCOL_VERSIONS = (PROTOCOL_VERSION,)
 
 
 class StreamingProtocolError(ValueError):
@@ -44,6 +45,18 @@ class CloseableStreamingResource(Protocol):
     def close(self) -> None:
         """Release the underlying provider/storage resource."""
         ...
+
+
+def negotiate_protocol_version(offered_versions: tuple[str, ...] | list[str]) -> str:
+    """Select the newest protocol version shared by client and server."""
+    if isinstance(offered_versions, (str, bytes)) or not isinstance(offered_versions, (tuple, list)):
+        raise StreamingProtocolError("offered protocol versions must be a non-empty list")
+    if not offered_versions or any(not isinstance(version, str) for version in offered_versions):
+        raise StreamingProtocolError("offered protocol versions must be a non-empty list of strings")
+    for supported in reversed(SUPPORTED_PROTOCOL_VERSIONS):
+        if supported in offered_versions:
+            return supported
+    raise StreamingProtocolError("no mutually supported streaming protocol version")
 
 
 class SessionState(StrEnum):
@@ -410,9 +423,11 @@ class StreamingSessionRegistry:
         now_ms: int,
         session_id: str | None = None,
         limits: StreamingLimits | None = None,
+        offered_protocol_versions: tuple[str, ...] | list[str] = (PROTOCOL_VERSION,),
     ) -> StreamingSession:
         self._validate_uuid(tenant_id, "tenant_id")
         StreamingSession._validate_now(now_ms)
+        negotiate_protocol_version(offered_protocol_versions)
         selected_limits = limits or self.default_limits
         effective_concurrency = min(
             self.max_concurrent_sessions_per_tenant,
