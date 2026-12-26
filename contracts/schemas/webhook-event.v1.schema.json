@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:voxpipe:webhook-event:1.0.0",
+  "title": "VoxPipe webhook event v1",
+  "type": "object",
+  "required": ["schema_version", "event_id", "event_type", "occurred_at"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "asset.erasure_requested",
+        "asset.erasure_completed",
+        "asset.retention_deleted",
+        "conversation.timeline.read",
+        "conversation.timing_annotations.read",
+        "evidence.excerpt.prepared",
+        "evidence.excerpt.streamed",
+        "evidence.resolve",
+        "ingestion.cancelled",
+        "ingestion.created",
+        "ingestion.queued",
+        "ingestion.state_transition",
+        "speech.assessment.read",
+        "structured_extraction.read",
+        "structured_extraction.request",
+        "transcript.result.read",
+        "webhook.test"
+      ]
+    },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "outcome": { "type": "string", "maxLength": 64 },
+    "session_id": { "type": "string", "format": "uuid" },
+    "asset_id": { "type": "string", "format": "uuid" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": { "type": "string", "maxLength": 256 },
+        "to": { "type": "string", "maxLength": 256 },
+        "prior_state": { "type": "string", "maxLength": 256 },
+        "retention_expires_at": { "type": "string", "maxLength": 256 },
+        "result_state": { "type": "string", "maxLength": 256 },
+        "actor_ref": { "type": "string", "maxLength": 128 },
+        "limit": { "type": "integer", "minimum": 0 },
+        "offset": { "type": "integer", "minimum": 0 },
+        "revision": { "type": "integer", "minimum": 0 },
+        "dry_run": { "type": "boolean" },
+        "force": { "type": "boolean" },
+        "subscription_id": { "type": "string", "format": "uuid" },
+        "key_id": { "type": "string", "pattern": "^whk_[0-9a-f]{16}$" }
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message": { "type": "string", "maxLength": 160 }
+      }
+    }
+  },
+  "additionalProperties": false
+}
