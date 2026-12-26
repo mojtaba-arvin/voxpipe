@@ -4,16 +4,45 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 import re
-from uuid import UUID
+from threading import RLock
+from typing import Protocol
+from uuid import UUID, uuid4
 
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
+_ERROR_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 MAX_CHUNK_BYTES = 1_048_576
 MAX_CHUNK_DURATION_MS = 1_000
 MAX_SESSION_DURATION_MS = 3_600_000
+MAX_CONCURRENT_SESSIONS = 100
+PROTOCOL_VERSION = "1.0.0"
 
 
 class StreamingProtocolError(ValueError):
     """A streaming envelope or state transition violates the protocol."""
+
+
+class StreamingSessionNotFound(StreamingProtocolError):
+    """The authenticated tenant does not own the requested session."""
+
+
+class StreamingSessionLimitExceeded(StreamingProtocolError):
+    """The tenant has reached its negotiated concurrent-session limit."""
+
+
+class StreamingResourceReleaseError(StreamingProtocolError):
+    """One or more session-owned resources could not be released."""
+
+    def __init__(self, failed_count: int) -> None:
+        self.failed_count = failed_count
+        super().__init__(f"{failed_count} streaming session resource(s) could not be released")
+
+
+class CloseableStreamingResource(Protocol):
+    """A provider stream, file handle, or temporary resource owned by a session."""
+
+    def close(self) -> None:
+        """Release the underlying provider/storage resource."""
+        ...
 
 
 class SessionState(StrEnum):
@@ -30,14 +59,18 @@ class StreamingLimits:
     max_chunk_bytes: int = MAX_CHUNK_BYTES
     max_chunk_duration_ms: int = MAX_CHUNK_DURATION_MS
     max_session_duration_ms: int = MAX_SESSION_DURATION_MS
+    max_concurrent_sessions: int = 4
 
     def __post_init__(self):
-        if not 1 <= self.max_chunk_bytes <= MAX_CHUNK_BYTES:
-            raise StreamingProtocolError("max_chunk_bytes exceeds the protocol bound")
-        if not 1 <= self.max_chunk_duration_ms <= MAX_CHUNK_DURATION_MS:
-            raise StreamingProtocolError("max_chunk_duration_ms exceeds the protocol bound")
-        if not 1 <= self.max_session_duration_ms <= MAX_SESSION_DURATION_MS:
-            raise StreamingProtocolError("max_session_duration_ms exceeds the protocol bound")
+        bounds = (
+            ("max_chunk_bytes", self.max_chunk_bytes, MAX_CHUNK_BYTES),
+            ("max_chunk_duration_ms", self.max_chunk_duration_ms, MAX_CHUNK_DURATION_MS),
+            ("max_session_duration_ms", self.max_session_duration_ms, MAX_SESSION_DURATION_MS),
+            ("max_concurrent_sessions", self.max_concurrent_sessions, MAX_CONCURRENT_SESSIONS),
+        )
+        for name, value, maximum in bounds:
+            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
+                raise StreamingProtocolError(f"{name} must be between 1 and {maximum}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,14 +94,27 @@ class ChunkEnvelope:
                             ("duration_ms", self.duration_ms), ("byte_length", self.byte_length)):
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise StreamingProtocolError(f"{name} must be a non-negative integer")
-        if self.duration_ms < 1 or self.duration_ms > MAX_CHUNK_DURATION_MS:
+        if not 1 <= self.duration_ms <= MAX_CHUNK_DURATION_MS:
             raise StreamingProtocolError("chunk duration is outside the protocol bound")
-        if self.byte_length < 1 or self.byte_length > MAX_CHUNK_BYTES:
+        if not 1 <= self.byte_length <= MAX_CHUNK_BYTES:
             raise StreamingProtocolError("chunk byte length is outside the protocol bound")
         if not isinstance(self.payload_sha256, str) or not _SHA256.fullmatch(self.payload_sha256):
             raise StreamingProtocolError("payload_sha256 must be a lowercase SHA-256 digest")
         if self.content_type not in {"audio/pcm", "audio/wav"}:
             raise StreamingProtocolError("content_type is not supported by protocol v1")
+
+    def to_dict(self) -> dict:
+        return {
+            "protocol_version": PROTOCOL_VERSION,
+            "session_id": self.session_id,
+            "chunk_id": self.chunk_id,
+            "sequence": self.sequence,
+            "start_ms": self.start_ms,
+            "duration_ms": self.duration_ms,
+            "byte_length": self.byte_length,
+            "payload_sha256": self.payload_sha256,
+            "content_type": self.content_type,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +126,25 @@ class StreamEvent:
     protocol_version: str
     payload: dict
 
+    def to_dict(self) -> dict:
+        return {
+            "protocol_version": self.protocol_version,
+            "session_id": self.session_id,
+            "event_id": self.event_id,
+            "event_sequence": self.event_sequence,
+            "event_type": self.event_type,
+            "payload": dict(self.payload),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ResumeCursor:
+    """The exact chunk/event positions a reconnecting client must resume from."""
+
+    next_chunk_sequence: int
+    last_event_sequence: int
+    transcript_revision: int
+
 
 @dataclass
 class StreamingSession:
@@ -90,96 +155,340 @@ class StreamingSession:
     state: SessionState = SessionState.CREATED
     next_sequence: int = 0
     last_chunk_end_ms: int = 0
-    accepted_chunks: dict[int, str] = field(default_factory=dict)
+    accepted_chunks: dict[int, ChunkEnvelope] = field(default_factory=dict)
     event_sequence: int = 0
     final_revision: int = 0
+    final_segment_ids: set[str] = field(default_factory=set)
+    _resources: list[CloseableStreamingResource] = field(default_factory=list, repr=False)
+    _events: list[StreamEvent] = field(default_factory=list, repr=False)
+    _lock: RLock = field(default_factory=RLock, repr=False, compare=False)
 
     def __post_init__(self):
         try:
             UUID(self.session_id)
         except (ValueError, TypeError, AttributeError):
             raise StreamingProtocolError("session_id must be a UUID") from None
+        for name, value in (("created_at_ms", self.created_at_ms), ("expires_at_ms", self.expires_at_ms)):
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise StreamingProtocolError(f"{name} must be an integer")
         if self.created_at_ms < 0 or self.expires_at_ms <= self.created_at_ms:
             raise StreamingProtocolError("session expiry must follow creation")
         if self.expires_at_ms - self.created_at_ms > self.limits.max_session_duration_ms:
             raise StreamingProtocolError("session duration exceeds the protocol bound")
 
+    @property
+    def protocol_version(self) -> str:
+        return PROTOCOL_VERSION
+
+    @property
+    def resume_cursor(self) -> ResumeCursor:
+        with self._lock:
+            return ResumeCursor(
+                next_chunk_sequence=self.next_sequence,
+                last_event_sequence=self.event_sequence,
+                transcript_revision=self.final_revision,
+            )
+
+    def to_dict(self) -> dict:
+        with self._lock:
+            return {
+                "protocol_version": PROTOCOL_VERSION,
+                "session_id": self.session_id,
+                "state": self.state.value,
+                "created_at_ms": self.created_at_ms,
+                "expires_at_ms": self.expires_at_ms,
+                "limits": {
+                    "max_chunk_bytes": self.limits.max_chunk_bytes,
+                    "max_chunk_duration_ms": self.limits.max_chunk_duration_ms,
+                    "max_session_duration_ms": self.limits.max_session_duration_ms,
+                    "max_concurrent_sessions": self.limits.max_concurrent_sessions,
+                },
+            }
+
     def _ensure_live(self, now_ms: int) -> None:
+        self._validate_now(now_ms)
         if now_ms >= self.expires_at_ms and self.state not in {
             SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED
         }:
-            self.state = SessionState.EXPIRED
+            self._terminate(SessionState.EXPIRED, "session.expired", {})
         if self.state == SessionState.EXPIRED:
             raise StreamingProtocolError("session has expired")
         if self.state in {SessionState.COMPLETED, SessionState.CANCELLED, SessionState.FAILED}:
             raise StreamingProtocolError(f"session is terminal: {self.state.value}")
 
+    @staticmethod
+    def _validate_now(now_ms: int) -> None:
+        if isinstance(now_ms, bool) or not isinstance(now_ms, int) or now_ms < 0:
+            raise StreamingProtocolError("now_ms must be a non-negative integer")
+
+    def register_resource(self, resource: CloseableStreamingResource, *, now_ms: int) -> None:
+        """Transfer ownership of a closeable provider/storage handle to this session."""
+        with self._lock:
+            self._ensure_live(now_ms)
+            if not callable(getattr(resource, "close", None)):
+                raise StreamingProtocolError("session resources must expose close()")
+            self._resources.append(resource)
+
+    def release_resources(self) -> None:
+        """Attempt every close; failed handles remain registered for an explicit retry."""
+        with self._lock:
+            remaining: list[CloseableStreamingResource] = []
+            for resource in reversed(self._resources):
+                try:
+                    resource.close()
+                except Exception:
+                    remaining.append(resource)
+            self._resources = list(reversed(remaining))
+            if remaining:
+                raise StreamingResourceReleaseError(len(remaining))
+
     def accept_chunk(self, chunk: ChunkEnvelope, *, now_ms: int) -> str:
-        self._ensure_live(now_ms)
-        if chunk.session_id != self.session_id:
-            raise StreamingProtocolError("chunk belongs to a different session")
-        if chunk.byte_length > self.limits.max_chunk_bytes or chunk.duration_ms > self.limits.max_chunk_duration_ms:
-            raise StreamingProtocolError("chunk exceeds negotiated session limits")
-        existing = self.accepted_chunks.get(chunk.sequence)
-        if existing is not None:
-            if existing == chunk.payload_sha256:
-                return "duplicate"
-            raise StreamingProtocolError("sequence was already used by a different chunk payload")
-        if chunk.sequence != self.next_sequence:
-            raise StreamingProtocolError("chunk sequence is out of order")
-        if chunk.start_ms < self.last_chunk_end_ms:
-            raise StreamingProtocolError("chunk timestamps overlap or move backwards")
-        self.accepted_chunks[chunk.sequence] = chunk.payload_sha256
-        self.next_sequence += 1
-        self.last_chunk_end_ms = chunk.start_ms + chunk.duration_ms
-        self.state = SessionState.ACTIVE
-        return "accepted"
+        with self._lock:
+            self._ensure_live(now_ms)
+            if chunk.session_id != self.session_id:
+                raise StreamingProtocolError("chunk belongs to a different session")
+            if chunk.byte_length > self.limits.max_chunk_bytes or chunk.duration_ms > self.limits.max_chunk_duration_ms:
+                raise StreamingProtocolError("chunk exceeds negotiated session limits")
+            existing = self.accepted_chunks.get(chunk.sequence)
+            if existing is not None:
+                if existing == chunk:
+                    return "duplicate"
+                raise StreamingProtocolError("sequence was already used by a different chunk envelope")
+            if any(existing_chunk.chunk_id == chunk.chunk_id for existing_chunk in self.accepted_chunks.values()):
+                raise StreamingProtocolError("chunk_id was already used by another sequence")
+            if chunk.sequence != self.next_sequence:
+                raise StreamingProtocolError("chunk sequence is out of order")
+            if chunk.start_ms < self.last_chunk_end_ms:
+                raise StreamingProtocolError("chunk timestamps overlap or move backwards")
+            self.accepted_chunks[chunk.sequence] = chunk
+            self.next_sequence += 1
+            self.last_chunk_end_ms = chunk.start_ms + chunk.duration_ms
+            self.state = SessionState.ACTIVE
+            return "accepted"
 
     def partial_hypothesis(self, *, text: str, source_sequence: int, now_ms: int) -> StreamEvent:
-        self._ensure_live(now_ms)
-        if not isinstance(text, str) or len(text) > 16_384:
-            raise StreamingProtocolError("partial hypothesis text is invalid or too large")
-        if source_sequence < 0 or source_sequence >= self.next_sequence:
-            raise StreamingProtocolError("partial hypothesis must reference an accepted chunk")
-        return self._event("transcript.partial", {
-            "text": text, "source_chunk_sequence": source_sequence, "immutable": False,
-        })
+        with self._lock:
+            self._ensure_live(now_ms)
+            if not isinstance(text, str) or len(text) > 16_384:
+                raise StreamingProtocolError("partial hypothesis text is invalid or too large")
+            self._validate_source_sequence(source_sequence)
+            return self._event("transcript.partial", {
+                "text": text, "source_chunk_sequence": source_sequence, "immutable": False,
+            })
 
     def final_segment(self, *, segment_id: str, text: str, start_ms: int, end_ms: int,
                       source_sequence: int, now_ms: int) -> StreamEvent:
-        self._ensure_live(now_ms)
-        try:
-            UUID(segment_id)
-        except (ValueError, TypeError, AttributeError):
-            raise StreamingProtocolError("segment_id must be a UUID") from None
-        if source_sequence < 0 or source_sequence >= self.next_sequence:
-            raise StreamingProtocolError("final segment must reference an accepted chunk")
-        if not isinstance(text, str) or not text.strip() or len(text) > 16_384:
-            raise StreamingProtocolError("final segment text is invalid or too large")
-        if start_ms < 0 or end_ms <= start_ms or end_ms > self.last_chunk_end_ms:
-            raise StreamingProtocolError("final segment interval is outside accepted audio")
-        self.final_revision += 1
-        return self._event("transcript.final", {
-            "segment_id": segment_id, "text": text, "start_ms": start_ms, "end_ms": end_ms,
-            "source_chunk_sequence": source_sequence, "transcript_revision": self.final_revision,
-            "immutable": True,
-        })
+        with self._lock:
+            self._ensure_live(now_ms)
+            try:
+                UUID(segment_id)
+            except (ValueError, TypeError, AttributeError):
+                raise StreamingProtocolError("segment_id must be a UUID") from None
+            self._validate_source_sequence(source_sequence)
+            source_chunk = self.accepted_chunks[source_sequence]
+            if not isinstance(text, str) or not text.strip() or len(text) > 16_384:
+                raise StreamingProtocolError("final segment text is invalid or too large")
+            for name, value in (("start_ms", start_ms), ("end_ms", end_ms)):
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise StreamingProtocolError(f"{name} must be an integer")
+            chunk_end_ms = source_chunk.start_ms + source_chunk.duration_ms
+            if start_ms < source_chunk.start_ms or end_ms <= start_ms or end_ms > chunk_end_ms:
+                raise StreamingProtocolError("final segment interval is outside its source chunk")
+            if segment_id in self.final_segment_ids:
+                raise StreamingProtocolError("final segment ID was already used; corrections require a new segment ID")
+            self.final_segment_ids.add(segment_id)
+            self.final_revision += 1
+            return self._event("transcript.final", {
+                "segment_id": segment_id, "text": text, "start_ms": start_ms, "end_ms": end_ms,
+                "source_chunk_sequence": source_sequence, "transcript_revision": self.final_revision,
+                "immutable": True,
+            })
 
-    def cancel(self, *, now_ms: int) -> None:
-        self._ensure_live(now_ms)
-        self.state = SessionState.CANCELLED
+    def _validate_source_sequence(self, source_sequence: int) -> None:
+        if (isinstance(source_sequence, bool) or not isinstance(source_sequence, int)
+                or source_sequence < 0 or source_sequence not in self.accepted_chunks):
+            raise StreamingProtocolError("transcript event must reference an accepted source chunk")
 
-    def complete(self, *, now_ms: int) -> None:
-        self._ensure_live(now_ms)
-        self.state = SessionState.COMPLETED
+    def cancel(self, *, now_ms: int) -> StreamEvent:
+        with self._lock:
+            self._ensure_live(now_ms)
+            return self._terminate(SessionState.CANCELLED, "session.cancelled", {})
+
+    def complete(self, *, now_ms: int) -> StreamEvent:
+        with self._lock:
+            self._ensure_live(now_ms)
+            return self._terminate(SessionState.COMPLETED, "session.completed", {
+                "transcript_revision": self.final_revision,
+            })
+
+    def fail(self, *, error_code: str, now_ms: int) -> StreamEvent:
+        with self._lock:
+            self._ensure_live(now_ms)
+            if not isinstance(error_code, str) or not _ERROR_CODE.fullmatch(error_code):
+                raise StreamingProtocolError("error_code must be a stable uppercase code")
+            return self._terminate(SessionState.FAILED, "session.failed", {"error_code": error_code})
+
+    def expire(self, *, now_ms: int) -> StreamEvent:
+        with self._lock:
+            self._validate_now(now_ms)
+            if self.state == SessionState.EXPIRED:
+                self.release_resources()
+                return self._events[-1]
+            if self.state in {SessionState.COMPLETED, SessionState.CANCELLED, SessionState.FAILED}:
+                raise StreamingProtocolError(f"session is terminal: {self.state.value}")
+            if now_ms < self.expires_at_ms:
+                raise StreamingProtocolError("session cannot expire before expires_at_ms")
+            return self._terminate(SessionState.EXPIRED, "session.expired", {})
+
+    def _terminate(self, state: SessionState, event_type: str, payload: dict) -> StreamEvent:
+        self.state = state
+        event = self._event(event_type, payload)
+        self.release_resources()
+        return event
+
+    def events_after(self, event_sequence: int) -> tuple[StreamEvent, ...]:
+        """Replay the immutable in-memory event suffix after an acknowledged cursor."""
+        with self._lock:
+            if (isinstance(event_sequence, bool) or not isinstance(event_sequence, int)
+                    or event_sequence < 0 or event_sequence > self.event_sequence):
+                raise StreamingProtocolError("event cursor is outside the session history")
+            return tuple(event for event in self._events if event.event_sequence > event_sequence)
 
     def _event(self, event_type: str, payload: dict) -> StreamEvent:
         self.event_sequence += 1
-        return StreamEvent(
+        event = StreamEvent(
             event_id=f"{self.session_id}:{self.event_sequence}",
             session_id=self.session_id,
             event_sequence=self.event_sequence,
             event_type=event_type,
-            protocol_version="1.0.0",
+            protocol_version=PROTOCOL_VERSION,
             payload=payload,
         )
+        self._events.append(event)
+        return event
+
+
+class StreamingSessionRegistry:
+    """Thread-safe in-memory tenant registry with an explicit concurrency ceiling.
+
+    The tenant ID is supplied by the authenticated caller, never by a chunk or
+    transcript envelope. Durable storage and transport-level resume are handled
+    by the runtime integration layer.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_concurrent_sessions_per_tenant: int = 4,
+        default_limits: StreamingLimits | None = None,
+    ) -> None:
+        if (isinstance(max_concurrent_sessions_per_tenant, bool)
+                or not isinstance(max_concurrent_sessions_per_tenant, int)
+                or not 1 <= max_concurrent_sessions_per_tenant <= MAX_CONCURRENT_SESSIONS):
+            raise StreamingProtocolError(
+                f"max_concurrent_sessions_per_tenant must be between 1 and {MAX_CONCURRENT_SESSIONS}"
+            )
+        self.max_concurrent_sessions_per_tenant = max_concurrent_sessions_per_tenant
+        self.default_limits = default_limits or StreamingLimits(
+            max_concurrent_sessions=max_concurrent_sessions_per_tenant,
+        )
+        self._sessions: dict[tuple[str, str], StreamingSession] = {}
+        self._lock = RLock()
+
+    @staticmethod
+    def _validate_uuid(value: str, name: str) -> None:
+        try:
+            UUID(value)
+        except (ValueError, TypeError, AttributeError):
+            raise StreamingProtocolError(f"{name} must be a UUID") from None
+
+    def create_session(
+        self,
+        tenant_id: str,
+        *,
+        now_ms: int,
+        session_id: str | None = None,
+        limits: StreamingLimits | None = None,
+    ) -> StreamingSession:
+        self._validate_uuid(tenant_id, "tenant_id")
+        StreamingSession._validate_now(now_ms)
+        selected_limits = limits or self.default_limits
+        with self._lock:
+            self.expire_due(now_ms=now_ms)
+            active_count = sum(
+                1 for (owner, _), session in self._sessions.items()
+                if owner == tenant_id and session.state not in {
+                    SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED
+                }
+            )
+            tenant_limit = min(
+                self.max_concurrent_sessions_per_tenant,
+                selected_limits.max_concurrent_sessions,
+            )
+            if active_count >= tenant_limit:
+                raise StreamingSessionLimitExceeded("tenant concurrent streaming session limit reached")
+            identifier = session_id or str(uuid4())
+            self._validate_uuid(identifier, "session_id")
+            key = (tenant_id, identifier)
+            if key in self._sessions:
+                raise StreamingProtocolError("session_id already exists for this tenant")
+            session = StreamingSession(
+                session_id=identifier,
+                created_at_ms=now_ms,
+                expires_at_ms=now_ms + selected_limits.max_session_duration_ms,
+                limits=selected_limits,
+            )
+            self._sessions[key] = session
+            return session
+
+    def get_session(self, tenant_id: str, session_id: str) -> StreamingSession:
+        self._validate_uuid(tenant_id, "tenant_id")
+        self._validate_uuid(session_id, "session_id")
+        with self._lock:
+            session = self._sessions.get((tenant_id, session_id))
+            if session is None:
+                raise StreamingSessionNotFound("streaming session was not found for this tenant")
+            return session
+
+    def accept_chunk(self, tenant_id: str, chunk: ChunkEnvelope, *, now_ms: int) -> str:
+        session = self.get_session(tenant_id, chunk.session_id)
+        return session.accept_chunk(chunk, now_ms=now_ms)
+
+    def cancel_session(self, tenant_id: str, session_id: str, *, now_ms: int) -> StreamEvent:
+        return self.get_session(tenant_id, session_id).cancel(now_ms=now_ms)
+
+    def complete_session(self, tenant_id: str, session_id: str, *, now_ms: int) -> StreamEvent:
+        return self.get_session(tenant_id, session_id).complete(now_ms=now_ms)
+
+    def fail_session(
+        self, tenant_id: str, session_id: str, *, error_code: str, now_ms: int,
+    ) -> StreamEvent:
+        return self.get_session(tenant_id, session_id).fail(error_code=error_code, now_ms=now_ms)
+
+    def expire_due(self, *, now_ms: int) -> tuple[StreamEvent, ...]:
+        StreamingSession._validate_now(now_ms)
+        events: list[StreamEvent] = []
+        failures: list[StreamingResourceReleaseError] = []
+        with self._lock:
+            for session in self._sessions.values():
+                if session.state in {SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED}:
+                    continue
+                if now_ms >= session.expires_at_ms:
+                    try:
+                        events.append(session.expire(now_ms=now_ms))
+                    except StreamingResourceReleaseError as exc:
+                        failures.append(exc)
+        if failures:
+            raise StreamingResourceReleaseError(sum(error.failed_count for error in failures))
+        return tuple(events)
+
+    def active_session_count(self, tenant_id: str, *, now_ms: int) -> int:
+        self._validate_uuid(tenant_id, "tenant_id")
+        self.expire_due(now_ms=now_ms)
+        with self._lock:
+            return sum(
+                1 for (owner, _), session in self._sessions.items()
+                if owner == tenant_id and session.state not in {
+                    SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED
+                }
+            )
