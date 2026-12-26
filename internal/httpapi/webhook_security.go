@@ -286,6 +286,15 @@ type PinnedWebhookSender struct {
 	Now      func() time.Time
 }
 
+func newWebhookHTTPClient(transport *http.Transport, timeout time.Duration) *http.Client {
+	if timeout <= 0 || timeout > 30*time.Second { timeout = 10 * time.Second }
+	return &http.Client{
+		Transport: transport,
+		Timeout: timeout,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
 func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secret string, event map[string]any) (int, error) {
 	parsed, addresses, err := validateWebhookDestination(ctx, destination, s.Resolver)
 	if err != nil { return 0, err }
@@ -319,13 +328,7 @@ func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secre
 		},
 	}
 	defer transport.CloseIdleConnections()
-	timeout := s.Timeout
-	if timeout <= 0 || timeout > 30*time.Second { timeout = 10 * time.Second }
-	client := &http.Client{
-		Transport: transport,
-		Timeout: timeout,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	client := newWebhookHTTPClient(transport, s.Timeout)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, parsed.String(), bytes.NewReader(body))
 	if err != nil { return 0, fmt.Errorf("webhook request could not be created") }
 	request.Header.Set("Content-Type", "application/json")
