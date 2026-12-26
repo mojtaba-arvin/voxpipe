@@ -390,7 +390,7 @@ components:
       type: object
       required: [schema_version, event_id, event_type, occurred_at]
       properties:
-        schema_version: { type: string, const: "1.0.0" }
+        schema_version: { type: string, enum: ["1.0.0", "1.1.0"] }
         event_id: { type: string, format: uuid }
         delivery_id: { type: string, format: uuid, description: Stable idempotency identifier shared by all attempts for one delivery. }
         event_type:
