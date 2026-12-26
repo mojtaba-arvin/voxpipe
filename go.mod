@@ -5,7 +5,7 @@ go 1.25.0
 toolchain go1.27.5
 
 require (
-	github.com/oapi-codegen/runtime v1.10.1
+	github.com/oapi-codegen/runtime v1.8.0
 	github.com/aws/aws-sdk-go-v2 v1.51.1
 	github.com/aws/aws-sdk-go-v2/config v1.34.2
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
