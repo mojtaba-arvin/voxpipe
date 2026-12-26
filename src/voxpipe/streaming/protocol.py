@@ -462,32 +462,41 @@ class StreamingSessionRegistry:
                 max_session_duration_ms=selected_limits.max_session_duration_ms,
                 max_concurrent_sessions=effective_concurrency,
             )
-        with self._create_lock:
+        tenant_limit = selected_limits.max_concurrent_sessions
+        while True:
             self.expire_due(now_ms=now_ms)
-            with self._lock:
-                active_count = sum(
-                    1 for (owner, _), session in self._sessions.items()
-                    if owner == tenant_id and session.state not in {
-                        SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED
-                    }
-                )
-            tenant_limit = selected_limits.max_concurrent_sessions
-            if active_count >= tenant_limit:
-                raise StreamingSessionLimitExceeded("tenant concurrent streaming session limit reached")
             self._make_retention_room(tenant_id)
-            with self._lock:
-                identifier = str(uuid4())
-                key = (tenant_id, identifier)
-                if key in self._sessions:
-                    raise StreamingProtocolError("session_id already exists for this tenant")
-                session = StreamingSession(
-                    session_id=identifier,
-                    created_at_ms=now_ms,
-                    expires_at_ms=now_ms + selected_limits.max_session_duration_ms,
-                    limits=selected_limits,
-                )
-                self._sessions[key] = session
-                return session
+            retry_for_retention = False
+            with self._create_lock:
+                with self._lock:
+                    active_count = sum(
+                        1 for (owner, _), session in self._sessions.items()
+                        if owner == tenant_id and session.state not in {
+                            SessionState.COMPLETED, SessionState.CANCELLED, SessionState.EXPIRED, SessionState.FAILED
+                        }
+                    )
+                    if active_count >= tenant_limit:
+                        raise StreamingSessionLimitExceeded(
+                            "tenant concurrent streaming session limit reached"
+                        )
+                    retained_count = sum(1 for owner, _ in self._sessions if owner == tenant_id)
+                    if retained_count >= self.max_retained_sessions_per_tenant:
+                        retry_for_retention = True
+                    else:
+                        identifier = str(uuid4())
+                        key = (tenant_id, identifier)
+                        if key in self._sessions:
+                            raise StreamingProtocolError("session_id already exists for this tenant")
+                        session = StreamingSession(
+                            session_id=identifier,
+                            created_at_ms=now_ms,
+                            expires_at_ms=now_ms + selected_limits.max_session_duration_ms,
+                            limits=selected_limits,
+                        )
+                        self._sessions[key] = session
+                        return session
+            if not retry_for_retention:
+                raise StreamingSessionLimitExceeded("tenant retained streaming session limit reached")
 
     def _make_retention_room(self, tenant_id: str) -> None:
         terminal_states = {
