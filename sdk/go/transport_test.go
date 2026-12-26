@@ -1,9 +1,11 @@
 package voxpipe
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"os"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -46,8 +48,9 @@ func TestTransportDoesNotRetryNonIdempotentPost(t *testing.T) {
 }
 
 func TestAPIErrorFromResponsePreservesBody(t *testing.T) {
-	payload := `{"code":"FORBIDDEN","message":"scope denied"}`
-	resp := &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": []string{"3"}}, Body: io.NopCloser(strings.NewReader(payload))}
+	payload, err := os.ReadFile("../../sdk/conformance/fixtures/error-forbidden.json")
+	if err != nil { t.Fatal(err) }
+	resp := &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": []string{"3"}}, Body: io.NopCloser(bytes.NewReader(payload))}
 	got, err := APIErrorFromResponse(resp)
 	if err != nil { t.Fatal(err) }
 	if got.Code != "FORBIDDEN" || got.Message != "scope denied" || got.RetryAfter != 3*time.Second { t.Fatalf("unexpected API error: %#v", got) }

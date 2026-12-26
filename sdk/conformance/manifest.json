@@ -21,7 +21,9 @@
       "id": "idempotency.create_ingestion",
       "method": "POST",
       "path": "/v1/ingestions",
-      "expect": "stable_idempotency_key_across_retries"
+      "expect": "stable_idempotency_key_across_retries",
+      "request_fixture": "fixtures/ingestion-create.request.json",
+      "response_fixture": "fixtures/ingestion-create.response.json"
     },
     {
       "id": "retry.transient",
@@ -39,7 +41,8 @@
       "id": "error.typed",
       "method": "GET",
       "path": "/v1/ingestions/{session_id}",
-      "expect": "status_code_flat_error_code_message_retry_after"
+      "expect": "status_code_flat_error_code_message_retry_after",
+      "response_fixture": "fixtures/error-forbidden.json"
     },
     {
       "id": "pagination.cursor",

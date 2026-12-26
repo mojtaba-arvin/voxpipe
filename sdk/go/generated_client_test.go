@@ -6,15 +6,29 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 
-	"github.com/mojtaba-arvin/voxpipe/sdk/go"
+	voxpipe "github.com/mojtaba-arvin/voxpipe/sdk/go"
 	ingestiongen "github.com/mojtaba-arvin/voxpipe/sdk/go/generated/ingestion"
 	webhookgen "github.com/mojtaba-arvin/voxpipe/sdk/go/generated/webhooks"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-func TestGeneratedClientsUseSharedAuthenticatedTransportAndFixtures(t *testing.T) {
+func TestGeneratedClientsUseSharedTransportAndConformanceFixtures(t *testing.T) {
+	var createFixture struct {
+		IdempotencyKey string `json:"idempotency_key"`
+		Body ingestiongen.CreateIngestionRequest `json:"body"`
+	}
+	createRequestBytes, err := os.ReadFile("../../sdk/conformance/fixtures/ingestion-create.request.json")
+	if err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(createRequestBytes, &createFixture); err != nil { t.Fatal(err) }
+	createResponse, err := os.ReadFile("../../sdk/conformance/fixtures/ingestion-create.response.json")
+	if err != nil { t.Fatal(err) }
+	transientError, err := os.ReadFile("../../sdk/conformance/fixtures/error-temporary-unavailable.json")
+	if err != nil { t.Fatal(err) }
+
 	searchRequestBytes, err := os.ReadFile("../../sdk/conformance/fixtures/transcript-search.request.json")
 	if err != nil { t.Fatal(err) }
 	var searchRequest struct {
@@ -39,6 +53,7 @@ func TestGeneratedClientsUseSharedAuthenticatedTransportAndFixtures(t *testing.T
 	webhookResponse, err := os.ReadFile("../../sdk/conformance/fixtures/webhook-poll-page.json")
 	if err != nil { t.Fatal(err) }
 
+	var createCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Authorization"); got != "Bearer generated-token" {
 			t.Errorf("authorization = %q", got)
@@ -47,6 +62,26 @@ func TestGeneratedClientsUseSharedAuthenticatedTransportAndFixtures(t *testing.T
 		switch r.URL.Path {
 		case "/health/live":
 			_, _ = w.Write([]byte(`{"status":"ok"}`))
+		case "/v1/ingestions":
+			if r.Method != http.MethodPost { t.Errorf("create method = %s", r.Method) }
+			if got := r.Header.Get("Idempotency-Key"); got != createFixture.IdempotencyKey {
+				t.Errorf("idempotency key = %q", got)
+			}
+			var body ingestiongen.CreateIngestionRequest
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode create body: %v", err)
+			}
+			if body.ExpectedSizeBytes != createFixture.Body.ExpectedSizeBytes || body.ExpectedSha256 != createFixture.Body.ExpectedSha256 || body.Source.Kind != createFixture.Body.Source.Kind {
+				t.Errorf("create body differs from shared fixture: %#v", body)
+			}
+			if createCalls.Add(1) == 1 {
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write(transientError)
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write(createResponse)
 		case "/v1/webhook-subscriptions":
 			_, _ = w.Write([]byte(`{"subscriptions":[]}`))
 		case "/v1/webhook-subscriptions/" + webhookRequest.SubscriptionID + "/events":
@@ -90,6 +125,13 @@ func TestGeneratedClientsUseSharedAuthenticatedTransportAndFixtures(t *testing.T
 	if err != nil { t.Fatal(err) }
 	if liveness.StatusCode() != http.StatusOK || liveness.JSON200 == nil || string(liveness.JSON200.Status) != "ok" {
 		t.Fatalf("unexpected liveness response: %#v", liveness)
+	}
+
+	createParams := &ingestiongen.CreateIngestionParams{IdempotencyKey: ingestiongen.IdempotencyKey(createFixture.IdempotencyKey)}
+	created, err := ingestionClient.CreateIngestionWithResponse(context.Background(), createParams, createFixture.Body)
+	if err != nil { t.Fatal(err) }
+	if created.StatusCode() != http.StatusCreated || created.JSON201 == nil || string(created.JSON201.State) != "created" || createCalls.Load() != 2 {
+		t.Fatalf("unexpected idempotent create response: %#v (calls=%d)", created, createCalls.Load())
 	}
 
 	webhookClient, err := webhookgen.NewClientWithResponses(server.URL, webhookgen.WithHTTPClient(httpClient))

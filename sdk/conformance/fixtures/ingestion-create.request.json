@@ -1,0 +1,10 @@
+{
+  "idempotency_key": "stable-ingestion-key",
+  "body": {
+    "expected_size_bytes": 1,
+    "expected_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source": {
+      "kind": "file_upload"
+    }
+  }
+}
