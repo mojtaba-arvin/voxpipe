@@ -365,16 +365,17 @@ class StreamingRuntime:
             limits=limits,
             offered_protocol_versions=offered_protocol_versions,
         )
+        buffer = BoundedChunkBuffer(
+            max_chunks=self.max_pending_chunks,
+            max_bytes=self.max_pending_bytes,
+            max_duration_ms=self.max_pending_duration_ms,
+        )
         try:
             if self.journal is not None:
                 self.journal.create_session(tenant_id, session)
-            buffer = BoundedChunkBuffer(
-                max_chunks=self.max_pending_chunks,
-                max_bytes=self.max_pending_bytes,
-                max_duration_ms=self.max_pending_duration_ms,
-            )
             self.registry.register_resource(tenant_id, session.session_id, buffer, now_ms=now_ms)
         except Exception:
+            buffer.close()
             self.registry.remove_session(tenant_id, session.session_id)
             raise
         key = self._key(tenant_id, session.session_id)
@@ -393,7 +394,13 @@ class StreamingRuntime:
     ) -> None:
         if not callable(getattr(resource, "close", None)):
             raise StreamingProtocolError("provider resource must expose close()")
-        self.registry.register_resource(tenant_id, session_id, resource, now_ms=now_ms)
+        key = self._key(tenant_id, session_id)
+        with self._lock:
+            session_lock = self._session_locks.get(key)
+        if session_lock is None:
+            raise StreamingBufferClosedError("streaming session has no active runtime state")
+        with session_lock:
+            self.registry.register_resource(tenant_id, session_id, resource, now_ms=now_ms)
 
     def submit_chunk(
         self,
@@ -419,7 +426,7 @@ class StreamingRuntime:
                     persisted = self.journal.persist_chunk(tenant_id, chunk, now_ms=now_ms)
                     if persisted == "duplicate":
                         reservation.cancel()
-                        return "duplicate"
+                        raise StreamingProtocolError("durable and in-memory chunk cursors diverged")
                 result = session.accept_chunk(chunk, now_ms=now_ms)
                 if result == "duplicate":
                     reservation.cancel()
@@ -461,12 +468,19 @@ class StreamingRuntime:
         source_sequence: int,
         now_ms: int,
     ) -> StreamEvent:
-        event = self.registry.partial_hypothesis(
-            tenant_id, session_id, text=text, source_sequence=source_sequence, now_ms=now_ms,
-        )
-        if self.journal is not None:
-            self.journal.persist_event(tenant_id, event)
-        return event
+        session = self.registry.get_session(tenant_id, session_id)
+        key = self._key(tenant_id, session_id)
+        with self._lock:
+            session_lock = self._session_locks.get(key)
+        if session_lock is None:
+            raise StreamingBufferClosedError("streaming session has no active runtime state")
+        with session_lock:
+            event = session.partial_hypothesis(
+                text=text, source_sequence=source_sequence, now_ms=now_ms,
+            )
+            if self.journal is not None:
+                self.journal.persist_event(tenant_id, event)
+            return event
 
     def emit_final(
         self,
@@ -480,13 +494,20 @@ class StreamingRuntime:
         source_sequence: int,
         now_ms: int,
     ) -> StreamEvent:
-        event = self.registry.final_segment(
-            tenant_id, session_id, segment_id=segment_id, text=text,
-            start_ms=start_ms, end_ms=end_ms, source_sequence=source_sequence, now_ms=now_ms,
-        )
-        if self.journal is not None:
-            self.journal.persist_event(tenant_id, event)
-        return event
+        session = self.registry.get_session(tenant_id, session_id)
+        key = self._key(tenant_id, session_id)
+        with self._lock:
+            session_lock = self._session_locks.get(key)
+        if session_lock is None:
+            raise StreamingBufferClosedError("streaming session has no active runtime state")
+        with session_lock:
+            event = session.final_segment(
+                segment_id=segment_id, text=text, start_ms=start_ms, end_ms=end_ms,
+                source_sequence=source_sequence, now_ms=now_ms,
+            )
+            if self.journal is not None:
+                self.journal.persist_event(tenant_id, event)
+            return event
 
     def process_next(
         self,
@@ -505,6 +526,8 @@ class StreamingRuntime:
             events = tuple(processor.process_chunk(
                 session, lease.envelope, lease.payload, now_ms=now_ms,
             ))
+            if session.state.value in {"completed", "cancelled", "expired", "failed"}:
+                raise StreamingProtocolError("session became terminal while provider work was running")
             for event in events:
                 if self.journal is not None:
                     self.journal.persist_event(tenant_id, event)
@@ -512,8 +535,11 @@ class StreamingRuntime:
         except Exception:
             try:
                 event = session.fail(error_code="STREAM_PROCESSING_FAILED", now_ms=now_ms)
-            except StreamingResourceReleaseError:
-                event = session.events_after(session.event_sequence - 1)[0]
+            except (StreamingResourceReleaseError, StreamingProtocolError):
+                recent = session.events_after(session.event_sequence - 1)
+                if not recent:
+                    raise
+                event = recent[0]
             if self.journal is not None:
                 self.journal.persist_event(tenant_id, event)
             raise StreamingProtocolError("stream processor failed") from None
@@ -522,29 +548,41 @@ class StreamingRuntime:
 
     def cancel_session(self, tenant_id: str, session_id: str, *, now_ms: int) -> StreamEvent:
         session = self.registry.get_session(tenant_id, session_id)
-        try:
-            event = session.cancel(now_ms=now_ms)
-        except StreamingResourceReleaseError:
-            event = session.events_after(session.event_sequence - 1)[0]
+        key = self._key(tenant_id, session_id)
+        with self._lock:
+            session_lock = self._session_locks.get(key)
+        if session_lock is None:
+            raise StreamingBufferClosedError("streaming session has no active runtime state")
+        with session_lock:
+            try:
+                event = session.cancel(now_ms=now_ms)
+            except StreamingResourceReleaseError:
+                event = session.events_after(session.event_sequence - 1)[0]
+                if self.journal is not None:
+                    self.journal.persist_event(tenant_id, event)
+                raise
             if self.journal is not None:
                 self.journal.persist_event(tenant_id, event)
-            raise
-        if self.journal is not None:
-            self.journal.persist_event(tenant_id, event)
-        return event
+            return event
 
     def complete_session(self, tenant_id: str, session_id: str, *, now_ms: int) -> StreamEvent:
         session = self.registry.get_session(tenant_id, session_id)
-        try:
-            event = session.complete(now_ms=now_ms)
-        except StreamingResourceReleaseError:
-            event = session.events_after(session.event_sequence - 1)[0]
+        key = self._key(tenant_id, session_id)
+        with self._lock:
+            session_lock = self._session_locks.get(key)
+        if session_lock is None:
+            raise StreamingBufferClosedError("streaming session has no active runtime state")
+        with session_lock:
+            try:
+                event = session.complete(now_ms=now_ms)
+            except StreamingResourceReleaseError:
+                event = session.events_after(session.event_sequence - 1)[0]
+                if self.journal is not None:
+                    self.journal.persist_event(tenant_id, event)
+                raise
             if self.journal is not None:
                 self.journal.persist_event(tenant_id, event)
-            raise
-        if self.journal is not None:
-            self.journal.persist_event(tenant_id, event)
-        return event
+            return event
 
     def reconnect(
         self,
