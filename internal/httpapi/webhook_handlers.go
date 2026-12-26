@@ -605,12 +605,16 @@ func (s *Server) listWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_DELIVERY_STATE", "state is not a supported delivery state")
 		return
 	}
-	values, err := store.ListWebhookDeliveries(r.Context(), principal.TenantID, subscriptionID, state, cursor, limit)
+	values, err := store.ListWebhookDeliveries(r.Context(), principal.TenantID, subscriptionID, state, cursor, limit+1)
 	if err != nil {
 		writeWebhookStoreError(w, err)
 		return
 	}
-	nextCursor := r.URL.Query().Get("cursor")
+	hasMore := len(values) > limit
+	if hasMore {
+		values = values[:limit]
+	}
+	nextCursor := ""
 	if len(values) > 0 {
 		last := values[len(values)-1]
 		nextCursor, err = encodeWebhookDeliveryCursor(WebhookDeliveryCursor{CreatedAt: last.CreatedAt, DeliveryID: last.DeliveryID})
@@ -622,7 +626,7 @@ func (s *Server) listWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"deliveries": values,
 		"next_cursor": nextCursor,
-		"has_more": len(values) == limit,
+		"has_more": hasMore,
 	})
 }
 
