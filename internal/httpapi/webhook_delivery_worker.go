@@ -91,8 +91,11 @@ func (w *WebhookDeliveryWorker) Run(ctx context.Context, tenantIDs []string) err
 				return nil
 			}
 			if lastPruned[tenantID].IsZero() || time.Since(lastPruned[tenantID]) >= 24*time.Hour {
-				pruned, pruneErr := w.store.PruneWebhookDeliveries(ctx, tenantID, w.retentionDays, 1000)
+				pruned, pruneErr := w.store.PruneWebhookDeliveries(ctx, tenantID, w.retentionDays, 10000)
 				if pruneErr != nil {
+					if ctx.Err() != nil {
+						return nil
+					}
 					return fmt.Errorf("prune terminal webhook deliveries for tenant: %w", pruneErr)
 				}
 				if pruned > 0 {
