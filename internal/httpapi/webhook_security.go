@@ -283,6 +283,7 @@ type WebhookSender interface {
 type PinnedWebhookSender struct {
 	Resolver WebhookIPResolver
 	Timeout  time.Duration
+	Now      func() time.Time
 }
 
 func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secret string, event map[string]any) (int, error) {
@@ -290,7 +291,9 @@ func (s PinnedWebhookSender) Send(ctx context.Context, destination, keyID, secre
 	if err != nil { return 0, err }
 	body, err := canonicalWebhookBytes(event)
 	if err != nil { return 0, err }
-	timestamp := time.Now().UTC().Unix()
+	now := time.Now
+	if s.Now != nil { now = s.Now }
+	timestamp := now().UTC().Unix()
 	signature, err := signWebhookEvent(event, secret, timestamp)
 	if err != nil { return 0, err }
 
