@@ -41,11 +41,11 @@ def valid_gateway_config() -> dict:
     return {
         "schema_version": 1,
         "gateway_repository": "mojtaba-arvin/github-agent-gateway",
-        "gateway_ref": "3a4c433942f0f35d253efb3114a7ec351d3f075b",
+        "gateway_ref": "1adf15e1a814099b07c9430b4a83ce0162de8e26",
         "gateway_repository_id": 1485549376,
         "gateway_app_id": 6081322,
         "gateway_visibility": "public",
-        "gateway_skill_version": "0.2.0",
+        "gateway_skill_version": "0.4.0",
     }
 
 
@@ -58,29 +58,46 @@ def valid_gateway_lock() -> dict:
             "repository_config": ".github/agent-gateway.json",
             "repository_field": "gateway_repository",
             "ref_field": "gateway_ref",
-            "ref": "3a4c433942f0f35d253efb3114a7ec351d3f075b",
+            "ref": "1adf15e1a814099b07c9430b4a83ce0162de8e26",
             "path": "skills/github-agent-gateway/SKILL.md",
             "version_file": "VERSION",
         },
-        "version": "0.2.0",
+        "version": "0.4.0",
     }
 
 
 def valid_gateway_capabilities() -> str:
-    return """### GH-005 owner-standing authorization and evidence
-
-This exact target is covered by `owner-standing-branch-policy:v1`. Do not create or close a user-authored `gateway-authorization:v1` Issue and do not send `confirm_no_linked_issue_work`. The Apply executor derives linked-work safety from its complete live PR/Issue/workflow preflight and complete open-PR/Issue/workflow inventories.
-
-### Verified target qualification
-
-target repository ID `1463542177`, App ID `6081322`, installation ID `189590100`, Gateway commit `3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill version `0.2.0`. Qualification attestation SHA-256 is `1124867f3064f75e7d0c21f945eaa32fc9814b834626a3ecc4e07ed68b3fb1bd`. The exact verified permission map is `actions:write`, `administration:read`, `contents:write`, `issues:read`, `metadata:read`, and `pull_requests:read`;
+    return """# Gateway capabilities
+## GH-005
+The registered operation is `rest.refs.delete`.
+## GH-022
+The registered operation is `gateway.instance.qualify`.
 """
+
+
+def valid_gateway_status() -> str:
+    return """# Gateway capability status
+
+- Gateway commit: `1adf15e1a814099b07c9430b4a83ce0162de8e26`
+- Skill version: `0.4.0`
+- Target repository ID: `1463542177`
+- App ID: `6081322`
+- Installation ID: `189590100`
+- GH-022 result: `GATEWAY_INSTANCE_QUALIFIED`
+- Qualification attestation SHA-256 is `f8dd401b07073dcb2852f84a014ecc9d161596dcf06b6421e30a0e2c927b5bc2`
+- Request ID `voxpipe-gh022-gh005-20261227-1307`
+- Workflow run `52112768355`
+- The exact verified permission map is `actions:read`, `administration:read`, `contents:write`, `issues:read`, `metadata:read`, and `pull_requests:read`.
+- GH-005 state: `QUALIFIED_PENDING_OPERATIONAL_VERIFICATION`
+"""
+
 
 
 class ValidateRepoTests(unittest.TestCase):
     def run_validator(
         self, ledger: dict | str, *, skill_content: str | None = None, agent_content: str | None = None,
-        gateway_config: dict | None = None, gateway_lock: dict | None = None, gateway_capabilities: str | None = None
+        gateway_config: dict | None = None, gateway_lock: dict | None = None, gateway_capabilities: str | None = None,
+        gateway_status: str | None = None
     ) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -121,14 +138,31 @@ class ValidateRepoTests(unittest.TestCase):
             (root / "planning" / "WORK_ITEMS.json").write_text(content, encoding="utf-8")
             github = root / ".github"
             github.mkdir()
+            effective_gateway_config = gateway_config or valid_gateway_config()
+            effective_gateway_lock = gateway_lock or valid_gateway_lock()
+            effective_gateway_capabilities = gateway_capabilities or valid_gateway_capabilities()
             (github / "agent-gateway.json").write_text(
-                json.dumps(gateway_config or valid_gateway_config()), encoding="utf-8"
+                json.dumps(effective_gateway_config), encoding="utf-8"
             )
             (github / "agent-gateway-skill.json").write_text(
-                json.dumps(gateway_lock or valid_gateway_lock()), encoding="utf-8"
+                json.dumps(effective_gateway_lock), encoding="utf-8"
             )
             (github / "agent-capabilities.md").write_text(
-                gateway_capabilities or valid_gateway_capabilities(), encoding="utf-8"
+                effective_gateway_capabilities, encoding="utf-8"
+            )
+            (github / "agent-capability-status.md").write_text(
+                gateway_status or valid_gateway_status(), encoding="utf-8"
+            )
+            manifest_gateway = {
+                "commit": effective_gateway_config["gateway_ref"],
+                "skill_version": effective_gateway_config["gateway_skill_version"],
+                "child_bundle": {
+                    "source_commit": effective_gateway_config["gateway_ref"],
+                    "skill_version": effective_gateway_config["gateway_skill_version"],
+                },
+            }
+            (root / "bootstrap-manifest.json").write_text(
+                json.dumps({"gateway": manifest_gateway}), encoding="utf-8"
             )
             return subprocess.run(
                 [sys.executable, str(root / "scripts" / "validate_repo.py")],
@@ -138,10 +172,10 @@ class ValidateRepoTests(unittest.TestCase):
                 check=False,
             )
 
-    def test_accepts_aligned_gateway_pin_qualification_and_owner_policy(self) -> None:
+    def test_accepts_aligned_gateway_pin_qualification_and_capability_status(self) -> None:
         result = self.run_validator(valid_ledger())
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("owner-standing capability catalog are aligned", result.stdout)
+        self.assertIn("GH-022 qualification and capability status are aligned", result.stdout)
 
     def test_rejects_gateway_lock_ref_drift(self) -> None:
         lock = valid_gateway_lock()
@@ -158,24 +192,32 @@ class ValidateRepoTests(unittest.TestCase):
         self.assertIn("lock version must match", result.stderr)
 
     def test_rejects_stale_gateway_permission_map(self) -> None:
-        capabilities = valid_gateway_capabilities().replace("`actions:write`", "`actions:read`")
-        result = self.run_validator(valid_ledger(), gateway_capabilities=capabilities)
+        status = valid_gateway_status().replace("`actions:read`", "`actions:write`")
+        result = self.run_validator(valid_ledger(), gateway_status=status)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Gateway permission map does not match", result.stderr)
 
     def test_rejects_extra_gateway_permission(self) -> None:
-        capabilities = valid_gateway_capabilities().replace(
-            "`pull_requests:read`;", "`pull_requests:read`, `deployments:read`;"
+        status = valid_gateway_status().replace(
+            "`pull_requests:read`.", "`pull_requests:read`, `deployments:read`."
         )
-        result = self.run_validator(valid_ledger(), gateway_capabilities=capabilities)
+        result = self.run_validator(valid_ledger(), gateway_status=status)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Gateway permission map does not match", result.stderr)
 
-    def test_rejects_stale_gateway_owner_policy(self) -> None:
-        capabilities = valid_gateway_capabilities().replace("owner-standing-branch-policy:v1", "legacy-batch-policy")
+    def test_rejects_unqualified_gateway_branch_status(self) -> None:
+        status = valid_gateway_status().replace(
+            "QUALIFIED_PENDING_OPERATIONAL_VERIFICATION", "AVAILABLE_UNVERIFIED"
+        )
+        result = self.run_validator(valid_ledger(), gateway_status=status)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must distinguish qualified-pending", result.stderr)
+
+    def test_rejects_missing_registered_gateway_capability(self) -> None:
+        capabilities = valid_gateway_capabilities().replace("rest.refs.delete", "rest.refs.list")
         result = self.run_validator(valid_ledger(), gateway_capabilities=capabilities)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Gateway capability catalog is stale or incomplete", result.stderr)
+        self.assertIn("missing the registered GH-005", result.stderr)
 
     def test_m2_m9_implementation_children_do_not_depend_on_aggregate_parents(self) -> None:
         ledger_path = SOURCE_ROOT / "planning" / "WORK_ITEMS.json"

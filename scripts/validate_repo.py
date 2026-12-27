@@ -17,13 +17,15 @@ CODEX_CONFIG = ROOT / ".codex" / "config.toml"
 GATEWAY_CONFIG = ROOT / ".github" / "agent-gateway.json"
 GATEWAY_SKILL_LOCK = ROOT / ".github" / "agent-gateway-skill.json"
 GATEWAY_CAPABILITIES = ROOT / ".github" / "agent-capabilities.md"
+GATEWAY_CAPABILITY_STATUS = ROOT / ".github" / "agent-capability-status.md"
+BOOTSTRAP_MANIFEST = ROOT / "bootstrap-manifest.json"
 GATEWAY_TARGET_ID = 1463542177
 GATEWAY_REPOSITORY_ID = 1485549376
 GATEWAY_APP_ID = 6081322
 GATEWAY_INSTALLATION_ID = 189590100
-GATEWAY_ATTESTATION_SHA256 = "1124867f3064f75e7d0c21f945eaa32fc9814b834626a3ecc4e07ed68b3fb1bd"
+GATEWAY_ATTESTATION_SHA256 = "f8dd401b07073dcb2852f84a014ecc9d161596dcf06b6421e30a0e2c927b5bc2"
 GATEWAY_PERMISSIONS = {
-    "actions": "write",
+    "actions": "read",
     "administration": "read",
     "contents": "write",
     "issues": "read",
@@ -50,6 +52,8 @@ REQUIRED_FILES = [
     ".github/agent-capabilities.md",
     ".github/agent-gateway.json",
     ".github/agent-gateway-skill.json",
+    ".github/agent-capability-status.md",
+    "bootstrap-manifest.json",
 ]
 
 
@@ -157,6 +161,14 @@ def validate_gateway_capability_catalog() -> None:
         capability_text = GATEWAY_CAPABILITIES.read_text(encoding="utf-8")
     except OSError as exc:
         fail(f"cannot read Gateway capability catalog: {exc}")
+    try:
+        capability_status = GATEWAY_CAPABILITY_STATUS.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read Gateway capability status: {exc}")
+    try:
+        manifest = json.loads(BOOTSTRAP_MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"cannot read Bootstrap manifest for Gateway pin verification: {exc}")
 
     gateway_ref = gateway_config.get("gateway_ref")
     gateway_version = gateway_config.get("gateway_skill_version")
@@ -195,22 +207,38 @@ def validate_gateway_capability_catalog() -> None:
     if skill_lock.get("version") != gateway_version:
         fail("Gateway Skill lock version must match .github/agent-gateway.json gateway_skill_version")
 
+    manifest_gateway = manifest.get("gateway")
+    if not isinstance(manifest_gateway, dict):
+        fail("Bootstrap manifest is missing its Gateway pin")
+    child_bundle = manifest_gateway.get("child_bundle")
+    if (
+        manifest_gateway.get("commit") != gateway_ref
+        or manifest_gateway.get("skill_version") != gateway_version
+        or not isinstance(child_bundle, dict)
+        or child_bundle.get("source_commit") != gateway_ref
+        or child_bundle.get("skill_version") != gateway_version
+    ):
+        fail("Bootstrap manifest Gateway pin and child bundle must match the installed Gateway ref/version")
+
+    if "GH-005" not in capability_text or "rest.refs.delete" not in capability_text:
+        fail("Gateway capability catalog is missing the registered GH-005 branch deletion contract")
+    if "GH-022" not in capability_text or "gateway.instance.qualify" not in capability_text:
+        fail("Gateway capability catalog is missing the GH-022 instance qualification contract")
+
     required_fragments = [
-        f"Gateway commit `{gateway_ref}`",
-        f"Skill version `{gateway_version}`",
-        f"target repository ID `{GATEWAY_TARGET_ID}`",
-        f"App ID `{GATEWAY_APP_ID}`",
-        f"installation ID `{GATEWAY_INSTALLATION_ID}`",
+        f"Gateway commit: `{gateway_ref}`",
+        f"Skill version: `{gateway_version}`",
+        f"Target repository ID: `{GATEWAY_TARGET_ID}`",
+        f"App ID: `{GATEWAY_APP_ID}`",
+        f"Installation ID: `{GATEWAY_INSTALLATION_ID}`",
+        "GATEWAY_INSTANCE_QUALIFIED",
         f"Qualification attestation SHA-256 is `{GATEWAY_ATTESTATION_SHA256}`",
-        *[f"`{name}:{level}`" for name, level in GATEWAY_PERMISSIONS.items()],
-        "`owner-standing-branch-policy:v1`",
-        "Do not create or close a user-authored `gateway-authorization:v1` Issue",
-        "`confirm_no_linked_issue_work`",
-        "complete open-PR/Issue/workflow inventories",
+        "Request ID `voxpipe-gh022-gh005-20261227-1307`",
+        "Workflow run `52112768355`",
     ]
-    permission_match = re.search(r"The exact verified permission map is (.*?)(?:;|[.])", capability_text)
+    permission_match = re.search(r"The exact verified permission map is (.*?)(?:;|[.])", capability_status)
     if not permission_match:
-        fail("Gateway capability catalog is missing the exact verified permission map")
+        fail("Gateway capability status is missing the exact verified permission map")
     actual_permissions = set(re.findall(r"`([a-z_]+:(?:read|write))`", permission_match.group(1)))
     expected_permissions = {f"{name}:{level}" for name, level in GATEWAY_PERMISSIONS.items()}
     if actual_permissions != expected_permissions:
@@ -218,14 +246,18 @@ def validate_gateway_capability_catalog() -> None:
             "Gateway permission map does not match terminal GH-022 qualification: "
             f"expected {sorted(expected_permissions)}, got {sorted(actual_permissions)}"
         )
-    missing = [fragment for fragment in required_fragments if fragment not in capability_text]
+    missing = [fragment for fragment in required_fragments if fragment not in capability_status]
     if missing:
-        fail(f"Gateway capability catalog is stale or incomplete: missing {missing}")
+        fail(f"Gateway capability status is stale or incomplete: missing {missing}")
+    if not any(
+        f"GH-005 state: `{state}`" in capability_status
+        for state in ("QUALIFIED_PENDING_OPERATIONAL_VERIFICATION", "AVAILABLE_VERIFIED")
+    ):
+        fail("Gateway capability status must distinguish qualified-pending from operationally verified GH-005")
     stale_fragments = [
         "571369752fd1888d6520bd6b332e90ee930b6a1c",
         "0.1.0-rc.8",
         "### GH-005 batch authorization and evidence",
-        "confirm_no_linked_issue_work: true",
         "For a multi-ref cleanup batch, first create one `gateway-authorization:v1` Issue",
     ]
     stale = [fragment for fragment in stale_fragments if fragment in capability_text]
@@ -308,7 +340,7 @@ def main() -> None:
             if incomplete:
                 fail(f"{item_id}: status {item['status']} has incomplete dependencies: {incomplete}")
 
-    print(f"VoxPipe repository validation passed: {len(by_id)} work items and {agent_assets} agent assets; Gateway pin, qualification and owner-standing capability catalog are aligned; no missing dependencies or cycles.")
+    print(f"VoxPipe repository validation passed: {len(by_id)} work items and {agent_assets} agent assets; Gateway pin, GH-022 qualification and capability status are aligned; no missing dependencies or cycles.")
 
 
 if __name__ == "__main__":
