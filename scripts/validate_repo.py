@@ -249,6 +249,11 @@ def validate_gateway_capability_catalog() -> None:
     missing = [fragment for fragment in required_fragments if fragment not in capability_status]
     if missing:
         fail(f"Gateway capability status is stale or incomplete: missing {missing}")
+    if not any(
+        f"GH-005 state: `{state}`" in capability_status
+        for state in ("QUALIFIED_PENDING_OPERATIONAL_VERIFICATION", "AVAILABLE_VERIFIED")
+    ):
+        fail("Gateway capability status must distinguish qualified-pending from operationally verified GH-005")
     stale_fragments = [
         "571369752fd1888d6520bd6b332e90ee930b6a1c",
         "0.1.0-rc.8",
