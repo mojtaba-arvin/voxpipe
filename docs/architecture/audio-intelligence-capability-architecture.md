@@ -661,7 +661,7 @@ Exit:
 
 ### M3 — Speech timeline and conversation structure
 
-**Status: Complete.** The overlap-aware timeline contract and queryable temporal-annotation API are merged in [PR #642](https://github.com/mojtaba-arvin/voxpipe/pull/642) and [PR #648](https://github.com/mojtaba-arvin/voxpipe/pull/648). Synthetic conformance is complete; natural-conversation quality remains a separate, non-gating evaluation.
+**Status: Complete for the defined software scope.** The overlap-aware timeline contract and queryable temporal-annotation API are merged in [PR #642](https://github.com/mojtaba-arvin/voxpipe/pull/642) and [PR #648](https://github.com/mojtaba-arvin/voxpipe/pull/648). The [ingestion path](https://github.com/mojtaba-arvin/voxpipe/blob/main/src/voxpipe/ingestion/service.py) retains channel count, track index and channel layout only when source probing provides them; no speaker-to-channel attribution is inferred. The [synthetic overlap fixture protocol](https://github.com/mojtaba-arvin/voxpipe/blob/main/docs/research/evaluation-synthetic-overlap.md) and [aggregate report](https://github.com/mojtaba-arvin/voxpipe/blob/main/eval/issue47/aggregate_speech.py) provide pipeline evidence, not timeline-annotation accuracy or natural-conversation quality evidence.
 
 **Outcome:** consistent, queryable temporal structure across words, segments, speakers and conversational events.
 
