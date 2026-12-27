@@ -228,13 +228,13 @@ def validate_gateway_capability_catalog() -> None:
     required_fragments = [
         f"Gateway commit `{gateway_ref}`",
         f"Skill version `{gateway_version}`",
-        f"target repository ID `{GATEWAY_TARGET_ID}`",
+        f"Target repository ID: `{GATEWAY_TARGET_ID}`",
         f"App ID `{GATEWAY_APP_ID}`",
-        f"installation ID `{GATEWAY_INSTALLATION_ID}`",
+        f"Installation ID: `{GATEWAY_INSTALLATION_ID}`",
         "GATEWAY_INSTANCE_QUALIFIED",
         f"Qualification attestation SHA-256 is `{GATEWAY_ATTESTATION_SHA256}`",
-        "request ID `voxpipe-gh022-gh005-20261227-1307`",
-        "workflow run `52112768355`",
+        "Request ID `voxpipe-gh022-gh005-20261227-1307`",
+        "Workflow run `52112768355`",
     ]
     permission_match = re.search(r"The exact verified permission map is (.*?)(?:;|[.])", capability_status)
     if not permission_match:
