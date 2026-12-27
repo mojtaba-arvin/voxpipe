@@ -24,6 +24,20 @@ The exact verified permission map is `actions:read`, `administration:read`, `con
 ## Capability state
 
 - GH-022 instance qualification: `AVAILABLE_VERIFIED`
-- GH-005 state: `QUALIFIED_PENDING_OPERATIONAL_VERIFICATION`
+- GH-005 state: `AVAILABLE_VERIFIED`
 
-GH-022 verifies the pinned Gateway source, target identity, App installation, and requested permission subset. It does not itself execute GH-005. GH-005 must remain pending until a real guarded branch deletion returns a terminal success and authoritative read-after-delete confirms the exact ref is absent.
+GH-022 verifies the pinned Gateway source, target identity, App installation, and requested permission subset. GH-005 operational verification is recorded separately below.
+
+## GH-005 operational verification
+
+- Request ID `voxpipe-gh005-delete-issue-668-20261227-1322`
+- Gateway request/result: [Issue #17962](https://github.com/mojtaba-arvin/github-agent-gateway/issues/17962)
+- Workflow run: [52115050653](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/52115050653)
+- Deleted ref: `heads/chore/issue-668`
+- Expected branch SHA: `09c16a6cdbfae5d71700cd1b4060af9603e310a5`
+- Verified default-branch SHA: `464f5332969961802c58527b5a3d8bea4c1d4a55`
+- Gateway path proof: `preserved_on_default_branch=true`, `changed_paths_preserved=true`, 30 changed paths checked using `merge_base` comparison, 44 bounded tree lookups, and no unique content discarded.
+- Mutation proof: DELETE returned HTTP 204; authoritative read-after-delete returned HTTP 404 (`not_found`).
+- Final repository ref inventory: `main` only.
+
+GH-005 is operationally verified for this repository. Future deletions remain subject to the same exact-SHA, linked-work, active-workflow, protected-ref, changed-path preservation and read-after-delete checks.
