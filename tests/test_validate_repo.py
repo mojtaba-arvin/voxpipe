@@ -78,11 +78,11 @@ The registered operation is `gateway.instance.qualify`.
 def valid_gateway_status() -> str:
     return """# Gateway capability status
 
-- Gateway commit `1adf15e1a814099b07c9430b4a83ce0162de8e26`
-- Skill version `0.4.0`
-- Target repository ID `1463542177`
-- App ID `6081322`
-- Installation ID `189590100`
+- Gateway commit: `1adf15e1a814099b07c9430b4a83ce0162de8e26`
+- Skill version: `0.4.0`
+- Target repository ID: `1463542177`
+- App ID: `6081322`
+- Installation ID: `189590100`
 - GH-022 result: `GATEWAY_INSTANCE_QUALIFIED`
 - Qualification attestation SHA-256 is `f8dd401b07073dcb2852f84a014ecc9d161596dcf06b6421e30a0e2c927b5bc2`
 - Request ID `voxpipe-gh022-gh005-20261227-1307`
