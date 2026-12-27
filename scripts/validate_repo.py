@@ -226,10 +226,10 @@ def validate_gateway_capability_catalog() -> None:
         fail("Gateway capability catalog is missing the GH-022 instance qualification contract")
 
     required_fragments = [
-        f"Gateway commit `{gateway_ref}`",
-        f"Skill version `{gateway_version}`",
+        f"Gateway commit: `{gateway_ref}`",
+        f"Skill version: `{gateway_version}`",
         f"Target repository ID: `{GATEWAY_TARGET_ID}`",
-        f"App ID `{GATEWAY_APP_ID}`",
+        f"App ID: `{GATEWAY_APP_ID}`",
         f"Installation ID: `{GATEWAY_INSTALLATION_ID}`",
         "GATEWAY_INSTANCE_QUALIFIED",
         f"Qualification attestation SHA-256 is `{GATEWAY_ATTESTATION_SHA256}`",
