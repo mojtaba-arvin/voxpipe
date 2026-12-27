@@ -24,6 +24,6 @@ The exact verified permission map is `actions:read`, `administration:read`, `con
 ## Capability state
 
 - GH-022 instance qualification: `AVAILABLE_VERIFIED`
-- GH-005 guarded branch deletion: `QUALIFIED_PENDING_OPERATIONAL_VERIFICATION`
+- GH-005 state: `QUALIFIED_PENDING_OPERATIONAL_VERIFICATION`
 
 GH-022 verifies the pinned Gateway source, target identity, App installation, and requested permission subset. It does not itself execute GH-005. GH-005 must remain pending until a real guarded branch deletion returns a terminal success and authoritative read-after-delete confirms the exact ref is absent.
