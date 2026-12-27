@@ -83,12 +83,12 @@ The capability map above is the target product surface. This status matrix recor
 | Implemented | Lexical and pgvector-backed semantic hybrid transcript retrieval | [Hybrid retrieval](hybrid-retrieval.md). Semantic model provisioning remains opt-in; this does not imply a human-judged relevance score. |
 | Implemented | First-party CLI/MCP surfaces and privacy-safe observability | [CLI architecture](cli.md), [MCP capabilities](mcp-capabilities.md), and [operational view](operational-view.md). |
 | Complete | General-purpose evidence resolution and bounded audio source navigation | Revision-bound evidence resolution is delivered in [PR #632](https://github.com/mojtaba-arvin/voxpipe/pull/632); bounded tenant-authorized audio excerpts are delivered in [PR #623](https://github.com/mojtaba-arvin/voxpipe/pull/623). Main Validate, Runtime Integration, S3-compatible storage integration and guided quickstart passed on `de72a844e9fca39f3690edfed0fda1bb7d050686`. |
-| Partial | Word timing, alignment and speaker attribution as inputs to conversation structure | Existing transcript and diarization contracts provide source signals; the overlap-aware queryable timeline and temporal annotations remain [M3, Issue #601](https://github.com/mojtaba-arvin/voxpipe/issues/601). |
+| Implemented | Word timing, alignment and speaker attribution as inputs to conversation structure | Overlap-aware queryable timeline and temporal annotations are delivered by [PR #642](https://github.com/mojtaba-arvin/voxpipe/pull/642) and [PR #648](https://github.com/mojtaba-arvin/voxpipe/pull/648); natural-conversation quality remains a separate evaluation. |
 | Complete | Hybrid retrieval lifecycle and structured entity filtering | PRs [#651](https://github.com/mojtaba-arvin/voxpipe/pull/651), [#652](https://github.com/mojtaba-arvin/voxpipe/pull/652) and [#653](https://github.com/mojtaba-arvin/voxpipe/pull/653) deliver immutable index generations, atomic activation/rollback, tenant/metadata filtering, source provenance and deterministic retention. Post-merge Validate #51907782020 passed on protected main; human-judged qrels remain optional. |
 | Complete | Typed Go client and SDK ergonomics | Go SDK generated from versioned OpenAPI with shared conformance, transport, auth, error, retry/idempotency, pagination and local consumer examples; completed in [PR #658](https://github.com/mojtaba-arvin/voxpipe/pull/658). |
 | Complete | Multi-tenant capacity, fairness and overload qualification | [PR #666](https://github.com/mojtaba-arvin/voxpipe/pull/666) merged as 4b8619cbb9241d6f2ecc7a002cb8e172e89961d5; configurable per-tenant active-workflow cap, noisy-neighbor fairness benchmark, aggregate artifact read-back and post-merge Validate/Runtime/security/PITR checks passed. Production capacity remains a separate operator concern. |
-| Missing | Overlap-aware conversation timeline and source-linked pause/interruption/response-latency annotations | [M3, Issue #601](https://github.com/mojtaba-arvin/voxpipe/issues/601). |
-| Missing | Measurable fluency/pronunciation features with explicit uncertainty and abstention | [M4, Issue #602](https://github.com/mojtaba-arvin/voxpipe/issues/602); no universal proficiency score is planned. |
+| Implemented | Overlap-aware conversation timeline and source-linked pause/interruption/response-latency annotations | Contract and tenant-scoped API are merged in [PR #642](https://github.com/mojtaba-arvin/voxpipe/pull/642) and [PR #648](https://github.com/mojtaba-arvin/voxpipe/pull/648); synthetic tests do not establish natural-conversation accuracy. |
+| Implemented | Measurable fluency/pronunciation feature availability with explicit uncertainty and abstention | Assessment API and aggregate-only technical evaluation are delivered by [PR #649](https://github.com/mojtaba-arvin/voxpipe/pull/649) and [PR #650](https://github.com/mojtaba-arvin/voxpipe/pull/650). Pronunciation/prosody remain unavailable without validated alignment/features; no universal proficiency score or natural-speech accuracy claim is made. |
 | Complete | Signed tenant-scoped webhooks and durable retry/dead-letter delivery | [PR #659](https://github.com/mojtaba-arvin/voxpipe/pull/659) merged as `c7cb539c8f619fc79646d34d02d9642063dd3c9c`; exact-head Validate/Runtime Integration and post-merge main Validate/Runtime Integration passed. Issue [#617](https://github.com/mojtaba-arvin/voxpipe/issues/617) is closed. |
 | Complete | Versioned real-time speech streaming with bounded buffers and reconnect semantics | Versioned schemas/session lifecycle in [PR #661](https://github.com/mojtaba-arvin/voxpipe/pull/661) and bounded ingress, durable restart replay and latency conformance in [PR #665](https://github.com/mojtaba-arvin/voxpipe/pull/665); exact-head and post-merge Validate/Runtime checks passed on 38a97ac40c288c41a09dbb2af89d0e9ff499dfc3. Issues #606, #618 and #619 are closed. |
 | Deferred / non-gating | Human-judged retrieval relevance and representative natural-conversation evaluation corpora | These remain optional until suitable licensed/consented data and an explicit acceptance target exist; synthetic/read-speech fixtures do not substitute for them. |
@@ -661,6 +661,8 @@ Exit:
 
 ### M3 — Speech timeline and conversation structure
 
+**Status: Complete.** The overlap-aware timeline contract and queryable temporal-annotation API are merged in [PR #642](https://github.com/mojtaba-arvin/voxpipe/pull/642) and [PR #648](https://github.com/mojtaba-arvin/voxpipe/pull/648). Synthetic conformance is complete; natural-conversation quality remains a separate, non-gating evaluation.
+
 **Outcome:** consistent, queryable temporal structure across words, segments, speakers and conversational events.
 
 Deliverables:
@@ -677,6 +679,8 @@ Exit:
 - quality metrics are reported only on suitable labelled evaluation data.
 
 ### M4 — Pronunciation and speech assessment evidence
+
+**Status: Complete.** The tenant-scoped assessment API and aggregate-only technical evaluation are merged in [PR #649](https://github.com/mojtaba-arvin/voxpipe/pull/649) and [PR #650](https://github.com/mojtaba-arvin/voxpipe/pull/650). Unsupported pronunciation/prosody features abstain explicitly; no natural-speech accuracy or universal proficiency score is claimed.
 
 **Outcome:** expose measurable speech characteristics and alignment evidence without making unsupported normative judgments.
 
