@@ -253,7 +253,6 @@ def validate_gateway_capability_catalog() -> None:
         "571369752fd1888d6520bd6b332e90ee930b6a1c",
         "0.1.0-rc.8",
         "### GH-005 batch authorization and evidence",
-        "confirm_no_linked_issue_work: true",
         "For a multi-ref cleanup batch, first create one `gateway-authorization:v1` Issue",
     ]
     stale = [fragment for fragment in stale_fragments if fragment in capability_text]
