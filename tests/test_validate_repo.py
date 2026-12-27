@@ -172,7 +172,7 @@ class ValidateRepoTests(unittest.TestCase):
                 check=False,
             )
 
-    def test_accepts_aligned_gateway_pin_qualification_and_owner_policy(self) -> None:
+    def test_accepts_aligned_gateway_pin_qualification_and_capability_status(self) -> None:
         result = self.run_validator(valid_ledger())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("GH-022 qualification and capability status are aligned", result.stdout)
@@ -204,6 +204,14 @@ class ValidateRepoTests(unittest.TestCase):
         result = self.run_validator(valid_ledger(), gateway_status=status)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Gateway permission map does not match", result.stderr)
+
+    def test_rejects_unqualified_gateway_branch_status(self) -> None:
+        status = valid_gateway_status().replace(
+            "QUALIFIED_PENDING_OPERATIONAL_VERIFICATION", "AVAILABLE_UNVERIFIED"
+        )
+        result = self.run_validator(valid_ledger(), gateway_status=status)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must distinguish qualified-pending", result.stderr)
 
     def test_rejects_missing_registered_gateway_capability(self) -> None:
         capabilities = valid_gateway_capabilities().replace("rest.refs.delete", "rest.refs.list")
