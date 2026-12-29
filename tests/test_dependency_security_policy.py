@@ -1,6 +1,8 @@
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -52,11 +54,25 @@ class DependencySecurityPolicyTests(unittest.TestCase):
         self.assertRegex(alignment, r"(?m)^torchaudio==2\.11\.1$")
 
     def test_dependabot_excludes_torch_from_automatic_version_updates(self):
-        dependabot = (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
-        self.assertIn('dependency-name: "torch"', dependabot)
-        self.assertIn('"version-update:semver-major"', dependabot)
-        self.assertIn('"version-update:semver-minor"', dependabot)
-        self.assertIn('"version-update:semver-patch"', dependabot)
+        dependabot = yaml.safe_load(
+            (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
+        )
+        pip_update = next(
+            update for update in dependabot["updates"]
+            if update["package-ecosystem"] == "pip"
+        )
+        torch_ignore = next(
+            item for item in pip_update["ignore"]
+            if item["dependency-name"] == "torch"
+        )
+        self.assertCountEqual(
+            torch_ignore["update-types"],
+            [
+                "version-update:semver-major",
+                "version-update:semver-minor",
+                "version-update:semver-patch",
+            ],
+        )
 
     def test_asr_evaluation_does_not_pin_unused_pillow(self):
         for path in ("requirements-eval-asr.txt", "requirements-eval-asr-audit.txt"):
