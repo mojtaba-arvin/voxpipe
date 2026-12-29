@@ -66,6 +66,21 @@ class DependabotBranchExemptionTests(unittest.TestCase):
             1,
         )
 
+    def test_rejects_bot_pull_request_with_non_dependabot_prefix(self) -> None:
+        event = {
+            "repository": {"default_branch": "main"},
+            "pull_request": {
+                "head": {"ref": "feature/unsafe-name", "sha": self.sha},
+                "user": {"login": "dependabot[bot]"},
+            },
+        }
+        self.assertEqual(
+            enforce_created_ref(
+                event, self.repository, self.token, event_name="pull_request"
+            ),
+            1,
+        )
+
     def test_rejects_human_branch_create_using_dependabot_prefix(self) -> None:
         event = {
             "repository": {"default_branch": "main"},
@@ -78,6 +93,28 @@ class DependabotBranchExemptionTests(unittest.TestCase):
             self.assertEqual(method, "GET")
             return {
                 "ref": "refs/heads/dependabot/pip/example-2.0.0",
+                "object": {"sha": self.sha},
+            }
+
+        self.assertEqual(
+            enforce_created_ref(
+                event, self.repository, self.token, request_fn=read_ref
+            ),
+            1,
+        )
+
+    def test_rejects_bot_create_for_non_dependabot_prefix(self) -> None:
+        event = {
+            "repository": {"default_branch": "main"},
+            "ref_type": "branch",
+            "ref": "feature/unsafe-name",
+            "sender": {"login": "dependabot[bot]"},
+        }
+
+        def read_ref(method: str, path: str, repository: str, token: str) -> dict[str, Any]:
+            self.assertEqual(method, "GET")
+            return {
+                "ref": "refs/heads/feature/unsafe-name",
                 "object": {"sha": self.sha},
             }
 
