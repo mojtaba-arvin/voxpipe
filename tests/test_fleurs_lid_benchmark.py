@@ -127,7 +127,7 @@ class LanguageIdBenchmarkSplitTests(unittest.TestCase):
         self.assertIn("continue-on-error: true", workflow)
         self.assertIn("timeout 20m python scripts/run_fleurs_whisper_lid_benchmark.py", workflow)
         self.assertIn("minimum_threshold=minimum_confidence_floor", SCRIPT.read_text(encoding="utf-8"))
-        self.assertIn("torch==2.15.0", requirements)
+        self.assertIn("torch==2.16.0", requirements)
         self.assertNotIn("torchaudio==", requirements)
 
 if __name__ == "__main__":
