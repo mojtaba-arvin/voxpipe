@@ -40,6 +40,21 @@ class DependencySecurityPolicyTests(unittest.TestCase):
                 requirements = (ROOT / path).read_text(encoding="utf-8")
                 self.assertRegex(requirements, pattern)
 
+    def test_evaluation_sets_share_current_jsonschema_and_soundfile_pins(self):
+        for path in (
+            "requirements-eval-asr.txt",
+            "requirements-eval-asr-audit.txt",
+            "requirements-eval-tts.txt",
+        ):
+            with self.subTest(path=path):
+                requirements = (ROOT / path).read_text(encoding="utf-8")
+                self.assertRegex(requirements, r"(?m)^jsonschema==4\\.26\\.0$")
+                self.assertNotRegex(requirements, r"(?m)^jsonschema==4\\.25\\.1$")
+
+        tts_requirements = (ROOT / "requirements-eval-tts.txt").read_text(encoding="utf-8")
+        self.assertRegex(tts_requirements, r"(?m)^soundfile==0\\.14\\.0$")
+        self.assertNotRegex(tts_requirements, r"(?m)^soundfile==0\\.13\\.1$")
+
     def test_huggingface_hub_update_preserves_torch_215_runtime_pins(self):
         for path in (
             "requirements-eval-align.txt",
