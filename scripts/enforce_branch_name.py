@@ -93,6 +93,14 @@ def enforce_created_ref(
         if not isinstance(branch, str) or not branch:
             print("Pull request event did not contain a head branch; failing closed.", file=sys.stderr)
             return 2
+        pull_request_user = pull_request.get("user") if isinstance(pull_request, dict) else None
+        if (
+            branch.startswith("dependabot/")
+            and isinstance(pull_request_user, dict)
+            and pull_request_user.get("login") == "dependabot[bot]"
+        ):
+            print(f"Accepted Dependabot-managed pull-request branch: {branch}")
+            return 0
         try:
             active_policy = policy or load_branch_name_policy(repository_root or ROOT)
             accepted = active_policy.accepts(branch)
@@ -136,6 +144,14 @@ def enforce_created_ref(
     if not isinstance(branch, str) or not branch:
         print("Create event did not contain a branch name; failing closed.", file=sys.stderr)
         return 2
+    sender = event.get("sender")
+    if (
+        branch.startswith("dependabot/")
+        and isinstance(sender, dict)
+        and sender.get("login") == "dependabot[bot]"
+    ):
+        print(f"Accepted Dependabot-managed created branch: {branch}")
+        return 0
     try:
         active_policy = policy or load_branch_name_policy(repository_root or ROOT)
         accepted = active_policy.accepts(branch)
