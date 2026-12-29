@@ -2,4 +2,4 @@
 faster-whisper>=1.2.1,<2
 # faster-whisper 1.2.1 calls av.open(..., metadata_errors=...), removed in PyAV 19.
 # Keep the local STT runtime on the compatible, non-yanked PyAV 18.1.1 release.
-av==18.1.1
+av==19.1.0
