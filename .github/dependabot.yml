@@ -21,6 +21,14 @@ updates:
       time: "04:27"
       timezone: Etc/UTC
     open-pull-requests-limit: 5
+    # The evaluation/runtime contracts intentionally pin Torch 2.15.0.
+    # Torch upgrades require a separate compatibility review and must not enter grouped updates.
+    ignore:
+      - dependency-name: "torch"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     groups:
       python-minor-and-patch:
         patterns: ["*"]
