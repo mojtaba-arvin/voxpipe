@@ -51,6 +51,13 @@ class DependencySecurityPolicyTests(unittest.TestCase):
         alignment = (ROOT / "requirements-eval-align.txt").read_text(encoding="utf-8")
         self.assertRegex(alignment, r"(?m)^torchaudio==2\.11\.1$")
 
+    def test_dependabot_excludes_torch_from_automatic_version_updates(self):
+        dependabot = (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
+        self.assertIn('dependency-name: "torch"', dependabot)
+        self.assertIn('"version-update:semver-major"', dependabot)
+        self.assertIn('"version-update:semver-minor"', dependabot)
+        self.assertIn('"version-update:semver-patch"', dependabot)
+
     def test_asr_evaluation_does_not_pin_unused_pillow(self):
         for path in ("requirements-eval-asr.txt", "requirements-eval-asr-audit.txt"):
             requirements = (ROOT / path).read_text(encoding="utf-8")
