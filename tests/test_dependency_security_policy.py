@@ -1,6 +1,8 @@
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -8,12 +10,12 @@ class DependencySecurityPolicyTests(unittest.TestCase):
     def test_go_toolchain_and_direct_dependencies_meet_vulnerability_fixes(self):
         go_mod = (ROOT / "go.mod").read_text(encoding="utf-8")
         self.assertIn("toolchain go1.27.5", go_mod)
-        self.assertIn("github.com/jackc/pgx/v5 v5.13.0", go_mod)
+        self.assertIn("github.com/jackc/pgx/v5 v5.14.0", go_mod)
         self.assertIn("golang.org/x/text v0.41.0", go_mod)
         self.assertNotIn("github.com/jackc/pgx/v5 v5.7.2", go_mod)
         self.assertNotIn("golang.org/x/text v0.21.0", go_mod)
         go_sum = (ROOT / "go.sum").read_text(encoding="utf-8")
-        self.assertIn("github.com/stretchr/testify v1.11.1 h1:", go_sum)
+        self.assertIn("github.com/stretchr/testify v1.12.1 h1:", go_sum)
         self.assertNotIn("github.com/stretchr/testify v1.8.1 h1:", go_sum)
 
     def test_python_benchmark_and_optional_speech_sets_exclude_vulnerable_floors(self):
@@ -50,6 +52,27 @@ class DependencySecurityPolicyTests(unittest.TestCase):
                 self.assertNotRegex(requirements, r"(?m)^torch==2\.16\.0$")
         alignment = (ROOT / "requirements-eval-align.txt").read_text(encoding="utf-8")
         self.assertRegex(alignment, r"(?m)^torchaudio==2\.11\.1$")
+
+    def test_dependabot_excludes_torch_from_automatic_version_updates(self):
+        dependabot = yaml.safe_load(
+            (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
+        )
+        pip_update = next(
+            update for update in dependabot["updates"]
+            if update["package-ecosystem"] == "pip"
+        )
+        torch_ignore = next(
+            item for item in pip_update["ignore"]
+            if item["dependency-name"] == "torch"
+        )
+        self.assertCountEqual(
+            torch_ignore["update-types"],
+            [
+                "version-update:semver-major",
+                "version-update:semver-minor",
+                "version-update:semver-patch",
+            ],
+        )
 
     def test_asr_evaluation_does_not_pin_unused_pillow(self):
         for path in ("requirements-eval-asr.txt", "requirements-eval-asr-audit.txt"):
