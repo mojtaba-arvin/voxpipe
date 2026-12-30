@@ -18,7 +18,17 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
-            const pullNumber = context.issue.number;
+            const pullRequest = context.payload.pull_request;
+            if (!pullRequest) {
+              throw new Error("Closed pull-request payload is required");
+            }
+
+            const pullNumber = pullRequest.number;
+            const headRef = pullRequest.head.ref;
+            const headSha = pullRequest.head.sha;
+            const headRepository = pullRequest.head.repo?.full_name;
+            const createdAt = pullRequest.created_at;
+            const closedAt = pullRequest.closed_at;
             const active = new Set(["queued", "in_progress", "waiting", "pending"]);
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRunsForRepo,
@@ -29,17 +39,61 @@ jobs:
                 per_page: 100,
               },
             );
-            const obsolete = runs.filter((run) =>
-              run.id !== context.runId &&
-              active.has(run.status) &&
-              (run.pull_requests || []).some((pull) => pull.number === pullNumber)
-            );
+
+            const obsolete = runs.filter((run) => {
+              if (run.id === context.runId || !active.has(run.status)) {
+                return false;
+              }
+
+              const byPullRequest = (run.pull_requests || []).some(
+                (pull) => pull.number === pullNumber,
+              );
+              const sameHeadRepository =
+                Boolean(headRepository) &&
+                run.head_repository?.full_name === headRepository;
+              const sameHeadCommit =
+                sameHeadRepository &&
+                run.head_branch === headRef &&
+                run.head_sha === headSha;
+              const sameBranchHistory =
+                sameHeadRepository &&
+                run.head_branch === headRef &&
+                (!createdAt || run.created_at >= createdAt) &&
+                (!closedAt || run.created_at <= closedAt);
+
+              return byPullRequest || sameHeadCommit || sameBranchHistory;
+            });
+
+            let cancelled = 0;
+            let completedBeforeCancel = 0;
             for (const run of obsolete) {
-              await github.rest.actions.cancelWorkflowRun({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                run_id: run.id,
-              });
-              core.info(`Cancelled run ${run.id} (${run.name}) for closed PR #${pullNumber}`);
+              try {
+                await github.rest.actions.cancelWorkflowRun({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  run_id: run.id,
+                });
+                cancelled += 1;
+                core.info(`Cancelled run ${run.id} (${run.name}) for closed PR #${pullNumber}`);
+              } catch (error) {
+                if (error.status !== 409) {
+                  throw error;
+                }
+
+                const latestRun = await github.rest.actions.getWorkflowRun({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  run_id: run.id,
+                });
+                if (latestRun.data.status !== "completed") {
+                  throw error;
+                }
+
+                completedBeforeCancel += 1;
+                core.notice(`Run ${run.id} completed before cancellation; no action needed`);
+              }
             }
-            core.notice(`Cancelled ${obsolete.length} active validation run(s) for closed PR #${pullNumber}`);
+
+            core.notice(
+              `Cancelled ${cancelled} active validation run(s); ${completedBeforeCancel} run(s) completed before cancellation for closed PR #${pullNumber}`,
+            );

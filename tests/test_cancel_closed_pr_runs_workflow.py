@@ -20,6 +20,7 @@ class CancelClosedPrRunsWorkflowTests(unittest.TestCase):
         self.assertIn("run.head_repository?.full_name === headRepository", self.script)
         self.assertIn("run.head_branch === headRef", self.script)
         self.assertIn("run.head_sha === headSha", self.script)
+        self.assertIn("run.created_at >= createdAt", self.script)
         self.assertIn("run.created_at <= closedAt", self.script)
 
     def test_only_ignores_cancel_conflict_after_rechecking_completed_state(self):
